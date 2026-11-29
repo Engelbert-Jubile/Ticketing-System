@@ -5,6 +5,8 @@
     <LegacyTopbar
       :user="authUser"
       :notifications="notifications"
+      :notification-busy="notificationBusy"
+      :notification-error="notificationError"
       :initial-search="searchQuery"
       :sidebar-open="sidebarOpen"
       :brand-url="portalUrl || resolveRouteName('dashboard')"
@@ -27,6 +29,8 @@
       @mark-all-notifications="markAllNotifications"
       @mark-notification="markNotification"
       @delete-notification="deleteNotification"
+      @open-notification="openNotification"
+      @refresh-notifications="refreshNotifications"
       @logout="logout"
     />
 
@@ -52,7 +56,6 @@
       <main class="app-main">
         <p v-if="themeError" role="alert" class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">{{ themeError }}</p>
         <p v-if="localeError" role="alert" class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{{ localeError }}</p>
-        <p v-if="notificationError" role="alert" class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">{{ notificationError }}</p>
         <div
           v-if="impersonationActive"
           class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-900/30 dark:text-amber-100"
@@ -660,60 +663,40 @@ const performSearch = query => {
   router.get(resolveRouteName('search'), params, { preserveState: true })
 }
 
-const syncNotifications = page => {
-  notificationRevision++
-  const source = page?.props?.notifications ?? page.props.notifications
-  notificationsState.value = cloneNotifications(source)
-}
-const notificationVisit = async (method, url, applyLocalChange) => {
-  if (notificationBusy.value) return false
+const notificationVisit = async (method, name, params = {}) => {
+  if (notificationBusy.value) return
+  const revision = ++notificationRevision
   notificationBusy.value = true
-  notificationRevision++
   notificationError.value = ''
-  const previous = cloneNotifications(notificationsState.value)
-
-  if (typeof applyLocalChange === 'function') {
-    applyLocalChange()
-  }
-
-  if (!url || url === '#') {
-    notificationsState.value = previous
-    notificationBusy.value = false
-    return false
-  }
 
   try {
-    const response = method === 'delete'
-      ? await axios.delete(url)
-      : await axios.post(url)
-
-    if (response?.data?.notifications) {
-      notificationsState.value = cloneNotifications(response.data.notifications)
-      notificationBusy.value = false
-      return true
+    const { data } = await axios({ method, url: resolveRouteName(name, params) })
+    if (revision !== notificationRevision) return
+    if (data?.notifications) {
+      notificationsState.value = cloneNotifications(data.notifications)
+    } else {
+      notificationError.value = uiText('Notifications could not be saved. Please try again.')
     }
-  } catch (error) {
+  } catch {
+    if (revision === notificationRevision) {
+      notificationError.value = uiText('Notifications could not be saved. Please try again.')
+    }
+  } finally {
+    notificationBusy.value = false
   }
-
-  notificationsState.value = previous
-  notificationBusy.value = false
-  notificationError.value = uiText("Notifikasi belum tersimpan. Silakan coba lagi.")
-  return false
 }
-const markAllNotifications = () => notificationVisit('post', resolveRouteName('notifications.read-all'), () => {
-  notificationsState.value = {
-    unread_count: 0,
-    items: notificationsState.value.items.map(item => ({ ...item, read_at: item.read_at || new Date().toISOString() })),
-  }
-})
 
-const markNotification = id => notificationVisit('post', resolveRouteName('notifications.mark', { id }), () => {
-  const item = notificationsState.value.items.find(item => String(item.id) === String(id))
-  if (item && !item.read_at) {
-    item.read_at = new Date().toISOString()
-    notificationsState.value.unread_count = Math.max(0, notificationsState.value.unread_count - 1)
+const markAllNotifications = () => notificationVisit('post', 'notifications.read-all')
+const markNotification = id => notificationVisit('post', 'notifications.mark', { id })
+const deleteNotification = id => notificationVisit('delete', 'notifications.destroy', { id })
+
+const openNotification = item => {
+  if (item.read_at) {
+    router.visit(item.url)
+  } else {
+    router.post(resolveRouteName('notifications.read', { id: item.id }))
   }
-})
+}
 
 const refreshNotifications = async () => {
   if (document.hidden || notificationBusy.value) return
@@ -722,20 +705,6 @@ const refreshNotifications = async () => {
     const { data } = await axios.get(resolveRouteName('notifications.index'))
     if (!notificationBusy.value && revision === notificationRevision) notificationsState.value = cloneNotifications(data.notifications)
   } catch (_) { /* Keep current notifications during a temporary connection failure. */ }
-}
-
-const deleteNotification = id => {
-  void notificationVisit('delete', resolveRouteName('notifications.destroy', { id }), () => {
-    const target = notificationsState.value.items.find(item => item.id === id)
-    const unreadCount = target && !target.read_at
-      ? Math.max(0, notificationsState.value.unread_count - 1)
-      : notificationsState.value.unread_count
-
-    notificationsState.value = {
-      unread_count: unreadCount,
-      items: notificationsState.value.items.filter(item => item.id !== id),
-    }
-  })
 }
 
 const stopImpersonation = () => {
@@ -849,6 +818,7 @@ watch(() => authUser.value?.id, () => {
 watch(
   () => page.props.notifications,
   value => {
+    notificationRevision++
     notificationsState.value = cloneNotifications(value)
   },
   { deep: true }

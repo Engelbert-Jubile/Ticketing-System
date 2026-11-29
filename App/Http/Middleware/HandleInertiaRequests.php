@@ -7,6 +7,7 @@ use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\SettingsService;
+use App\Support\NotificationFeed;
 use App\Support\UnitVisibility;
 use App\Support\WorkflowStatus;
 use Carbon\Carbon;
@@ -206,24 +207,7 @@ class HandleInertiaRequests extends Middleware
     private function mapNotifications($user): array
     {
         try {
-            $unreadCount = $user->unreadNotifications()->count();
-            $notifications = $user->notifications()->latest()->limit(15)->get();
-
-            return [
-                'unread_count' => $unreadCount,
-                'items' => $notifications->map(function ($notification) {
-                    return [
-                        'id' => $notification->id,
-                        'icon' => $notification->data['icon'] ?? 'notifications',
-                        'title' => \App\Support\NotificationText::display($notification->data['title'] ?? 'Activity'),
-                        'message' => \App\Support\NotificationText::display($notification->data['message'] ?? null),
-                        'url' => $notification->data['url'] ?? null,
-                        'is_unread' => is_null($notification->read_at),
-                        'read_at' => $notification->read_at ? $notification->read_at->toDateTimeString() : null,
-                        'time_ago' => optional($notification->created_at)?->diffForHumans(),
-                    ];
-                })->all(),
-            ];
+            return NotificationFeed::for($user);
         } catch (\Throwable $e) {
             return [
                 'unread_count' => 0,

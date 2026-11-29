@@ -8,12 +8,6 @@ final class NotificationText
     {
         if ($text === null) return null;
 
-        if (preg_match('/^Ticket berisi (Task & Project|Task|Project|Work Item)$/', $text, $matches)) {
-            return __('notifications.contains_title', ['type' => $matches[1]]);
-        }
-        if (preg_match('/^Ticket "(.*)" memuat (Task & Project|Task|Project|Work Item)\.$/s', $text, $matches)) {
-            return __('notifications.contains_message', ['title' => $matches[1], 'type' => $matches[2]]);
-        }
         if (preg_match('/^Ticket "(.*)" diarahkan menjadi (Task|Project)\.$/s', $text, $matches)) {
             return __('notifications.routed_message', ['title' => $matches[1], 'type' => $matches[2]]);
         }
@@ -38,6 +32,9 @@ final class NotificationText
         }
         if (preg_match('/^(?:Anda disebut di ticket |You were mentioned in ticket )(.*)$/s', $text, $matches)) {
             return __('You were mentioned in ticket :number', ['number' => $matches[1]]);
+        }
+        if (preg_match('/^Permintaan tindak lanjut (.*)$/s', $text, $matches)) {
+            return __('notifications.follow_up', ['number' => $matches[1]]);
         }
 
         return __($text);

@@ -52,8 +52,13 @@ class TicketCollaborationController extends Controller
                     continue;
                 }
                 $user->notifications()->create(['id' => (string) Str::uuid(), 'type' => 'ticket.mention', 'data' => [
-                    'title' => __('Anda disebut di ticket ').$ticket->ticket_no, 'message' => __('Ada pesan baru yang membutuhkan perhatian Anda.'),
+                    'title' => 'Anda disebut di ticket '.$ticket->ticket_no,
+                    'message' => 'Ada pesan baru yang membutuhkan perhatian Anda.',
                     'url' => route('tickets.show', ['locale' => $locale, 'ticket' => $ticket->id]), 'icon' => 'alternate_email',
+                    'subject_type' => 'ticket',
+                    'subject_id' => $ticket->id,
+                    'subject_reference' => $ticket->ticket_no,
+                    'by' => $request->user()->display_name,
                 ]]);
             }
         });
@@ -97,8 +102,12 @@ class TicketCollaborationController extends Controller
                 }
                 $user->notifications()->create(['id' => (string) Str::uuid(), 'type' => 'ticket.follow-up', 'data' => [
                     'title' => 'Permintaan tindak lanjut '.$ticket->ticket_no,
-                    'message' => __('Requester memerlukan bantuan kembali. Tinjau penilaian dan hubungi requester.'),
+                    'message' => 'Requester memerlukan bantuan kembali. Tinjau penilaian dan hubungi requester.',
                     'url' => route('tickets.show', ['locale' => $locale, 'ticket' => $ticket->id]), 'icon' => 'feedback',
+                    'subject_type' => 'ticket',
+                    'subject_id' => $ticket->id,
+                    'subject_reference' => $ticket->ticket_no,
+                    'by' => $request->user()->display_name,
                 ]]);
             }
         });

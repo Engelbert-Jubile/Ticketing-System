@@ -470,83 +470,117 @@
         </div>
 
         <div class="topbar__actions">
-          <div x-data="{ open: false }" class="relative" @click.away="open = false">
+          <div x-data="{ open: false }" class="relative" @click.away="open = false"
+            @keydown.escape="if (open) { open = false; $refs.trigger.focus() }">
             @php
-            $notifCount = auth()->user()->unreadNotifications()->count();
-            $notifLabel = $notifCount > 99 ? '99+' : (string) $notifCount;
+              $notificationFeed = \App\Support\NotificationFeed::for(auth()->user());
+              $notifCount = $notificationFeed['unread_count'];
+              $unreadLabel = __(':count unread', ['count' => $notifCount]);
+              $notificationLocale = ['locale' => app()->getLocale()];
+              $categoryColors = [
+                'ticket' => 'bg-indigo-100 text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-200',
+                'task' => 'bg-teal-100 text-teal-800 dark:bg-teal-400/20 dark:text-teal-200',
+                'project' => 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200',
+                'account' => 'bg-sky-100 text-sky-800 dark:bg-sky-400/20 dark:text-sky-200',
+                'activity' => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+              ];
             @endphp
-            <button type="button"
-              @click="open = !open"
-              class="header-action"
-              :class="{ 'is-active': open }"
-              :aria-expanded="open.toString()"
-              aria-label="Notifikasi ({{ $notifCount }})"
-              title="Notifikasi ({{ $notifCount }})">
-              <i class="material-icons">notifications</i>
+            <button type="button" x-ref="trigger" @click="open = !open"
+              class="header-action topbar-icon-btn"
+              :class="{ 'is-active': open }" :aria-expanded="open.toString()"
+              aria-controls="topbar-notifications" aria-label="{{ __('Notifications') }} · {{ $unreadLabel }}">
+              <i class="material-icons" aria-hidden="true">notifications</i>
               @if($notifCount > 0)
-              <span class="topbar__badge">{{ $notifLabel }}</span>
+                <span class="topbar__badge" aria-hidden="true">{{ $notifCount > 99 ? '99+' : $notifCount }}</span>
               @endif
             </button>
             <template x-if="open">
-              <div x-cloak x-transition.opacity class="dropdown-backdrop" @click="open=false"></div>
+              <div x-cloak x-transition.opacity class="dropdown-backdrop" @click="open = false"></div>
             </template>
-            <div x-cloak x-show="open" x-transition.opacity.scale.90
-              class="topbar-dropdown fixed right-6 top-[calc(var(--topbar-h)+8px)]
-                w-80 overflow-hidden rounded-2xl bg-white text-slate-800
-                shadow-none ring-1 ring-slate-200 z-[100000]
-                dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700">
-              <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold uppercase tracking-wide dark:border-slate-700 dark:bg-slate-800">
-                <span>Notifications</span>
+            <section x-cloak x-show="open" x-transition.opacity id="topbar-notifications" aria-labelledby="topbar-notifications-title"
+              class="topbar-dropdown fixed right-3 top-[calc(var(--topbar-h)+8px)] flex max-h-[calc(100dvh-var(--topbar-h)-1rem)] w-[min(27rem,calc(100vw-1.5rem))] flex-col overflow-hidden whitespace-normal rounded-2xl border border-slate-200 text-slate-800 dark:border-slate-700 dark:text-slate-100 sm:right-6">
+              <header class="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-700 dark:bg-slate-800/70">
+                <div>
+                  <h2 id="topbar-notifications-title" class="text-base font-bold">{{ __('Notifications') }}</h2>
+                  <p class="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{{ $unreadLabel }}</p>
+                </div>
                 @if($notifCount > 0)
-                <form method="POST" action="{{ route('notifications.read-all', ['locale' => request()->route('locale') ?? app()->getLocale()]) }}">
-                  @csrf
-                  <button type="submit" class="text-xs font-semibold text-blue-600 transition hover:text-blue-500 dark:text-blue-300">Tandai semua</button>
-                </form>
+                  <form method="POST" action="{{ route('notifications.read-all', $notificationLocale) }}">
+                    @csrf
+                    <button type="submit" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-indigo-100 px-2.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-200 dark:bg-indigo-400/20 dark:text-indigo-100">
+                      <span class="material-icons text-[16px]" aria-hidden="true">done_all</span>{{ __('Mark all as read') }}
+                    </button>
+                  </form>
                 @endif
-              </div>
-              @php
-                $notifs = auth()->user()->notifications()->latest()->limit(15)->get();
-              @endphp
-              @if($notifs->isEmpty())
-              <div class="px-5 py-6 text-center text-sm text-slate-500 dark:text-slate-300">Tidak ada notifikasi baru.</div>
+              </header>
+              @if(empty($notificationFeed['items']))
+                <div class="grid justify-items-center gap-2 px-4 py-8 text-center text-sm text-slate-600 dark:text-slate-300">
+                  <span class="material-icons rounded-2xl bg-slate-100 p-3 text-slate-500 dark:bg-slate-800 dark:text-slate-300" aria-hidden="true">notifications_none</span>
+                  <p>{{ __('No notifications yet.') }}</p>
+                </div>
               @else
-              <ul class="max-h-96 overflow-auto divide-y divide-slate-200 dark:divide-slate-700">
-                @foreach($notifs as $n)
-                @php
-                  $unread = is_null($n->read_at);
-                @endphp
-                <li class="bg-white px-4 py-3 transition hover:bg-blue-50 dark:bg-slate-800 dark:hover:bg-slate-700">
-                  <div class="flex items-start gap-3">
-                    <span class="material-icons text-[22px] {{ $unread ? 'text-blue-500' : 'text-slate-400 dark:text-slate-500' }}">{{ $n->data['icon'] ?? 'notifications' }}</span>
-                    <div class="flex-1 min-w-0 space-y-1">
-                      <div class="flex items-center gap-2">
-                        <span class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ $n->data['title'] ?? 'Activity' }}</span>
-                        @if($unread)<span class="inline-flex h-2 w-2 rounded-full bg-blue-500"></span>@endif
-                      </div>
-                      <p class="text-xs text-slate-600 dark:text-slate-300 truncate">{{ $n->data['message'] ?? '' }}</p>
-                      <p class="text-[11px] uppercase tracking-wide text-slate-400">{{ optional($n->created_at)->diffForHumans() }}</p>
-                      @if(!empty($n->data['url']))<a href="{{ route('notifications.read', ['locale' => request()->route('locale') ?? app()->getLocale(), 'id' => $n->id]) }}" class="text-xs font-semibold text-blue-600 hover:text-blue-500 dark:text-blue-300">Buka</a>@endif
-                    </div>
-                    <div class="flex shrink-0 items-center gap-1">
-                      @if($unread)
-                      <form method="POST" action="{{ route('notifications.mark', ['locale' => request()->route('locale') ?? app()->getLocale(), 'id' => $n->id]) }}">@csrf
-                        <button title="Tandai sudah dibaca" class="topbar-icon-btn h-8 w-8 rounded-[8px] bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 dark:bg-blue-400/15 dark:text-blue-200">
-                          <span class="material-icons text-[18px]">check</span>
-                        </button>
-                      </form>
+                <ul class="min-h-0 max-h-[31rem] space-y-2 overflow-y-auto overscroll-contain p-2.5 sm:p-3">
+                  @foreach($notificationFeed['items'] as $item)
+                    @php($params = $notificationLocale + ['id' => $item['id']])
+                    <li @class(['overflow-hidden rounded-xl border', 'border-indigo-200 bg-indigo-50/60 dark:border-indigo-400/40 dark:bg-indigo-400/10' => $item['is_unread'], 'border-slate-200 dark:border-slate-700' => !$item['is_unread']])>
+                      @if($item['url'])
+                        <form method="POST" action="{{ route('notifications.read', $params) }}">
+                          @csrf
+                          <button type="submit" class="group flex w-full items-start gap-3 px-3 pb-1.5 pt-3 text-start hover:bg-slate-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800">
+                      @else
+                        <div class="flex items-start gap-3 px-3 pt-3">
                       @endif
-                      <form method="POST" action="{{ route('notifications.destroy', ['locale' => request()->route('locale') ?? app()->getLocale(), 'id' => $n->id]) }}">@csrf @method('DELETE')
-                        <button title="Hapus" class="topbar-icon-btn h-8 w-8 rounded-[8px] bg-red-500/10 text-red-600 hover:bg-red-500/20 dark:bg-red-400/15 dark:text-red-300">
-                          <span class="material-icons text-[18px]">close</span>
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                </li>
-                @endforeach
-              </ul>
+                            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl {{ $categoryColors[$item['category']] }}" aria-hidden="true">
+                              <span class="material-icons text-[19px]">{{ $item['icon'] }}</span>
+                            </span>
+                            <span class="min-w-0 flex-1 space-y-1.5 break-words">
+                              <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                                <span class="font-bold text-slate-700 dark:text-slate-200">{{ $item['category_label'] }}</span>
+                                @if($item['reference'])<span class="text-slate-500 dark:text-slate-400">{{ $item['reference'] }}</span>@endif
+                                @if($item['is_unread'])
+                                  <span class="inline-flex items-center gap-1.5 font-semibold text-indigo-700 dark:text-indigo-300"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ __('Unread') }}</span>
+                                @endif
+                              </span>
+                              <span class="block text-sm font-bold leading-snug">{{ $item['title'] }}</span>
+                              @if($item['message'])<span class="block text-sm leading-snug text-slate-700 dark:text-slate-300">{{ $item['message'] }}</span>@endif
+                              <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                                @if($item['created_at'])<time datetime="{{ $item['created_at'] }}" title="{{ $item['date_label'] }}">{{ $item['time_ago'] }}</time>@endif
+                                @if($item['actor'])<span>{{ __('From :name', ['name' => $item['actor']]) }}</span>@endif
+                              </span>
+                              @if($item['url'])
+                                <span class="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 group-hover:underline dark:text-indigo-300">
+                                  {{ $item['open_label'] }} <span class="material-icons text-[15px]" aria-hidden="true">arrow_forward</span>
+                                </span>
+                              @endif
+                            </span>
+                      @if($item['url'])
+                          </button>
+                        </form>
+                      @else
+                        </div>
+                      @endif
+                      <div class="flex flex-wrap items-center justify-end gap-1 px-2 pb-1">
+                        @if($item['is_unread'])
+                          <form method="POST" action="{{ route('notifications.mark', $params) }}">
+                            @csrf
+                            <button type="submit" class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-700 hover:bg-slate-200/70 dark:text-slate-200 dark:hover:bg-slate-700">
+                              <span class="material-icons text-[16px]" aria-hidden="true">done</span>{{ __('Mark as read') }}
+                            </button>
+                          </form>
+                        @endif
+                        <form method="POST" action="{{ route('notifications.destroy', $params) }}">
+                          @csrf
+                          @method('DELETE')
+                          <button type="submit" class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950">
+                            <span class="material-icons text-[16px]" aria-hidden="true">delete_outline</span>{{ __('Delete notification') }}
+                          </button>
+                        </form>
+                      </div>
+                    </li>
+                  @endforeach
+                </ul>
               @endif
-            </div>
+            </section>
           </div>
 
           <div x-data="{ open: false }" class="relative" @click.away="open = false">

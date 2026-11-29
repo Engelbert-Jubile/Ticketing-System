@@ -45,7 +45,16 @@ class DeadlineNotifier
                             $id = substr($hash, 0, 8).'-'.substr($hash, 8, 4).'-'.substr($hash, 12, 4).'-'.substr($hash, 16, 4).'-'.substr($hash, 20);
                             $count += DB::table('notifications')->insertOrIgnore([
                                 'id' => $id, 'type' => self::class, 'notifiable_type' => $user->getMorphClass(), 'notifiable_id' => $user->id,
-                                'data' => json_encode(['title' => $late ? 'Pekerjaan melewati deadline' : 'Deadline dalam 24 jam', 'message' => $item->title.' · '.$deadline->format('d M Y H:i'), 'url' => $url, 'icon' => 'schedule', 'event' => $event, 'subject_type' => $type, 'subject_id' => $item->id]),
+                                'data' => json_encode([
+                                    'title' => $late ? 'Pekerjaan melewati deadline' : 'Deadline dalam 24 jam',
+                                    'message' => $item->title.' · '.$deadline->format('d M Y H:i'),
+                                    'url' => $url,
+                                    'icon' => 'schedule',
+                                    'event' => $event,
+                                    'subject_type' => $type,
+                                    'subject_id' => $item->id,
+                                    'subject_reference' => $item->getAttribute($type.'_no'),
+                                ]),
                                 'created_at' => now(), 'updated_at' => now(),
                             ]);
                         }

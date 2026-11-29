@@ -2,45 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\NotificationFeed;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Notifications\DatabaseNotification;
-use Illuminate\Support\Facades\DB;
 
 class NotificationController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        return response()->json(['notifications' => $this->mapNotifications($request->user())]);
-    }
-
-    protected function mapNotifications($user): array
-    {
-        if (! $user) {
-            return [
-                'unread_count' => 0,
-                'items' => [],
-            ];
-        }
-
-        $notifications = $user->notifications()->latest()->limit(15)->get();
-
-        return [
-            'unread_count' => $user->unreadNotifications()->count(),
-            'items' => $notifications->map(function ($notification) {
-                return [
-                    'id' => $notification->id,
-                    'icon' => $notification->data['icon'] ?? 'notifications',
-                    'title' => \App\Support\NotificationText::display($notification->data['title'] ?? 'Activity'),
-                    'message' => \App\Support\NotificationText::display($notification->data['message'] ?? null),
-                    'url' => $notification->data['url'] ?? null,
-                    'is_unread' => is_null($notification->read_at),
-                    'read_at' => $notification->read_at ? $notification->read_at->toDateTimeString() : null,
-                    'time_ago' => optional($notification->created_at)?->diffForHumans(),
-                ];
-            })->values()->all(),
-        ];
+        return response()->json(['notifications' => NotificationFeed::for($request->user())]);
     }
 
     protected function notificationResponse(Request $request): RedirectResponse|JsonResponse
@@ -48,7 +19,7 @@ class NotificationController extends Controller
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
-                'notifications' => $this->mapNotifications($request->user()),
+                'notifications' => NotificationFeed::for($request->user()),
             ]);
         }
 
@@ -57,29 +28,16 @@ class NotificationController extends Controller
 
     protected function userNotificationQuery(Request $request, string $id)
     {
-        $user = $request->user();
-
-        return $user->notifications()->where('id', $id);
+        return NotificationFeed::query($request->user())->whereKey($id);
     }
 
     public function read(Request $request, string $locale, string $id): RedirectResponse
     {
-        $notif = $this->userNotificationQuery($request, $id)->firstOrFail();
+        $notification = $this->userNotificationQuery($request, $id)->firstOrFail();
+        $notification->markAsRead();
+        $url = NotificationFeed::items(collect([$notification]))->first()['url'];
 
-        if ($notif) {
-            $this->userNotificationQuery($request, $id)->update([
-                'read_at' => now(),
-                'updated_at' => now(),
-            ]);
-            $notif->refresh();
-        }
-
-        $url = $notif?->data['url'] ?? null;
-        if (is_string($url) && str_starts_with($url, url('/').'/')) {
-            return redirect()->to($url);
-        }
-
-        return back();
+        return $url ? redirect()->to($url) : back();
     }
 
     public function mark(Request $request, string $locale, string $id): RedirectResponse|JsonResponse
@@ -91,18 +49,7 @@ class NotificationController extends Controller
 
     public function readAll(Request $request): RedirectResponse|JsonResponse
     {
-        $user = $request->user();
-
-        if ($user) {
-            DB::table('notifications')
-                ->where('notifiable_type', $user->getMorphClass())
-                ->where('notifiable_id', $user->getKey())
-                ->whereNull('read_at')
-                ->update([
-                    'read_at' => now(),
-                    'updated_at' => now(),
-                ]);
-        }
+        NotificationFeed::query($request->user())->unread()->update(['read_at' => now()]);
 
         return $this->notificationResponse($request);
     }
@@ -114,4 +61,3 @@ class NotificationController extends Controller
         return $this->notificationResponse($request);
     }
 }
-

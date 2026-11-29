@@ -35,16 +35,18 @@
         <div class="topbar__actions">
           <div class="relative" ref="notificationsRef">
             <button
+              ref="notificationsButton"
               type="button"
               class="header-action topbar-icon-btn"
               :class="{ 'is-active': notificationsOpen }"
               :aria-expanded="String(notificationsOpen)"
-              :aria-label="`${t('topbar.notifications')} (${badgeAria})`"
-              :title="`${t('topbar.notifications')} (${badgeAria})`"
+              :aria-controls="notificationsOpen ? 'topbar-notifications' : undefined"
+              :aria-label="`${t('topbar.notifications')} · ${unreadLabel}`"
+              :title="`${t('topbar.notifications')} · ${unreadLabel}`"
               @click="toggleNotifications"
             >
-              <i class="material-icons">notifications</i>
-              <span v-if="unreadBadge" class="topbar__badge">{{ unreadBadge }}</span>
+              <i class="material-icons" aria-hidden="true">notifications</i>
+              <span v-if="unreadBadge" class="topbar__badge" aria-hidden="true">{{ unreadBadge }}</span>
             </button>
 
             <transition name="fade">
@@ -52,75 +54,100 @@
             </transition>
 
             <transition name="fade">
-              <div
+              <section
                 v-if="notificationsOpen"
-                class="topbar-dropdown topbar-dropdown--notifications overflow-hidden rounded-2xl bg-white text-slate-800 shadow-none ring-1 ring-slate-200 z-[100000] dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700"
+                id="topbar-notifications"
+                aria-labelledby="topbar-notifications-title"
+                :aria-busy="notificationBusy"
+                class="topbar-dropdown topbar-dropdown--notifications overflow-hidden rounded-2xl"
               >
-                <div class="dropdown-header">
-                  <span>{{ t('topbar.notifications') }}</span>
+                <header class="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-700 dark:bg-slate-800/70">
+                  <div>
+                    <h2 id="topbar-notifications-title" class="text-base font-bold text-slate-900 dark:text-slate-50">{{ t('topbar.notifications') }}</h2>
+                    <p class="mt-0.5 text-xs text-slate-600 dark:text-slate-300" aria-live="polite">{{ unreadLabel }}</p>
+                  </div>
                   <button
                     v-if="unreadCount > 0"
                     type="button"
-                    class="dropdown-header__action"
-                    @click.prevent="markAllNotifications"
+                    class="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-indigo-100 px-2.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-200 disabled:opacity-50 dark:bg-indigo-400/20 dark:text-indigo-100 dark:hover:bg-indigo-400/30"
+                    :disabled="notificationBusy"
+                    @click="emit('mark-all-notifications')"
                   >
-                    {{ t('topbar.markAll') }}
+                    <span class="material-icons text-[16px]" aria-hidden="true">done_all</span>
+                    {{ t('Mark all as read') }}
                   </button>
+                </header>
+
+                <p v-if="notificationError" role="alert" class="mx-3 mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">{{ notificationError }}</p>
+
+                <div v-if="!notificationItems.length" class="grid justify-items-center gap-2 px-4 py-8 text-center text-sm text-slate-600 dark:text-slate-300">
+                  <span class="material-icons rounded-2xl bg-slate-100 p-3 text-slate-500 dark:bg-slate-800 dark:text-slate-300" aria-hidden="true">notifications_none</span>
+                  <p>{{ t('No notifications yet.') }}</p>
                 </div>
 
-                <div v-if="!notificationItems.length" class="dropdown-empty">
-                  {{ t('topbar.noNotifications') }}
-                </div>
-
-                <ul v-else class="dropdown-list modern">
+                <ul v-else class="notification-list space-y-2 overflow-y-auto overscroll-contain p-2.5 sm:p-3">
                   <li
                     v-for="item in notificationItems"
                     :key="item.id"
-                    class="notif-card"
-                    :class="{ 'notif-card--unread': !item.read_at }"
+                    class="overflow-hidden rounded-xl border"
+                    :class="item.read_at
+                      ? 'border-slate-200 dark:border-slate-700'
+                      : 'border-indigo-200 bg-indigo-50/60 dark:border-indigo-400/40 dark:bg-indigo-400/10'"
                   >
-                    <div class="notif-icon">
-                      <span class="material-icons">{{ item.icon || 'notifications' }}</span>
-                    </div>
-                    <div class="notif-body">
-                      <div class="notif-head">
-                        <span class="notif-title">{{ item.title }}</span>
-                        <span v-if="!item.read_at" class="notif-dot"></span>
+                    <component
+                      :is="item.url ? 'a' : 'div'"
+                      :href="item.url || undefined"
+                      class="flex items-start gap-3 px-3 pt-3"
+                      :class="{ 'group pb-1.5 hover:bg-slate-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800': item.url }"
+                      @click="openNotification($event, item)"
+                    >
+                      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl" :class="categoryColors[item.category] || categoryColors.activity" aria-hidden="true">
+                        <span class="material-icons text-[19px]">{{ item.icon }}</span>
+                      </span>
+                      <div class="min-w-0 flex-1 space-y-1.5 break-words">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                          <span class="font-bold text-slate-700 dark:text-slate-200">{{ item.category_label }}</span>
+                          <span v-if="item.reference" class="text-slate-500 dark:text-slate-400">{{ item.reference }}</span>
+                          <span v-if="!item.read_at" class="inline-flex items-center gap-1.5 font-semibold text-indigo-700 dark:text-indigo-300">
+                            <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ t('Unread') }}
+                          </span>
+                        </div>
+                        <p class="text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">{{ item.title }}</p>
+                        <p v-if="item.message" class="text-sm leading-snug text-slate-700 dark:text-slate-300">{{ item.message }}</p>
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                          <time v-if="item.created_at" :datetime="item.created_at" :title="item.date_label">{{ item.time_ago }}</time>
+                          <span v-if="item.actor">{{ t('From :name', { name: item.actor }) }}</span>
+                        </div>
+                        <span v-if="item.url" class="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 group-hover:underline dark:text-indigo-300">
+                          {{ item.open_label }}
+                          <span class="material-icons text-[15px]" aria-hidden="true">arrow_forward</span>
+                        </span>
                       </div>
-                      <p class="notif-message">{{ item.message }}</p>
-                      <div class="notif-meta">
-                        <span class="notif-time">{{ item.time_ago }}</span>
-                        <Link
-                          v-if="item.url"
-                          :href="item.url"
-                          class="notif-link"
-                          @click="closeNotifications"
-                        >
-                          {{ t('topbar.open') }}
-                        </Link>
-                      </div>
-                    </div>
-                    <div class="notif-actions">
+                    </component>
+                    <div class="flex flex-wrap items-center justify-end gap-1 px-2 pb-1">
                       <button
+                        v-if="!item.read_at"
                         type="button"
-                        class="notif-btn"
-                        @click.stop.prevent="markNotification(item.id)"
-                        :aria-label="$t(&quot;Tandai sudah dibaca&quot;)"
+                        class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-700 hover:bg-slate-200/70 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-700"
+                        :disabled="notificationBusy"
+                        @click="emit('mark-notification', item.id)"
                       >
-                        <span class="material-icons">check</span>
+                        <span class="material-icons text-[16px]" aria-hidden="true">done</span>
+                        {{ t('Mark as read') }}
                       </button>
                       <button
                         type="button"
-                        class="notif-btn notif-btn--danger"
-                        @click.stop.prevent="deleteNotification(item.id)"
-                        :aria-label="$t(&quot;Hapus notifikasi&quot;)"
+                        class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-950"
+                        :disabled="notificationBusy"
+                        @click="emit('delete-notification', item.id)"
                       >
-                        <span class="material-icons">close</span>
+                        <span class="material-icons text-[16px]" aria-hidden="true">delete_outline</span>
+                        {{ t('Delete notification') }}
                       </button>
                     </div>
                   </li>
                 </ul>
-              </div>
+              </section>
             </transition>
           </div>
 
@@ -257,6 +284,8 @@ import { useI18n } from '../i18n'
 import ProfileAvatar from './ProfileAvatar.vue'
 
 const props = defineProps({
+  notificationBusy: { type: Boolean, default: false },
+  notificationError: { type: String, default: '' },
   themeBusy: { type: Boolean, default: false },
   appearance: { type: String, default: 'default' },
   localeBusy: { type: Boolean, default: false },
@@ -314,6 +343,8 @@ const emit = defineEmits([
   'mark-all-notifications',
   'mark-notification',
   'delete-notification',
+  'open-notification',
+  'refresh-notifications',
   'logout',
 ])
 
@@ -326,6 +357,7 @@ const accountOpen = ref(false)
 const colorPickerOpen = ref(false)
 
 const notificationsRef = ref(null)
+const notificationsButton = ref(null)
 const accountRef = ref(null)
 const colorPickerRef = ref(null)
 const appearanceButtonRef = ref(null)
@@ -333,6 +365,14 @@ const appearancePanelRef = ref(null)
 
 const notificationItems = computed(() => (Array.isArray(props.notifications?.items) ? props.notifications.items : []))
 const unreadCount = computed(() => Math.max(0, Number(props.notifications?.unread_count ?? notificationItems.value.filter(item => item.read_at == null).length) || 0))
+const unreadLabel = computed(() => t(':count unread', { count: unreadCount.value }))
+const categoryColors = {
+  ticket: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-200',
+  task: 'bg-teal-100 text-teal-800 dark:bg-teal-400/20 dark:text-teal-200',
+  project: 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200',
+  account: 'bg-sky-100 text-sky-800 dark:bg-sky-400/20 dark:text-sky-200',
+  activity: 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+}
 const themeIcon = computed(() => (props.theme === 'dark' ? 'light_mode' : 'dark_mode'))
 const themeToggleTitle = computed(() => (props.theme === 'dark' ? uiText("Switch to light mode") : uiText("Switch to dark mode")))
 const pickerColor = computed(() => props.headerColor || '#4338ca')
@@ -369,11 +409,6 @@ const displayName = computed(() => {
 const unreadBadge = computed(() => {
   if (unreadCount.value > 99) return '99+'
   return unreadCount.value > 0 ? String(unreadCount.value) : ''
-})
-
-const badgeAria = computed(() => {
-  if (unreadCount.value > 99) return '99+'
-  return String(unreadCount.value)
 })
 
 const closeNotifications = () => {
@@ -420,16 +455,11 @@ const submitSearch = () => {
   emit('search', search.value)
 }
 
-const markAllNotifications = () => {
-  emit('mark-all-notifications')
-}
-
-const markNotification = id => {
-  emit('mark-notification', id)
-}
-
-const deleteNotification = id => {
-  emit('delete-notification', id)
+const openNotification = (event, item) => {
+  if (!item.url || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  closeNotifications()
+  emit('open-notification', item)
 }
 
 const logout = () => {
@@ -450,6 +480,7 @@ const toggleNotifications = () => {
   if (notificationsOpen.value) {
     accountOpen.value = false
     colorPickerOpen.value = false
+    emit('refresh-notifications')
   }
 }
 
@@ -482,6 +513,7 @@ const handleClickOutside = event => {
 const handleEsc = event => {
   if (event.key === 'Escape') {
     if (colorPickerOpen.value) closeAppearance()
+    if (notificationsOpen.value) notificationsButton.value?.focus()
     closeNotifications()
     closeAccount()
     closeColorPicker()
@@ -1027,187 +1059,25 @@ defineExpose({
   }
 }
 
-.dropdown-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 1rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  background: rgba(226, 232, 240, 0.35);
-}
-
-.dark .dropdown-header {
-  background: rgba(30, 41, 59, 0.6);
-}
-
-.dropdown-header button {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: #2563eb;
-}
-
-.dropdown-empty {
-  padding: 1.5rem;
-  text-align: center;
-  font-size: 0.85rem;
-  color: rgba(51, 65, 85, 0.7);
-}
-
-.dropdown-list {
-  max-height: 24rem;
-  overflow-y: auto;
-  padding: 0.75rem 0.9rem;
-  box-sizing: border-box;
+.topbar-dropdown.topbar-dropdown--notifications {
+  width: min(27rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - var(--topbar-h, 72px) - 1rem);
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
-  max-height: min(24rem, calc(100vh - 8rem));
-}
-
-.notif-card {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.75rem;
-  align-items: flex-start;
-  padding: 0.9rem 1rem;
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  box-shadow: 0 12px 32px -20px rgba(15, 23, 42, 0.18);
-  width: 100%;
-  box-sizing: border-box;
-  word-break: break-word;
-}
-
-.notif-card--unread {
-  border-color: #bfdbfe;
-  background: #eff6ff;
-}
-
-.dark .notif-card {
-  border-color: #1f2937;
-  background: #0f172a;
-}
-
-.dark .notif-card--unread {
-  border-color: #2563eb;
-  background: #111827;
-}
-
-.notif-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #0f172a;
-  box-shadow: none;
-}
-
-.notif-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  min-width: 0;
-}
-
-.notif-head {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.notif-title {
-  font-weight: 700;
-  color: #0f172a;
-  line-height: 1.2;
   white-space: normal;
 }
 
-.notif-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: #2563eb;
+.notification-list {
+  min-height: 0;
+  max-height: 31rem;
 }
 
-.notif-message {
-  font-size: 0.9rem;
-  color: #475569;
-  white-space: normal;
-  line-height: 1.35;
-}
-
-.notif-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: 0.8rem;
-  color: #64748b;
-  flex-wrap: wrap;
-}
-
-.notif-link {
-  color: #2563eb;
-  font-weight: 600;
-}
-
-.notif-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.notif-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #e2e8f0;
-  color: #0f172a;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #cbd5e1;
-  transition: all 0.15s ease;
-}
-
-.notif-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 18px -14px rgba(15, 23, 42, 0.4);
-}
-
-.notif-btn--danger {
-  background: #fee2e2;
-  border-color: #fecaca;
-  color: #b91c1c;
-}
-
-.dark .notif-title {
-  color: #e2e8f0;
-}
-.dark .notif-message {
-  color: #cbd5e1;
-}
-.dark .notif-meta {
-  color: #94a3b8;
-}
-.dark .notif-link {
-  color: #93c5fd;
-}
-.dark .notif-btn {
-  background: #1f2937;
-  border-color: #111827;
-  color: #e2e8f0;
-}
-.dark .notif-btn--danger {
-  background: #7f1d1d;
-  border-color: #991b1b;
-  color: #fecdd3;
+@media (max-width: 767px) {
+  .topbar-dropdown.topbar-dropdown--notifications {
+    position: fixed;
+    top: calc(var(--topbar-h, 72px) + 0.5rem);
+    right: 0.75rem;
+  }
 }
 
 .dropdown-item {
