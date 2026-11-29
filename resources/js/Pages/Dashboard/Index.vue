@@ -71,30 +71,45 @@
                 <button
                   type="button"
                   class="chart-month-button"
+                  :class="{ 'is-previewed': previewMonth?.key === month.key }"
                   :aria-label="monthSummary(month)"
                   :aria-pressed="selectedMonth?.key === month.key"
+                  @pointerenter="hoveredMonthKey = month.key"
+                  @pointerleave="clearActivityHover"
+                  @focus="focusedMonthKey = month.key"
+                  @blur="focusedMonthKey = null"
                   @click="selectedMonthKey = month.key"
                 >
-                  <span class="chart-bars" aria-hidden="true">
+                  <span
+                    class="chart-bars"
+                    :class="{ 'has-highlighted-bar': hoveredMonthKey === month.key && hoveredSeries }"
+                    aria-hidden="true"
+                  >
                     <span
                       v-for="series in activitySeries"
                       :key="series"
                       class="chart-bar"
-                      :class="'series--' + series"
+                      :class="['series--' + series, { 'is-highlighted': hoveredMonthKey === month.key && hoveredSeries === series }]"
                       :style="{ '--bar-height': percent(month[series], chartTicks[0]) + '%' }"
-                    ></span>
+                      @pointerenter="hoveredSeries = series"
+                      @pointerleave="hoveredSeries = null"
+                    >
+                      <span v-if="hoveredMonthKey === month.key && hoveredSeries === series" class="chart-tooltip">
+                        {{ label(workspace + '.' + series) }} <strong>{{ formatNumber(month[series]) }}</strong>
+                      </span>
+                    </span>
                   </span>
                   <span class="chart-month">{{ month.month }}</span>
                 </button>
               </li>
             </ul>
           </div>
-          <div v-if="selectedMonth" class="chart-detail">
-            <strong class="chart-detail-month">{{ selectedMonth.label }}</strong>
+          <div v-if="previewMonth" :key="previewMonth.key" class="chart-detail">
+            <strong class="chart-detail-month">{{ previewMonth.label }}</strong>
             <dl>
               <div v-for="series in activitySeries" :key="series" :class="'series--' + series">
                 <dt>{{ label(workspace + '.' + series) }}</dt>
-                <dd>{{ formatNumber(selectedMonth[series]) }}</dd>
+                <dd>{{ formatNumber(previewMonth[series]) }}</dd>
               </div>
             </dl>
           </div>
@@ -139,14 +154,32 @@
           </div>
         </div>
         <div v-if="summary.total" class="status-content">
-          <div class="status-donut" :style="{ '--status-segments': statusSegments }" aria-hidden="true">
-            <div>
-              <strong>{{ formatNumber(summary.total) }}</strong>
-              <span>{{ label('total') }}</span>
+          <div
+            class="status-donut"
+            :class="{ 'has-highlighted-slice': activeStatus }"
+            :style="{ '--status-segments': statusSegments, '--highlighted-slice': highlightedSlice }"
+            aria-hidden="true"
+            @pointermove="previewStatusSlice"
+            @pointerleave="hoveredStatusKey = null"
+          >
+            <div class="status-donut-center">
+              <div :key="activeStatus?.key ?? 'total'" class="status-donut-value">
+                <strong>{{ formatNumber(activeStatus?.count ?? summary.total) }}</strong>
+                <span>{{ activeStatus?.label ?? label('total') }}</span>
+              </div>
             </div>
           </div>
           <dl class="status-list">
-            <div v-for="status in statuses" :key="status.key" :class="['status--' + status.key, { 'status-empty': !status.count }]">
+            <div
+              v-for="status in statuses"
+              :key="status.key"
+              :class="['status--' + status.key, { 'status-empty': !status.count, 'is-highlighted': activeStatus?.key === status.key }]"
+              :tabindex="status.count ? 0 : undefined"
+              @pointerenter="hoveredStatusKey = status.count ? status.key : null"
+              @pointerleave="hoveredStatusKey = null"
+              @focus="focusedStatusKey = status.key"
+              @blur="focusedStatusKey = null"
+            >
               <dt><span class="status-dot" aria-hidden="true"></span>{{ status.label }}</dt>
               <dd>{{ formatNumber(status.count) }}</dd>
             </div>
@@ -286,10 +319,19 @@ const activitySeries = computed(() => props.workspace === 'project' ? ['created'
 const activityRanges = [3, 6]
 const activityRange = ref(6)
 const selectedMonthKey = ref(null)
+const hoveredMonthKey = ref(null)
+const focusedMonthKey = ref(null)
+const hoveredSeries = ref(null)
+const clearActivityHover = () => {
+  hoveredMonthKey.value = null
+  hoveredSeries.value = null
+}
 const hasRecordedActivity = computed(() => props.activity?.some(month => activitySeries.value.some(series => month[series])))
 const chartMonths = computed(() => props.activity?.slice(-activityRange.value) ?? [])
 const selectedMonth = computed(() => chartMonths.value.find(month => month.key === selectedMonthKey.value)
   ?? chartMonths.value.at(-1))
+const previewMonth = computed(() => chartMonths.value.find(month => month.key === (hoveredMonthKey.value ?? focusedMonthKey.value))
+  ?? selectedMonth.value)
 const activityPeak = computed(() => Math.max(0, ...chartMonths.value.flatMap(month => activitySeries.value.map(series => month[series]))))
 const chartTicks = computed(() => {
   const rawStep = Math.max(1, activityPeak.value / 4)
@@ -301,15 +343,39 @@ const monthSummary = month => [
   month.label,
   ...activitySeries.value.map(series => label(props.workspace + '.' + series) + ' ' + formatNumber(month[series])),
 ].join(', ')
-const statusSegments = computed(() => {
+const hoveredStatusKey = ref(null)
+const focusedStatusKey = ref(null)
+const statusSlices = computed(() => {
   let offset = 0
-  const segments = props.statuses.filter(status => status.count > 0).map(status => {
+  return props.statuses.filter(status => status.count > 0).map(status => {
     const start = percent(offset, props.summary.total)
     offset += status.count
-    return `var(--status-${status.key}) ${start}% ${percent(offset, props.summary.total)}%`
+    return { ...status, start, end: percent(offset, props.summary.total) }
   })
-  return ['var(--track) 0%', ...segments].join(', ')
 })
+const sliceColorStop = ({ key, start, end }) => `var(--status-${key}) ${start}% ${end}%`
+const statusSegments = computed(() => ['var(--track) 0%', ...statusSlices.value.map(sliceColorStop)].join(', '))
+const activeStatus = computed(() => statusSlices.value.find(status => status.key === (hoveredStatusKey.value ?? focusedStatusKey.value)))
+const highlightedSlice = computed(() => {
+  const slice = activeStatus.value
+  return slice ? `transparent 0% ${slice.start}%, ${sliceColorStop(slice)}, transparent ${slice.end}% 100%` : undefined
+})
+const previewStatusSlice = event => {
+  if (event.pointerType === 'touch') return
+
+  const bounds = event.currentTarget.getBoundingClientRect()
+  const radius = bounds.width / 2
+  const x = event.clientX - bounds.left - radius
+  const y = event.clientY - bounds.top - radius
+  const distance = Math.hypot(x, y) / radius
+  if (distance < .72 || distance > 1) {
+    hoveredStatusKey.value = null
+    return
+  }
+
+  const position = ((Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1) * 100
+  hoveredStatusKey.value = statusSlices.value.find(slice => position >= slice.start && position < slice.end)?.key ?? null
+}
 const slaBuckets = ['met', 'breached', 'missing']
 const slaTotal = computed(() => slaBuckets.reduce((total, key) => total + (props.resolutionSla?.[key] ?? 0), 0))
 const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
@@ -487,7 +553,8 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .completion-ring strong { color: #fff; font-size: 1rem; font-weight: 750; letter-spacing: -.04em; }
 .completion-title { margin: 0; color: #fff; font-size: .9rem; font-weight: 700; }
 .completion-detail { margin: .2rem 0 0; color: #e4e8f5; font-size: .77rem; }
-.workspace-dashboard :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.workspace-dashboard :is(button, a):focus-visible,
+.status-list > div:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .dashboard-stats, .dashboard-grid { display: grid; gap: inherit; }
 .dashboard-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
@@ -565,22 +632,34 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   aspect-ratio: 1;
   border-radius: 50%;
 }
-.status-donut::before {
+.status-donut::before, .status-donut::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--track) conic-gradient(var(--status-segments));
   content: '';
+  pointer-events: none;
 }
-.status-donut > div {
+.status-donut::before { background: var(--track) conic-gradient(var(--status-segments)); }
+.status-donut::after { opacity: 0; background: conic-gradient(var(--highlighted-slice, transparent 0%, transparent 100%)); }
+.status-donut.has-highlighted-slice::before { opacity: .38; }
+.status-donut.has-highlighted-slice::after { opacity: 1; }
+.status-donut-center {
   position: absolute;
   inset: 14%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.status-donut-value {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--surface);
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: .45rem;
+  text-align: center;
 }
 .status-donut strong {
   color: var(--text);
@@ -590,9 +669,13 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   overflow-wrap: anywhere;
   text-align: center;
 }
-.status-donut span { color: var(--muted); font-size: .7rem; }
+.status-donut span { color: var(--muted); font-size: .7rem; line-height: 1.15; overflow-wrap: anywhere; }
 .status-list { display: grid; flex: 1 1 9.25rem; margin: 0; }
 .status-list > div { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding: .48rem .15rem; }
+.status-list > div.is-highlighted {
+  border-radius: .5rem;
+  background-color: color-mix(in srgb, var(--status-color) 9%, var(--surface));
+}
 .status-list > div + div { border-top: 1px solid color-mix(in srgb, var(--line) 68%, transparent); }
 .status-list dt, .status-list dd { margin: 0; font-size: .83rem; }
 .status-list dt { display: flex; align-items: center; gap: .6rem; color: var(--text); }
@@ -694,10 +777,40 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   border-radius: inherit;
   background: linear-gradient(to top, var(--series), color-mix(in srgb, var(--series) 72%, var(--surface)));
   content: '';
+  pointer-events: none;
+}
+.chart-bars.has-highlighted-bar .chart-bar:not(.is-highlighted) { opacity: .48; }
+.chart-bar.is-highlighted { z-index: 2; }
+.chart-bar.is-highlighted::before {
+  background: var(--series);
+  box-shadow: 0 0 .75rem color-mix(in srgb, var(--series) 42%, transparent);
+}
+.chart-tooltip {
+  position: absolute;
+  bottom: calc(100% + .45rem);
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  padding: .3rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 6px 14px -7px #101e3a70;
+  font-size: .75rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-tooltip strong { margin-inline-start: .22rem; color: var(--series); font-weight: 750; }
+.chart-months > li:first-child .chart-tooltip { inset-inline-start: 0; translate: 0; }
+.chart-months > li:last-child .chart-tooltip { inset-inline-start: auto; inset-inline-end: 0; translate: 0; }
+.chart-months > li:only-child .chart-tooltip {
+  inset-inline-start: 50%;
+  inset-inline-end: auto;
+  translate: -50% 0;
 }
 .chart-month { display: block; padding: .42rem .1rem; font-size: .72rem; overflow-wrap: anywhere; }
-.chart-month-button:is(:hover, :focus-visible, [aria-pressed='true']) { color: var(--accent); }
-.chart-month-button:is(:hover, :focus-visible, [aria-pressed='true']) .chart-bars {
+.chart-month-button:is(:hover, :focus-visible, .is-previewed) { color: var(--accent); }
+.chart-month-button:is(:hover, :focus-visible, .is-previewed) .chart-bars {
   background-color: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .chart-month-button[aria-pressed='true'] .chart-month { font-weight: 750; }
@@ -750,6 +863,10 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   background: var(--timeline-color);
   content: '';
 }
+.timeline-cell:hover {
+  border-color: color-mix(in srgb, var(--timeline-color) 38%, var(--line));
+  box-shadow: 0 6px 16px -11px var(--timeline-color);
+}
 
 .deadline-list { margin: 0; padding: 0; list-style: none; }
 .deadline-list li + li { margin-top: .4rem; }
@@ -776,8 +893,18 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .deadline-flag { display: table; margin: 0 0 .18rem auto; padding: .08rem .35rem; border-radius: .35rem; background: var(--warning-bg); font-weight: 700; }
 .deadline-arrow { font-size: 1.05rem; }
 
-.bar-list { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
-.bar-list li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .4rem .5rem; color: var(--muted); font-size: .86rem; }
+.bar-list { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; }
+.bar-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: .4rem .5rem;
+  padding: .42rem .45rem;
+  border-radius: .5rem;
+  color: var(--muted);
+  font-size: .86rem;
+}
+.bar-list li:hover { background-color: color-mix(in srgb, var(--accent) 7%, var(--surface)); color: var(--text); }
 .bar-list strong { color: var(--text); font-weight: 700; }
 .bar-track { grid-column: 1 / -1; height: .55rem; overflow: hidden; border-radius: 1rem; background: var(--track); }
 .bar-track span { display: block; height: 100%; border-radius: inherit; background: var(--bar-color); }
@@ -807,15 +934,28 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   }
   .status-donut::before {
     animation: dashboard-donut-in 560ms var(--motion-ease) calc(var(--panel-delay) + 85ms) backwards;
+    transition: opacity 180ms ease-out;
   }
+  .status-donut::after { transform: scale(.96); transition: transform 230ms var(--motion-ease), opacity 180ms ease-out; }
+  .status-donut.has-highlighted-slice::after { transform: scale(1.075); }
+  .status-list > div { transition: background-color 180ms ease-out; }
+  .status-dot { transition: transform 210ms var(--motion-ease); }
+  .status-list > div.is-highlighted .status-dot { transform: scale(1.3); }
   .bar-track > span, .timeline-track::before {
     transform-origin: left center;
     animation: dashboard-grow-across 480ms var(--motion-ease) calc(var(--panel-delay, 170ms) + 110ms) backwards;
   }
 
   .chart-bars { transition: background-color 160ms ease-out; }
-  .chart-bar { transition: height 260ms var(--motion-ease); }
+  .chart-bar { transition: height 260ms var(--motion-ease), opacity 180ms ease-out; }
+  .chart-bar::before { transition: transform 220ms var(--motion-ease), box-shadow 180ms ease-out; }
+  .chart-bar.is-highlighted::before { transform: scaleX(1.16); }
+  .chart-tooltip, .chart-detail, .status-donut-value { animation: dashboard-hint-in 180ms var(--motion-ease); }
   .chart-month-button, .range-switch button { transition: color 160ms ease-out, background-color 160ms ease-out; }
+  .bar-list li, .timeline-cell { transition: background-color 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out; }
+  .bar-track, .timeline-track, .completion-ring { transition: transform 220ms var(--motion-ease); }
+  .bar-list li:hover .bar-track, .timeline-cell:hover .timeline-track { transform: scaleY(1.4); }
+  .hero-completion:hover .completion-ring { transform: scale(1.07); }
   .deadline-row { transition: background-color 180ms ease-out, color 180ms ease-out; }
   .deadline-arrow { transition: transform 180ms var(--motion-ease), color 180ms ease-out; }
   .deadline-row:is(:hover, :focus-visible) .deadline-arrow { color: var(--accent); transform: translateX(.15rem); }
@@ -827,6 +967,10 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 }
 @keyframes dashboard-grow-up { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes dashboard-grow-across { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes dashboard-hint-in {
+  from { opacity: 0; transform: translateY(.2rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
 @keyframes dashboard-donut-in {
   from { opacity: 0; transform: scale(.9) rotate(-18deg); }
   to { opacity: 1; transform: scale(1) rotate(0); }
