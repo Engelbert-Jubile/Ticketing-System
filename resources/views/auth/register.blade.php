@@ -218,7 +218,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
             <div class="space-y-1">
               <label for="username" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Username') }}</label>
               <div class="relative">
-                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-blue-700 dark:text-blue-300">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Z" stroke="currentColor" stroke-width="1.8" />
                     <path d="M4 20a8 8 0 0 1 16 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -234,7 +234,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
               <div class="space-y-1">
                 <label for="first_name" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('First name') }}</label>
                 <div class="relative">
-                  <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                  <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-blue-700 dark:text-blue-300">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <path d="M6.5 19.5h11A2.5 2.5 0 0 0 20 17V7A2.5 2.5 0 0 0 17.5 4.5h-11A2.5 2.5 0 0 0 4 7v10A2.5 2.5 0 0 0 6.5 19.5Z" stroke="currentColor" stroke-width="1.8" />
                       <path d="M8 9h8M8 12h8M8 15h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -249,7 +249,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
               <div class="space-y-1">
                 <label for="last_name" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Last name') }}</label>
                 <div class="relative">
-                  <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                  <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-blue-700 dark:text-blue-300">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <path d="M6.5 19.5h11A2.5 2.5 0 0 0 20 17V7A2.5 2.5 0 0 0 17.5 4.5h-11A2.5 2.5 0 0 0 4 7v10A2.5 2.5 0 0 0 6.5 19.5Z" stroke="currentColor" stroke-width="1.8" />
                       <path d="M8 9h8M8 12h8M8 15h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -265,7 +265,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
             <div class="space-y-1">
               <label for="email_local" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Email') }}</label>
               <div class="relative">
-                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-blue-700 dark:text-blue-300">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-9Z" stroke="currentColor" stroke-width="1.8" />
                     <path d="m5.5 7 6.1 4.07a1 1 0 0 0 1.1 0L18.8 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -284,7 +284,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
               <label for="unitButton" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Unit') }}</label>
               <div class="unit-select relative" id="unitSelect" data-open="false" data-side="bottom">
                 <input id="unit" type="hidden" name="unit" value="{{ old('unit') }}" />
-                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-blue-700 dark:text-blue-300">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M4.5 20V6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5V20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
                     <path d="M8 9h.01M12 9h.01M16 9h.01M8 13h.01M12 13h.01M16 13h.01" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
@@ -298,7 +298,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                   <span id="unitButtonLabel" class="{{ old('unit') ? '' : 'text-slate-500 dark:text-slate-400' }}">{{ old('unit') ?: __('Select unit') }}</span>
                 </button>
 
-                <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+                <span class="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center pr-3 text-blue-700 dark:text-blue-300">
                   <svg class="unit-chevron h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
@@ -309,7 +309,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                   <div class="unit-menu-head rounded-t-2xl border-b border-slate-200/80 px-4 py-3 dark:border-slate-800/80">
                     <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Select unit') }}</p>
                     <div class="relative mt-3">
-                      <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                      <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-blue-700 dark:text-blue-300">
                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                           <path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
                           <circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.8" />
@@ -347,7 +347,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
               <div class="space-y-1">
                 <label for="password" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Password') }}</label>
                 <div class="relative">
-                  <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                  <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-blue-700 dark:text-blue-300">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <path d="M7 10V8.2a5 5 0 0 1 10 0V10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
                       <path d="M6.5 10h11A2.5 2.5 0 0 1 20 12.5v5A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-5A2.5 2.5 0 0 1 6.5 10Z" stroke="currentColor" stroke-width="1.8" />
@@ -356,7 +356,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                   <input id="password" type="password" name="password" required autocomplete="new-password"
                     class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 pr-12 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
                   <button type="button"
-                    class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-slate-500 transition hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-slate-300 dark:hover:text-white"
+                    class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-blue-700 transition hover:text-blue-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-blue-300 dark:hover:text-white"
                     data-password-toggle="password"
                     aria-label="{{ __('Show password') }}" aria-pressed="false" title="{{ __('Show password') }}">
                     <svg data-eye="closed" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -377,7 +377,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
               <div class="space-y-1">
                 <label for="password_confirmation" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Confirm password') }}</label>
                 <div class="relative">
-                  <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                  <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-blue-700 dark:text-blue-300">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <path d="M7 10V8.2a5 5 0 0 1 10 0V10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
                       <path d="M6.5 10h11A2.5 2.5 0 0 1 20 12.5v5A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-5A2.5 2.5 0 0 1 6.5 10Z" stroke="currentColor" stroke-width="1.8" />
@@ -386,7 +386,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                   <input id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password"
                     class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 pr-12 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
                   <button type="button"
-                    class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-slate-500 transition hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-slate-300 dark:hover:text-white"
+                    class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-blue-700 transition hover:text-blue-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-blue-300 dark:hover:text-white"
                     data-password-toggle="password_confirmation"
                     aria-label="{{ __('Show password') }}" aria-pressed="false" title="{{ __('Show password') }}">
                     <svg data-eye="closed" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
