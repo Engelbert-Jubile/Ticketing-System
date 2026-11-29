@@ -1,71 +1,29 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ $title }} — {{ config('app.name') }}</title>
-    <style>
-        @page { margin: 24px 28px; }
-        body { font-family: DejaVu Sans, sans-serif; font-size: 12px; color: #0f172a; }
-        h1 { font-size: 21px; margin: 0 0 16px 0; color: #1e3a8a; }
-        h2 { font-size: 15px; margin: 20px 0 10px 0; text-transform: uppercase; letter-spacing: 0.03em; color: #1e293b; }
-        p { margin: 0 0 8px 0; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 18px; margin-bottom: 12px; }
-        .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; background: #f8fafc; }
-        .label { font-size: 10px; font-weight: 600; color: #475569; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
-        .value { font-size: 12px; color: #0f172a; }
-        .muted { color: #64748b; font-size: 11px; }
-        .badge { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #dbeafe; color: #1d4ed8; text-transform: uppercase; }
-        .description { border: 1px solid #cbd5f5; border-radius: 10px; padding: 14px 16px; background: #fff; line-height: 1.5; }
-        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-        th, td { border: 1px solid #cbd5f5; padding: 8px 10px; text-align: left; vertical-align: top; }
-        thead { background: #e2e8f0; }
-        th { font-size: 11px; color: #1e293b; text-transform: uppercase; letter-spacing: 0.03em; }
-        tbody tr:nth-child(odd) { background: #f8fafc; }
-        ul { margin: 6px 0 12px 18px; padding: 0; }
-        li { margin-bottom: 6px; }
-    </style>
-</head>
-<body>
-    @include('reports.pdf.brand')
-    <h1>{{ $title }}</h1>
+@extends('reports.pdf.layout')
 
-    <div class="grid">
-        <div class="card">
-            <p class="label">Nomor Project</p>
-            <p class="value">{{ $project['project_no'] ?? '—' }}</p>
-        </div>
-        <div class="card">
-            <p class="label">Status</p>
-            <p class="value"><span class="badge">{{ $project['status_label'] ?? 'Tidak diketahui' }}</span></p>
-        </div>
-        <div class="card">
-            <p class="label">Mulai</p>
-            <p class="value">{{ $timeline['start'] ?? '—' }}</p>
-        </div>
-        <div class="card">
-            <p class="label">Selesai</p>
-            <p class="value">{{ $timeline['end'] ?? '—' }}</p>
-        </div>
-    </div>
+@section('heading', __('report_pdf.project_detail'))
 
-    <div class="grid">
-        <div class="card">
-            <p class="label">Dibuat</p>
-            <p class="value">{{ $timeline['created'] ?? '—' }}</p>
-        </div>
-        <div class="card">
-            <p class="label">Diperbarui</p>
-            <p class="value">{{ $timeline['updated'] ?? '—' }}</p>
-        </div>
-    </div>
+@section('content')
+    @include('reports.pdf.record-heading', ['number' => $project['project_no'] ?? null, 'subject' => $title])
 
-    <h2>Deskripsi</h2>
+    <h2>{{ __('report_pdf.timeline') }}</h2>
+    <table role="presentation" class="fields">
+        <tr>
+            <td><div class="label">{{ __('report_pdf.status') }}</div>{{ $project['status_label'] ?? '—' }}</td>
+            <td><div class="label">{{ __('report_pdf.start') }}</div>{{ $timeline['start'] ?? '—' }}</td>
+            <td><div class="label">{{ __('report_pdf.end') }}</div>{{ $timeline['end'] ?? '—' }}</td>
+        </tr>
+        <tr>
+            <td><div class="label">{{ __('report_pdf.created') }}</div>{{ $timeline['created'] ?? '—' }}</td>
+            <td colspan="2"><div class="label">{{ __('report_pdf.updated') }}</div>{{ $timeline['updated'] ?? '—' }}</td>
+        </tr>
+    </table>
+
+    <h2>{{ __('report_pdf.description') }}</h2>
     <div class="description">{!! $description !!}</div>
 
     @if(!empty($pics))
-        <h2>Person In Charge</h2>
-        <ul>
+        <h2>{{ __('report_pdf.assignee') }}</h2>
+        <ul class="detail-list">
             @foreach($pics as $pic)
                 <li>{{ $pic['name'] ?? '—' }} @if(!empty($pic['position']))<span class="muted">— {{ $pic['position'] }}</span>@endif</li>
             @endforeach
@@ -73,15 +31,15 @@
     @endif
 
     @if(!empty($actions))
-        <h2>Daftar Actions</h2>
-        <table>
+        <h2>{{ __('report_pdf.actions') }}</h2>
+        <table class="records">
             <thead>
                 <tr>
-                    <th>Action</th>
+                    <th style="width: 37%;">{{ __('report_pdf.actions') }}</th>
                     <th>Status</th>
-                    <th>Progress</th>
-                    <th>Start</th>
-                    <th>End</th>
+                    <th>{{ __('report_pdf.progress') }}</th>
+                    <th>{{ __('report_pdf.start') }}</th>
+                    <th>{{ __('report_pdf.end') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -90,7 +48,7 @@
                         <td>
                             {{ $action['title'] ?? '—' }}
                             @if(!empty($action['subactions']))
-                                <ul>
+                                <ul class="detail-list">
                                     @foreach($action['subactions'] as $sub)
                                         <li>{{ $sub['title'] ?? '—' }} ({{ $sub['status_id'] ?? '—' }}, {{ $sub['progress'] ?? '0' }}%)</li>
                                     @endforeach
@@ -108,14 +66,14 @@
     @endif
 
     @if(!empty($deliverables))
-        <h2>Deliverables</h2>
-        <table>
+        <h2>{{ __('report_pdf.deliverables') }}</h2>
+        <table class="records">
             <thead>
                 <tr>
-                    <th>Judul</th>
+                    <th>{{ __('report_pdf.subject') }}</th>
                     <th>Status</th>
-                    <th>Due</th>
-                    <th>Deskripsi</th>
+                    <th>{{ __('Batas Waktu') }}</th>
+                    <th style="width: 40%;">{{ __('report_pdf.description') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -132,14 +90,14 @@
     @endif
 
     @if(!empty($costs))
-        <h2>Biaya</h2>
-        <table>
+        <h2>{{ __('Rincian Biaya') }}</h2>
+        <table class="records">
             <thead>
                 <tr>
-                    <th>Item</th>
-                    <th>Kategori</th>
-                    <th>Estimasi</th>
-                    <th>Realisasi</th>
+                    <th style="width: 35%;">{{ __('Item Biaya') }}</th>
+                    <th>{{ __('Kategori') }}</th>
+                    <th>{{ __('Estimasi') }}</th>
+                    <th>{{ __('report_pdf.actual_cost') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -156,15 +114,15 @@
     @endif
 
     @if(!empty($risks))
-        <h2>Risiko</h2>
-        <table>
+        <h2>{{ __('report_pdf.risks') }}</h2>
+        <table class="records">
             <thead>
                 <tr>
-                    <th>Risiko</th>
+                    <th>{{ __('report_pdf.risks') }}</th>
                     <th>Status</th>
-                    <th>Dampak</th>
-                    <th>Kemungkinan</th>
-                    <th>Mitigasi</th>
+                    <th>{{ __('Dampak') }}</th>
+                    <th>{{ __('Kemungkinan') }}</th>
+                    <th style="width: 30%;">{{ __('Rencana Mitigasi') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -181,26 +139,5 @@
         </table>
     @endif
 
-    @if(!empty($attachments))
-        <h2>Lampiran Project</h2>
-        <table>
-            <thead>
-                <tr>
-                    <th>Nama File</th>
-                    <th>Ukuran</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($attachments as $attachment)
-                    <tr>
-                        <td>{{ $attachment['name'] ?? '—' }}</td>
-                        <td>{{ $attachment['size'] ?? '—' }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
-
-    <p class="muted" style="margin-top: 20px;">Dokumen dibuat otomatis pada {{ now()->timezone(config('app.timezone'))->format('d M Y H:i') }}.</p>
-</body>
-</html>
+    @include('reports.pdf.attachments')
+@endsection

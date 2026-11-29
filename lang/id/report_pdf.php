@@ -1,8 +1,20 @@
 <?php
 
 return [
-    'report_title' => 'Laporan Service Level Agreement (SLA)',
-    'detail_title' => 'Laporan Detail SLA',
+    'sla_title' => 'Laporan Service Level Agreement (SLA)',
+    'sla_detail_title' => 'Laporan Detail SLA',
+    'task_detail' => 'Detail Task',
+    'project_detail' => 'Detail Project',
+    'file_name' => 'Nama file',
+    'file_size' => 'Ukuran',
+    'updated' => 'Terakhir diperbarui',
+    'start' => 'Tanggal mulai',
+    'end' => 'Tanggal selesai',
+    'actions' => 'Rencana tindakan',
+    'deliverables' => 'Hasil kerja',
+    'risks' => 'Risiko',
+    'progress' => 'Kemajuan',
+    'actual_cost' => 'Realisasi biaya',
     'generated' => 'Dicetak pada',
     'period' => 'Periode laporan',
     'keyword' => 'Kata kunci',

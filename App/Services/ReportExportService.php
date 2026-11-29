@@ -2,47 +2,58 @@
 
 namespace App\Services;
 
+use App\Support\Branding;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Response;
 
 class ReportExportService
 {
+    public function periodLabel(?CarbonInterface $from, ?CarbonInterface $to): string
+    {
+        $format = fn (CarbonInterface $date) => $date->copy()->timezone(config('app.timezone'))->locale(app()->getLocale())->translatedFormat('d M Y');
+
+        return match (true) {
+            $from !== null && $to !== null => $format($from).' – '.$format($to),
+            $from !== null => __('report_pdf.from', ['date' => $format($from)]),
+            $to !== null => __('report_pdf.until', ['date' => $format($to)]),
+            default => __('report_pdf.all'),
+        };
+    }
+
     /**
-     * @param  array<int,array{label:string}>  $columns
+     * @param  array<int,array{label:string,width?:int,reference?:bool}>  $columns
      * @param  array<int,array<int|string|null>>  $rows
      * @param  array<string,mixed>  $meta
      */
     public function downloadPdf(string $title, array $columns, array $rows, array $meta, string $filename): Response
     {
-        $pdf = Pdf::loadView('reports.pdf.list', [
+        return $this->downloadViewPdf('reports.pdf.list', [
             'title' => $title,
             'columns' => $columns,
             'rows' => $rows,
             'meta' => $meta,
-        ])->setPaper('a4', 'portrait');
-
-        $pdf->getDomPDF()->addInfo('Creator', \App\Support\Branding::normalizeName(config('app.name')));
-
-        return $pdf->download($filename);
+        ], $filename, orientation: 'landscape');
     }
 
-    public function downloadDetailPdf(string $view, array $data, string $filename, string $paper = 'a4', string $orientation = 'portrait', ?string $pageLabel = null): Response
+    public function downloadViewPdf(string $view, array $data, string $filename, string $paper = 'a4', string $orientation = 'portrait'): Response
     {
+        $data['unit'] = trim((string) request()->user()?->unit);
         $pdf = Pdf::loadView($view, $data)->setPaper($paper, $orientation);
 
-        $brand = \App\Support\Branding::normalizeName(config('app.name'));
-        $pdf->getDomPDF()->addInfo('Creator', $brand);
-        $pdf->getDomPDF()->addInfo('Title', ($data['title'] ?? $brand).' - '.$brand);
+        $dompdf = $pdf->getDomPDF();
+        $brand = Branding::normalizeName(config('app.name'));
+        $dompdf->addInfo('Creator', $brand);
+        $dompdf->addInfo('Title', ($data['title'] ?? $brand).' - '.$brand);
 
-        if ($pageLabel !== null) {
-            $pdf->render();
-            $pdf->getDomPDF()->getCanvas()->page_script(function ($page, $total, $canvas, $fonts) use ($pageLabel) {
-                $label = strtr($pageLabel, [':page' => $page, ':total' => $total]);
-                $font = $fonts->getFont('DejaVu Sans');
-                $right = $canvas->get_width() - 36;
-                $canvas->text($right - $fonts->getTextWidth($label, $font, 8), $canvas->get_height() - 35, $label, $font, 8, [0.28, 0.34, 0.42]);
-            });
-        }
+        $pageLabel = __('report_pdf.page');
+        $pdf->render();
+        $dompdf->getCanvas()->page_script(function ($page, $total, $canvas, $fonts) use ($pageLabel) {
+            $label = strtr($pageLabel, [':page' => $page, ':total' => $total]);
+            $font = $fonts->getFont('DejaVu Sans');
+            $right = $canvas->get_width() - 36;
+            $canvas->text($right - $fonts->getTextWidth($label, $font, 8), $canvas->get_height() - 35, $label, $font, 8, [0.28, 0.34, 0.42]);
+        });
 
         return $pdf->download($filename);
     }

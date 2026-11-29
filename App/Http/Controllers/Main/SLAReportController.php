@@ -58,19 +58,18 @@ class SLAReportController extends Controller
         $filename = sprintf('sla-%s-%s.%s', $filters['type'], now()->format('Ymd-His'), $format);
 
         if ($format === 'pdf') {
-            return $this->reportExport->downloadDetailPdf('reports.pdf.sla-list', [
-                'title' => __('sla_pdf.report_title'),
+            return $this->reportExport->downloadViewPdf('reports.pdf.sla-list', [
+                'title' => __('report_pdf.sla_title'),
                 'type' => $filters['type'],
                 'typeLabel' => $this->types()[$filters['type']],
-                'unit' => trim((string) $request->user()?->unit),
                 'records' => $records,
                 'counts' => $records->countBy('sla.status'),
                 'filters' => [
-                    __('sla_pdf.period') => $this->formatRangeFilter($filters['from'], $filters['to']),
-                    __('sla_pdf.sla_result') => $this->resolveSlaStatusLabel($filters['sla_status']),
-                    __('sla_pdf.keyword') => filled($filters['q']) ? $filters['q'] : __('sla_pdf.all'),
+                    __('report_pdf.period') => $this->formatRangeFilter($filters['from'], $filters['to']),
+                    __('report_pdf.sla_result') => $this->resolveSlaStatusLabel($filters['sla_status']),
+                    __('report_pdf.keyword') => filled($filters['q']) ? $filters['q'] : __('report_pdf.all'),
                 ],
-            ], $filename, orientation: 'landscape', pageLabel: __('sla_pdf.page'));
+            ], $filename, orientation: 'landscape');
         }
 
         return response()->streamDownload(function () use ($filters, $records) {
@@ -120,15 +119,14 @@ class SLAReportController extends Controller
             }
         }
 
-        return $this->reportExport->downloadDetailPdf('reports.pdf.sla-detail', [
-            'title' => __('sla_pdf.detail_title'),
+        return $this->reportExport->downloadViewPdf('reports.pdf.sla-detail', [
+            'title' => __('report_pdf.sla_detail_title'),
             'type' => $type,
             'typeLabel' => $this->types()[$type],
-            'unit' => trim((string) $request->user()?->unit),
             'summary' => $summary,
             'detail' => $detail,
             'description' => $description,
-        ], $filename, pageLabel: __('sla_pdf.page'));
+        ], $filename);
     }
 
     protected function filters(Request $request): array
@@ -263,33 +261,15 @@ class SLAReportController extends Controller
             }
         };
 
-        $fromDate = $parse($from, false);
-        $toDate = $parse($to, true);
-
-        if (! $fromDate && ! $toDate) {
-            return __('sla_pdf.all');
-        }
-
-        $format = 'd M Y';
-        $formatDate = fn (Carbon $date) => $date->timezone(config('app.timezone'))->locale(app()->getLocale())->translatedFormat($format);
-
-        if ($fromDate && $toDate) {
-            return $formatDate($fromDate).' – '.$formatDate($toDate);
-        }
-
-        if ($fromDate) {
-            return __('sla_pdf.from', ['date' => $formatDate($fromDate)]);
-        }
-
-        return __('sla_pdf.until', ['date' => $formatDate($toDate)]);
+        return $this->reportExport->periodLabel($parse($from, false), $parse($to, true));
     }
 
     private function resolveSlaStatusLabel(?string $value): string
     {
         if (! in_array($value, ['met', 'pending', 'breached', 'missing'], true)) {
-            return __('sla_pdf.all');
+            return __('report_pdf.all');
         }
 
-        return __('sla_pdf.result.'.$value);
+        return __('report_pdf.result.'.$value);
     }
 }

@@ -1,8 +1,20 @@
 <?php
 
 return [
-    'report_title' => 'Service Level Agreement Report',
-    'detail_title' => 'SLA Detail Report',
+    'sla_title' => 'Service Level Agreement Report',
+    'sla_detail_title' => 'SLA Detail Report',
+    'task_detail' => 'Task detail',
+    'project_detail' => 'Project detail',
+    'file_name' => 'File name',
+    'file_size' => 'Size',
+    'updated' => 'Last updated',
+    'start' => 'Start date',
+    'end' => 'End date',
+    'actions' => 'Actions',
+    'deliverables' => 'Deliverables',
+    'risks' => 'Risks',
+    'progress' => 'Progress',
+    'actual_cost' => 'Actual cost',
     'generated' => 'Generated on',
     'period' => 'Report period',
     'keyword' => 'Search term',

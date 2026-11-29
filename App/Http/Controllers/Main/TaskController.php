@@ -115,28 +115,26 @@ final class TaskController extends Controller
                 $task->task_no ?? '—',
                 $task->title ?? '—',
                 WorkflowStatus::label($task->status),
-                ucfirst($task->priority ?? '—'),
+                $task->priority ? data_get(__('report_pdf.priority_value'), strtolower($task->priority), ucfirst($task->priority)) : '—',
                 $this->formatDate($task->due_at ?? ($task->due_date ?? null), 'd M Y H:i', $tz),
                 $this->formatDate($task->updated_at, 'd M Y H:i', $tz),
             ];
         })->toArray();
 
         $columns = [
-            ['label' => 'Task No'],
-            ['label' => __('Judul')],
-            ['label' => 'Status'],
-            ['label' => __('Prioritas')],
-            ['label' => __('Batas Waktu')],
-            ['label' => __('Diperbarui')],
+            ['label' => __('report_pdf.number'), 'width' => 15, 'reference' => true],
+            ['label' => __('Judul'), 'width' => 30],
+            ['label' => __('report_pdf.status'), 'width' => 12],
+            ['label' => __('report_pdf.priority'), 'width' => 10],
+            ['label' => __('Batas Waktu'), 'width' => 16],
+            ['label' => __('report_pdf.updated'), 'width' => 17],
         ];
 
-        $rangeLabel = $this->formatRange($filters['from_date'], $filters['to_date']);
         $meta = [
             'filters' => [
-                'Pencarian' => $filters['q'] !== '' ? $filters['q'] : __('Semua'),
-                'Status' => $filters['normalized_status'] ? WorkflowStatus::label($filters['normalized_status']) : __('Semua'),
-                'Rentang' => $rangeLabel,
-                'Total Data' => number_format($tasks->count()),
+                __('report_pdf.period') => $this->reportExport->periodLabel($filters['from_date'], $filters['to_date']),
+                __('report_pdf.status') => $filters['normalized_status'] ? WorkflowStatus::label($filters['normalized_status']) : __('report_pdf.all'),
+                __('report_pdf.keyword') => $filters['q'] !== '' ? $filters['q'] : __('report_pdf.all'),
             ],
         ];
 
@@ -221,7 +219,7 @@ final class TaskController extends Controller
 
         $description = strip_tags((string) ($payload['description'] ?? ''), '<p><br><strong><em><ul><ol><li><b><i><u>');
         if (trim(strip_tags($description)) === '') {
-            $description = __('<p>Tidak ada deskripsi.</p>');
+            $description = '<p>'.e(__('ticket_report.no_description')).'</p>';
         }
 
         $timeline = [
@@ -244,8 +242,8 @@ final class TaskController extends Controller
             $task->task_no ? Str::slug($task->task_no) : $task->id
         );
 
-        return $this->reportExport->downloadDetailPdf('reports.pdf.task-detail', [
-            'title' => $payload['title'] ?? 'Detail Task',
+        return $this->reportExport->downloadViewPdf('reports.pdf.task-detail', [
+            'title' => $payload['title'] ?? __('report_pdf.task_detail'),
             'task' => $payload,
             'description' => $description,
             'timeline' => $timeline,
@@ -1152,26 +1150,6 @@ final class TaskController extends Controller
         }
 
         return $query;
-    }
-
-    private function formatRange(?Carbon $from, ?Carbon $to): string
-    {
-        if (! $from && ! $to) {
-            return __('Semua');
-        }
-
-        $format = 'd M Y';
-        $tz = config('app.timezone');
-
-        if ($from && $to) {
-            return $from->timezone($tz)->format($format).' - '.$to->timezone($tz)->format($format);
-        }
-
-        if ($from) {
-            return 'Mulai '.$from->timezone($tz)->format($format);
-        }
-
-        return 'Sampai '.$to->timezone($tz)->format($format);
     }
 
     private function parseDateParam(?string $value, bool $endOfDay = false): ?Carbon

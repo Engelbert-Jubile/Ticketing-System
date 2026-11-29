@@ -152,20 +152,19 @@ class ProjectController extends Controller
             ->map(fn (Project $project) => $this->mapProjectForPdf($project, $tz))->all();
 
         $columns = [
-            ['label' => 'Project No'],
-            ['label' => __('Judul')],
-            ['label' => 'Status'],
-            ['label' => __('Mulai')],
-            ['label' => __('Selesai')],
-            ['label' => __('Diperbarui')],
+            ['label' => __('report_pdf.number'), 'width' => 15, 'reference' => true],
+            ['label' => __('Judul'), 'width' => 31],
+            ['label' => __('report_pdf.status'), 'width' => 12],
+            ['label' => __('report_pdf.start'), 'width' => 13],
+            ['label' => __('report_pdf.end'), 'width' => 13],
+            ['label' => __('report_pdf.updated'), 'width' => 16],
         ];
 
         $meta = [
             'filters' => [
-                'Pencarian' => $formFilters['q'] !== '' ? $formFilters['q'] : __('Semua'),
-                'Status' => $normalizedStatus ? WorkflowStatus::label($normalizedStatus) : __('Semua'),
-                'Rentang' => $this->formatDateRange($fromDate, $toDate),
-                'Total Data' => number_format(count($rows)),
+                __('report_pdf.period') => $this->reportExport->periodLabel($fromDate, $toDate),
+                __('report_pdf.status') => $normalizedStatus ? WorkflowStatus::label($normalizedStatus) : __('report_pdf.all'),
+                __('report_pdf.keyword') => $formFilters['q'] !== '' ? $formFilters['q'] : __('report_pdf.all'),
             ],
         ];
 
@@ -190,7 +189,7 @@ class ProjectController extends Controller
 
         $description = strip_tags((string) ($detail['description'] ?? ''), '<p><br><strong><em><ul><ol><li><b><i><u>');
         if (trim(strip_tags($description)) === '') {
-            $description = __('<p>Tidak ada deskripsi.</p>');
+            $description = '<p>'.e(__('ticket_report.no_description')).'</p>';
         }
 
         $actions = collect($detail['actions'] ?? [])->map(function (array $action) {
@@ -221,7 +220,7 @@ class ProjectController extends Controller
 
         $deliverables = collect($detail['deliverables'] ?? [])->map(function (array $deliverable) {
             return [
-                'title' => $deliverable['title'] ?? '—',
+                'title' => $deliverable['name'] ?? '—',
                 'status_id' => $deliverable['status_id'] ?? null,
                 'due' => $deliverable['due'] ?? '—',
                 'description' => $deliverable['description'] ?? null,
@@ -240,7 +239,7 @@ class ProjectController extends Controller
             $project->project_no ? Str::slug($project->project_no) : $project->id
         );
 
-        return $this->reportExport->downloadDetailPdf('reports.pdf.project-detail', [
+        return $this->reportExport->downloadViewPdf('reports.pdf.project-detail', [
             'title' => $detail['title'] ?? 'Detail Project',
             'project' => $detail,
             'description' => $description,
@@ -1421,26 +1420,6 @@ class ProjectController extends Controller
         } catch (\Throwable) {
             return (string) $value;
         }
-    }
-
-    private function formatDateRange(?Carbon $from, ?Carbon $to): string
-    {
-        if (! $from && ! $to) {
-            return __('Semua');
-        }
-
-        $format = 'd M Y';
-        $tz = config('app.timezone');
-
-        if ($from && $to) {
-            return $from->timezone($tz)->format($format).' - '.$to->timezone($tz)->format($format);
-        }
-
-        if ($from) {
-            return 'Mulai '.$from->timezone($tz)->format($format);
-        }
-
-        return 'Sampai '.$to->timezone($tz)->format($format);
     }
 
     private function formatFileSize($bytes): string

@@ -874,7 +874,7 @@ class TicketController extends Controller
                 $ticket->ticket_no ?? '—',
                 $ticket->title ?? '—',
                 WorkflowStatus::label($status),
-                ucfirst($ticket->priority ?? '—'),
+                $this->reportValueLabel($ticket->priority),
                 $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
                 $this->formatDate($ticket->worked_on_at, 'd M Y H:i', $tz),
                 $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
@@ -883,21 +883,21 @@ class TicketController extends Controller
         })->toArray();
 
         $columns = [
-            ['label' => 'Ticket No'],
-            ['label' => __('Judul')],
-            ['label' => 'Status'],
-            ['label' => __('Prioritas')],
-            ['label' => __('Deadline')],
-            ['label' => __('Mulai dikerjakan')],
-            ['label' => __('Diperbarui')],
-            ['label' => 'Requester'],
+            ['label' => __('ticket_report.number'), 'width' => 14, 'reference' => true],
+            ['label' => __('Judul'), 'width' => 21],
+            ['label' => __('report_pdf.status'), 'width' => 10],
+            ['label' => __('report_pdf.priority'), 'width' => 8],
+            ['label' => __('ticket_report.due'), 'width' => 11],
+            ['label' => __('Mulai dikerjakan'), 'width' => 11],
+            ['label' => __('report_pdf.updated'), 'width' => 11],
+            ['label' => __('report_pdf.requester'), 'width' => 14],
         ];
 
         $meta = [
             'filters' => [
-                'Pencarian' => $filters['q'] !== '' ? $filters['q'] : __('Semua'),
-                'Status' => $statusLabel,
-                'Total Data' => number_format($tickets->count()),
+                __('report_pdf.period') => $this->reportExport->periodLabel($filters['from_date'], $filters['to_date']),
+                __('report_pdf.status') => $statusLabel,
+                __('report_pdf.keyword') => $filters['q'] !== '' ? $filters['q'] : __('report_pdf.all'),
             ],
         ];
 
@@ -1146,7 +1146,7 @@ class TicketController extends Controller
             $ticket->ticket_no ? Str::slug($ticket->ticket_no) : $ticket->id
         );
 
-        return $this->reportExport->downloadDetailPdf('reports.pdf.ticket-detail', [
+        return $this->reportExport->downloadViewPdf('reports.pdf.ticket-detail', [
             'title' => $detail['title'] ?? __('ticket_report.title'),
             'ticket' => $detail,
             'labels' => [
