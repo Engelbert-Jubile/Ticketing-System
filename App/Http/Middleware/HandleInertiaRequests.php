@@ -110,12 +110,21 @@ class HandleInertiaRequests extends Middleware
 
     private function resolveSidebarMetrics(Request $request, $user): array
     {
-        return [
-            'tickets_in_progress_count' => $this->countTicketsInProgress($request),
-            'tasks_in_progress_count' => $this->countTasksInProgress($request),
-            'projects_in_progress_count' => $this->countProjectsInProgress($request),
-            'can_manage_users' => $user ? $user->can('viewAny', User::class) : false,
+        $counters = [
+            'ticket' => $this->countTicketsInProgress(...),
+            'task' => $this->countTasksInProgress(...),
+            'project' => $this->countProjectsInProgress(...),
         ];
+        $workspace = $request->route('workspaceDashboard');
+        $metrics = ['can_manage_users' => $user->can('viewAny', User::class)];
+
+        foreach ($counters as $type => $count) {
+            if ($workspace === null || $workspace === $type) {
+                $metrics[$type.'s_in_progress_count'] = $count($request);
+            }
+        }
+
+        return $metrics;
     }
 
     private function inProgressStatusScope(): array

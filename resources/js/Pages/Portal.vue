@@ -58,9 +58,9 @@ const greeting = computed(() => {
 })
 
 const workspaces = [
-  { key: 'ticket', route: 'tickets.report', icon: 'confirmation_number' },
-  { key: 'task', route: 'tasks.report', icon: 'task_alt' },
-  { key: 'project', route: 'projects.report', icon: 'folder' },
+  { key: 'ticket', route: 'tickets.dashboard', icon: 'confirmation_number' },
+  { key: 'task', route: 'tasks.dashboard', icon: 'task_alt' },
+  { key: 'project', route: 'projects.dashboard', icon: 'folder' },
 ]
 
 const cards = computed(() => {

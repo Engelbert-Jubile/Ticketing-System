@@ -1,720 +1,422 @@
 <template>
-  <div class="legacy-dashboard space-y-6 px-4 py-6 md:px-6">
-    <Head :title="$t(&quot;Dashboard&quot;)" />
-    <Link :href="resolveRoute('work.index')" class="flex items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-5 text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100">
-      <span><strong>{{ $t("Pekerjaan Saya") }}</strong><span class="mt-1 block text-sm">{{ $t("Lihat pekerjaan aktif, konfirmasi yang menunggu Anda, dan deadline terdekat.") }}</span></span>
-      <span class="material-icons" aria-hidden="true">arrow_forward</span>
-    </Link>
-    <div class="flex items-end justify-between">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ titleText }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400">{{ subtitleText }}</p>
-      </div>
-      <div class="text-sm text-slate-500 dark:text-slate-400">{{ dateLabel }}</div>
-    </div>
-
-    <section class="usage-grid" :aria-label="usageText('Statistik penggunaan', 'Usage statistics')">
-      <article v-for="metric in usageCards" :key="metric.icon" class="usage-card">
-        <div class="usage-icon" :class="metric.variant"><span class="material-icons" aria-hidden="true">{{ metric.icon }}</span></div>
-        <div class="usage-content"><h2 class="usage-label">{{ metric.label }}</h2><p class="usage-value">{{ formatUsage(metric.value) }}</p><p class="usage-caption">{{ metric.caption }}</p></div>
-        <div class="usage-meta"><span class="usage-scope">{{ usageMetrics.scope === 'all' ? usageText('Semua pengguna', 'All users') : usageText('Anda', 'You') }}</span><span class="usage-since" :title="usageText('Pencatatan dimulai saat fitur diaktifkan', 'Tracking starts when this feature is enabled')">{{ usageMetrics.since ? usageText('Sejak ', 'Since ') + usageMetrics.since : usageText('Belum ada data', 'No data yet') }}</span></div>
-      </article>
-    </section>
-
-    <div class="grid grid-cols-1 gap-4 fade-in" :class="showProjectDashboard ? 'md:grid-cols-3' : 'md:grid-cols-2'">
-      <Link
-        v-for="action in quickActions"
-        :key="action.label"
-        :href="action.href"
-        class="card qa"
-        :class="action.variant"
-      >
-        <span class="material-icons" :class="action.iconClass">{{ action.icon }}</span>
+  <div class="workspace-dashboard" :class="'workspace-dashboard--' + workspace">
+    <header class="dashboard-header">
+      <div class="dashboard-heading">
+        <span class="workspace-icon material-icons" aria-hidden="true">{{ workspaceIcon }}</span>
         <div>
-          <div class="font-semibold">{{ action.label }}</div>
-          <div class="kpi-cap">{{ action.description }}</div>
+          <h1>{{ label(workspace + '.title') }}</h1>
+          <p>{{ label(workspace + '.description') }}</p>
         </div>
-      </Link>
+      </div>
+      <div class="dashboard-header-actions">
+        <span class="dashboard-date">{{ dateLabel }}</span>
+        <Link :href="reportUrl" class="report-link">
+          {{ label(workspace + '.report') }}
+          <span class="material-icons" aria-hidden="true">arrow_forward</span>
+        </Link>
+      </div>
+    </header>
+
+    <dl class="dashboard-stats">
+      <div v-for="stat in stats" :key="stat.key" class="dashboard-card stat" :class="'stat--' + stat.key">
+        <dt><span class="material-icons" aria-hidden="true">{{ stat.icon }}</span>{{ label(stat.key) }}</dt>
+        <dd>{{ formatNumber(summary[stat.key]) }}</dd>
+      </div>
+    </dl>
+
+    <div class="dashboard-grid">
+      <section v-if="activity" class="dashboard-card activity" aria-labelledby="activity-heading">
+        <div class="panel-heading">
+          <h2 id="activity-heading">{{ label(workspace + '.activity') }}</h2>
+          <p>{{ label('sixMonths') }}</p>
+        </div>
+        <div v-if="hasActivity" class="activity-chart">
+          <div class="chart-legend">
+            <span v-for="series in activitySeries" :key="series" :class="series">{{ label(workspace + '.' + series) }}</span>
+          </div>
+          <ul class="chart-months">
+            <li v-for="month in activity" :key="month.key">
+              <span class="sr-only">{{ month.label }}</span>
+              <div class="chart-bars">
+                <div
+                  v-for="series in activitySeries"
+                  :key="series"
+                  class="chart-column"
+                  :class="series"
+                  :title="month.label + ' · ' + label(workspace + '.' + series) + ' ' + formatNumber(month[series])"
+                >
+                  <span class="sr-only">{{ label(workspace + '.' + series) }} {{ formatNumber(month[series]) }}</span>
+                  <span class="chart-bar" :style="{ '--bar-height': percent(month[series], activityMax) + '%' }" aria-hidden="true">
+                    <span v-if="month[series]" class="chart-value">{{ formatNumber(month[series]) }}</span>
+                  </span>
+                </div>
+              </div>
+              <span class="chart-month" aria-hidden="true">{{ month.month }}</span>
+            </li>
+          </ul>
+        </div>
+        <p v-else class="empty-panel">{{ label('noActivity') }}</p>
+      </section>
+
+      <section v-if="timeline" class="dashboard-card timeline" aria-labelledby="timeline-heading">
+        <div class="panel-heading">
+          <h2 id="timeline-heading">{{ label('project.timeline') }}</h2>
+          <p>{{ label('project.timelineDescription') }}</p>
+        </div>
+        <dl class="timeline-grid">
+          <div v-for="bucket in timelineBuckets" :key="bucket.key" class="timeline-cell" :class="'timeline-cell--' + bucket.key">
+            <dt><span class="material-icons" aria-hidden="true">{{ bucket.icon }}</span>{{ label('project.' + bucket.key) }}</dt>
+            <dd>{{ formatNumber(timeline[bucket.key]) }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="dashboard-card statuses" aria-labelledby="status-heading">
+        <div class="panel-heading">
+          <h2 id="status-heading">{{ label('statuses') }}</h2>
+          <p>{{ label('allStatuses') }}</p>
+        </div>
+        <template v-if="summary.total">
+          <div class="status-strip" aria-hidden="true">
+            <span
+              v-for="status in visibleStatuses"
+              :key="status.key"
+              :class="'status--' + status.key"
+              :style="{ flexGrow: status.count }"
+            ></span>
+          </div>
+          <dl class="status-list">
+            <div v-for="status in statuses" :key="status.key">
+              <dt><span class="status-dot" :class="'status--' + status.key" aria-hidden="true"></span>{{ status.label }}</dt>
+              <dd>{{ formatNumber(status.count) }}</dd>
+            </div>
+          </dl>
+        </template>
+        <p v-else class="empty-panel">{{ label(workspace + '.empty') }}</p>
+      </section>
+
+      <section class="dashboard-card deadlines" aria-labelledby="deadlines-heading">
+        <div class="panel-heading">
+          <h2 id="deadlines-heading">{{ label(workspace + '.deadlines') }}</h2>
+          <p>{{ label('deadlineWindow') }}</p>
+        </div>
+        <ul v-if="deadlines.length" class="deadline-list">
+          <li v-for="item in deadlines" :key="item.id">
+            <Link :href="item.url" class="deadline-row">
+              <span class="deadline-item">
+                <strong>{{ item.title }}</strong>
+                <small>
+                  <span v-if="item.number">{{ item.number }} <span aria-hidden="true">·</span> </span>
+                  {{ item.statusLabel }}
+                </small>
+              </span>
+              <span class="deadline-date" :class="{ 'deadline-date--overdue': item.overdue }">
+                <span v-if="item.overdue" class="deadline-flag">{{ label('overdue') }}</span>
+                {{ item.date }}
+              </span>
+              <span class="material-icons deadline-arrow" aria-hidden="true">chevron_right</span>
+            </Link>
+          </li>
+        </ul>
+        <p v-else class="empty-panel">{{ label('noDeadlines') }}</p>
+      </section>
+
+      <section v-if="priorities" class="dashboard-card priorities" aria-labelledby="priority-heading">
+        <div class="panel-heading">
+          <h2 id="priority-heading">{{ label('ticket.priorities') }}</h2>
+          <p>{{ label('ticket.priorityDescription') }}</p>
+        </div>
+        <ul v-if="summary.active" class="priority-list">
+          <li v-for="priority in visiblePriorities" :key="priority">
+            <span>{{ label('ticket.' + priority) }}</span>
+            <strong>{{ formatNumber(priorities[priority]) }}</strong>
+            <span class="priority-track" aria-hidden="true">
+              <span :class="'priority--' + priority" :style="{ width: percent(priorities[priority], summary.active) + '%' }"></span>
+            </span>
+          </li>
+        </ul>
+        <p v-else class="empty-panel">{{ label('ticket.noActive') }}</p>
+      </section>
     </div>
-
-    <div class="grid grid-cols-1 gap-6 sm:grid-cols-2" :class="showProjectDashboard ? 'lg:grid-cols-6' : 'lg:grid-cols-5'">
-      <div v-for="card in kpiCards" :key="card.title" class="card card--kpi">
-        <div class="flex items-center justify-between">
-          <div class="ttl">{{ card.title }}</div>
-          <span class="material-icons" :class="card.iconClass">{{ card.icon }}</span>
-        </div>
-        <div class="val">{{ card.value }}</div>
-        <div class="cap">{{ card.caption }}</div>
-      </div>
-    </div>
-
-    <div class="grid grid-cols-1 gap-4 fade-in" :class="showProjectDashboard ? 'md:grid-cols-3' : 'md:grid-cols-2'">
-      <div class="card">
-        <div class="flex items-center justify-between">
-          <div class="text-sm font-semibold">{{ t('dashboard.cards.ticketCompletion') }}</div>
-          <div class="kpi-cap">{{ ticketsDone }}/{{ ticketsTotal }}</div>
-        </div>
-        <div class="mt-2 meter" :class="meterClass(ticketRate)"><i :style="`--w: ${ticketRate}%`"></i></div>
-        <div class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ t('dashboard.cards.ticketsDone', { percent: ticketRate }) }}</div>
-        <div class="kpi-cap mt-1">{{ t('dashboard.cards.ticketsSummary', { newCount: ticketsNew, inProgress: ticketsInProgress, done: ticketsDone }) }}</div>
-      </div>
-
-      <div class="card">
-        <div class="flex items-center justify-between">
-          <div class="text-sm font-semibold">{{ t('dashboard.cards.taskCompletion') }}</div>
-          <div class="kpi-cap">{{ tasksDone }}/{{ tasksTotal }}</div>
-        </div>
-        <div class="mt-2 meter" :class="meterClass(taskRate)"><i :style="`--w: ${taskRate}%`"></i></div>
-        <div class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ t('dashboard.cards.tasksDone', { percent: taskRate }) }}</div>
-        <div class="kpi-cap mt-1">{{ t('dashboard.cards.period', { period: tasksPeriod || t('common.none') }) }}</div>
-      </div>
-
-      <div v-if="showProjectDashboard" class="card">
-        <div class="flex items-center justify-between">
-          <div class="text-sm font-semibold">{{ t('dashboard.cards.projectCompletion') }}</div>
-          <div class="kpi-cap">{{ projectsCompleted }}/{{ projectsTotal }}</div>
-        </div>
-        <div class="mt-2 meter" :class="meterClass(projectRate)"><i :style="`--w: ${projectRate}%`"></i></div>
-        <div class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ t('dashboard.cards.projectsDone', { percent: projectRate }) }}</div>
-        <div class="kpi-cap mt-1">{{ t('dashboard.cards.status', { status: projectStatusSummary }) }}</div>
-      </div>
-    </div>
-
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
-      <div class="chart-card">
-        <h3 class="chart-title">{{ t('dashboard.charts.ticketsByStatus') }}</h3>
-        <span id="ticketsHint" class="chart-hint"></span>
-        <div class="chart-body">
-          <canvas
-            id="ticketsChart"
-            :data-labels="toJson(ticketsLabels)"
-            :data-values="toJson(ticketsValues)"
-          ></canvas>
-        </div>
-      </div>
-
-      <div class="chart-card">
-        <h3 class="chart-title">{{ t('dashboard.charts.taskReport') }}</h3>
-        <span id="tasksReportHint" class="chart-hint"></span>
-        <div class="chart-body">
-          <canvas
-            id="tasksReportChart"
-            :data-labels="toJson(taskReportLabels)"
-            :data-values-done="toJson(taskReportDoneCounts)"
-            :data-values-progress="toJson(taskReportProgressCounts)"
-            :data-period="tasksPeriod"
-          ></canvas>
-        </div>
-      </div>
-
-      <div class="chart-card">
-        <h3 class="chart-title">{{ t('dashboard.charts.tasksByStatus') }}</h3>
-        <span id="taskStatusHint_top" class="chart-hint"></span>
-        <div class="chart-body">
-          <canvas
-            id="tasksStatusChart_top"
-            :data-labels="toJson(taskStatusLabels)"
-            :data-values="toJson(taskStatusCounts)"
-          ></canvas>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="showProjectDashboard" class="grid grid-cols-1 gap-5 lg:grid-cols-3">
-      <div class="chart-card">
-        <h3 class="chart-title">{{ t('dashboard.charts.projectsCreated') }}</h3>
-        <span id="projectsCreatedHint" class="chart-hint"></span>
-        <div class="chart-body">
-          <canvas
-            id="projectsCreatedChart"
-            :data-labels="toJson(projCreatedLabels)"
-            :data-values="toJson(projCreatedCounts)"
-            :data-period="projectsPeriod"
-          ></canvas>
-        </div>
-      </div>
-
-      <div class="chart-card">
-        <h3 class="chart-title">{{ t('dashboard.charts.projectReport') }}</h3>
-        <span id="projectsReportHint" class="chart-hint"></span>
-        <div class="chart-body">
-          <canvas
-            id="projectsReportChart"
-            :data-labels="toJson(projReportLabels)"
-            :data-values-done="toJson(projReportDoneCounts)"
-            :data-values-progress="toJson(projReportProgressCounts)"
-            :data-period="projectsPeriod"
-          ></canvas>
-        </div>
-      </div>
-
-      <div class="chart-card">
-        <h3 class="chart-title">{{ t('dashboard.charts.projectsByStatus') }}</h3>
-        <span id="projectsHint" class="chart-hint"></span>
-        <div class="chart-body">
-          <canvas
-            id="projectsChart"
-            :data-labels="toJson(projectStatusLabels)"
-            :data-values="toJson(projectStatusCounts)"
-          ></canvas>
-        </div>
-      </div>
-    </div>
-
-    <GeminiChatWidget :endpoint="aiEndpoint" :snapshot="aiSnapshot" />
   </div>
 </template>
 
 <script setup>
-import { translateUi as uiText } from '../../i18n'
-
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue';
-import GeminiChatWidget from '../../Components/GeminiChatWidget.vue';
-import resolveRoute from '../../utils/resolveRoute';
-import { useI18n } from '../../i18n';
+import { Link, usePage } from '@inertiajs/vue3'
+import { computed } from 'vue'
+import { useI18n } from '../../i18n'
 
 const props = defineProps({
-  usageMetrics: { type: Object, default: () => ({ visits: null, logins: null, since: null, scope: 'personal' }) },
-  pageTitle: { type: String, default: '' },
-  pageSubtitle: { type: String, default: '' },
-  dateLabel: { type: String, default: '' },
-  ticketsNew: { type: Number, default: 0 },
-  ticketsInProgress: { type: Number, default: 0 },
-  ticketsDone: { type: Number, default: 0 },
-  usersCount: { type: Number, default: 0 },
-  tasksDone: { type: Number, default: 0 },
-  projectsCompleted: { type: Number, default: 0 },
-  ticketsLabels: { type: Array, default: () => [] },
-  ticketsValues: { type: Array, default: () => [] },
-  taskStatusLabels: { type: Array, default: () => [] },
-  taskStatusCounts: { type: Array, default: () => [] },
-  projectStatusLabels: { type: Array, default: () => [] },
-  projectStatusCounts: { type: Array, default: () => [] },
-  taskReportLabels: { type: Array, default: () => [] },
-  taskReportDoneCounts: { type: Array, default: () => [] },
-  taskReportProgressCounts: { type: Array, default: () => [] },
-  projCreatedLabels: { type: Array, default: () => [] },
-  projCreatedCounts: { type: Array, default: () => [] },
-  projReportLabels: { type: Array, default: () => [] },
-  projReportDoneCounts: { type: Array, default: () => [] },
-  projReportProgressCounts: { type: Array, default: () => [] },
-  tasksPeriod: { type: String, default: '' },
-  projectsPeriod: { type: String, default: '' },
-});
+  workspace: { type: String, required: true },
+  dateLabel: { type: String, required: true },
+  reportUrl: { type: String, required: true },
+  summary: { type: Object, required: true },
+  statuses: { type: Array, required: true },
+  deadlines: { type: Array, required: true },
+  activity: { type: Array, default: null },
+  priorities: { type: Object, default: null },
+  timeline: { type: Object, default: null },
+})
 
-const toJson = value => JSON.stringify(value ?? []);
-const sumArray = values => (values ?? []).reduce((total, value) => total + Number(value ?? 0), 0);
+const { t } = useI18n()
+const label = key => t('dashboard.workspace.' + key)
+const workspaceIcons = { ticket: 'confirmation_number', task: 'task_alt', project: 'folder' }
+const workspaceIcon = computed(() => workspaceIcons[props.workspace])
+const page = usePage()
+const numberFormat = computed(() => new Intl.NumberFormat(page.props.locale === 'id' ? 'id-ID' : 'en-US'))
+const formatNumber = value => numberFormat.value.format(value)
+const percent = (value, total) => total ? value * 100 / total : 0
 
-const { t } = useI18n();
-const usagePage = usePage();
-const usageText = (id, en) => usagePage.props.locale === 'en' ? en : id;
-const usageCards = computed(() => [
-  { label: uiText('Total Visits'), value: props.usageMetrics.visits, icon: 'visibility', variant: 'usage-icon--visits', caption: usageText('Kunjungan dashboard', 'Dashboard visits') },
-  { label: usageText('Total Frekuensi Login', 'Total Login Frequency'), value: props.usageMetrics.logins, icon: 'login', variant: 'usage-icon--logins', caption: usageText('Login berhasil', 'Successful sign-ins') },
-]);
-const formatUsage = value => value === null || value === undefined ? '—' : Number(value).toLocaleString();
-const showProjectDashboard = false;
-
-const titleText = computed(() => t('dashboard.title'));
-const subtitleText = computed(() => t('dashboard.subtitle'));
-const dateLabel = computed(() => props.dateLabel || '');
-const ticketsNew = computed(() => Number(props.ticketsNew ?? 0));
-const ticketsInProgress = computed(() => Number(props.ticketsInProgress ?? 0));
-const ticketsDone = computed(() => Number(props.ticketsDone ?? 0));
-const usersCount = computed(() => Number(props.usersCount ?? 0));
-const tasksDone = computed(() => Number(props.tasksDone ?? 0));
-const projectsCompleted = computed(() => Number(props.projectsCompleted ?? 0));
-
-const ticketsLabels = computed(() => props.ticketsLabels ?? []);
-const ticketsValues = computed(() => (props.ticketsValues ?? []).map(value => Number(value ?? 0)));
-const taskStatusLabels = computed(() => props.taskStatusLabels ?? []);
-const taskStatusCounts = computed(() => (props.taskStatusCounts ?? []).map(value => Number(value ?? 0)));
-const projectStatusLabels = computed(() => props.projectStatusLabels ?? []);
-const projectStatusCounts = computed(() => (props.projectStatusCounts ?? []).map(value => Number(value ?? 0)));
-const taskReportLabels = computed(() => props.taskReportLabels ?? []);
-const taskReportDoneCounts = computed(() => (props.taskReportDoneCounts ?? []).map(value => Number(value ?? 0)));
-const taskReportProgressCounts = computed(() => (props.taskReportProgressCounts ?? []).map(value => Number(value ?? 0)));
-const projCreatedLabels = computed(() => props.projCreatedLabels ?? []);
-const projCreatedCounts = computed(() => (props.projCreatedCounts ?? []).map(value => Number(value ?? 0)));
-const projReportLabels = computed(() => props.projReportLabels ?? []);
-const projReportDoneCounts = computed(() => (props.projReportDoneCounts ?? []).map(value => Number(value ?? 0)));
-const projReportProgressCounts = computed(() => (props.projReportProgressCounts ?? []).map(value => Number(value ?? 0)));
-const tasksPeriod = computed(() => props.tasksPeriod ?? '');
-const projectsPeriod = computed(() => props.projectsPeriod ?? '');
-
-const aiEndpoint = computed(() => resolveRoute('ai.gemini.chat'));
-const aiSnapshot = computed(() => ({
-  ticketsNew: ticketsNew.value,
-  ticketsInProgress: ticketsInProgress.value,
-  ticketsDone: ticketsDone.value,
-  tasksDone: tasksDone.value,
-  projectsCompleted: projectsCompleted.value,
-}));
-
-const ticketsTotal = computed(() => ticketsNew.value + ticketsInProgress.value + ticketsDone.value);
-const ticketRate = computed(() => (ticketsTotal.value ? Math.round((ticketsDone.value / ticketsTotal.value) * 100) : 0));
-
-const tasksTotal = computed(() => {
-  const total = sumArray(props.taskStatusCounts);
-  return total || tasksDone.value;
-});
-const taskRate = computed(() => (tasksTotal.value ? Math.round((tasksDone.value / tasksTotal.value) * 100) : 0));
-
-const projectsTotal = computed(() => {
-  const total = sumArray(props.projectStatusCounts);
-  return total || projectsCompleted.value;
-});
-const projectRate = computed(() => (projectsTotal.value ? Math.round((projectsCompleted.value / projectsTotal.value) * 100) : 0));
-
-const projectStatusSummary = computed(() => (projectStatusLabels.value.length ? projectStatusLabels.value.join(', ') : t('common.none')));
-
-const meterClass = rate => {
-  if (rate < 40) return 'danger';
-  if (rate < 70) return 'warning';
-  return '';
-};
-
-const quickActions = computed(() => [
-  {
-    href: resolveRoute('tickets.create'),
-    icon: 'add_task',
-    iconClass: 'text-blue-600 dark:text-blue-400',
-    label: t('dashboard.quickActions.createTicket.title'),
-    description: t('dashboard.quickActions.createTicket.subtitle'),
-    variant: 'qa-blue',
-  },
-  {
-    href: resolveRoute('tasks.create'),
-    icon: 'checklist',
-    iconClass: 'text-emerald-600 dark:text-emerald-400',
-    label: t('dashboard.quickActions.createTask.title'),
-    description: t('dashboard.quickActions.createTask.subtitle'),
-    variant: 'qa-emerald',
-  },
-]);
-
-const kpiCards = computed(() => [
-  {
-    title: t('dashboard.kpis.ticketsNew.title'),
-    value: ticketsNew.value,
-    icon: 'fiber_new',
-    iconClass: 'text-blue-500',
-    caption: t('dashboard.kpis.ticketsNew.caption'),
-  },
-  {
-    title: t('dashboard.kpis.ticketsInProgress.title'),
-    value: ticketsInProgress.value,
-    icon: 'autorenew',
-    iconClass: 'text-amber-500',
-    caption: t('dashboard.kpis.ticketsInProgress.caption'),
-  },
-  {
-    title: t('dashboard.kpis.ticketsDone.title'),
-    value: ticketsDone.value,
-    icon: 'task_alt',
-    iconClass: 'text-emerald-500',
-    caption: t('dashboard.kpis.ticketsDone.caption'),
-  },
-  {
-    title: t('dashboard.kpis.users.title'),
-    value: usersCount.value,
-    icon: 'people',
-    iconClass: 'text-indigo-500',
-    caption: t('dashboard.kpis.users.caption'),
-  },
-  {
-    title: t('dashboard.kpis.tasksDone.title'),
-    value: tasksDone.value,
-    icon: 'check_circle',
-    iconClass: 'text-sky-500',
-    caption: t('dashboard.kpis.tasksDone.caption'),
-  },
-]);
-
-let chartsModule;
-
-const refreshCharts = async () => {
-  if (!chartsModule) {
-    chartsModule = await import('../../dashboard.js');
-  }
-  if (typeof chartsModule?.destroyDashboardCharts === 'function') {
-    chartsModule.destroyDashboardCharts();
-  }
-  await nextTick();
-  if (typeof chartsModule?.initDashboardCharts === 'function') {
-    await chartsModule.initDashboardCharts();
-  }
-};
-
-onMounted(async () => {
-  await nextTick();
-  await refreshCharts();
-});
-
-watch(
-  () => [
-    props.ticketsLabels,
-    props.ticketsValues,
-    props.taskStatusLabels,
-    props.taskStatusCounts,
-    props.projectStatusLabels,
-    props.projectStatusCounts,
-    props.taskReportLabels,
-    props.taskReportDoneCounts,
-    props.taskReportProgressCounts,
-    props.projCreatedLabels,
-    props.projCreatedCounts,
-    props.projReportLabels,
-    props.projReportDoneCounts,
-    props.projReportProgressCounts,
-    props.tasksPeriod,
-    props.projectsPeriod,
-  ],
-  async () => {
-    await refreshCharts();
-  },
-  { deep: true }
-);
-
-onBeforeUnmount(() => {
-  if (chartsModule?.destroyDashboardCharts) {
-    chartsModule.destroyDashboardCharts();
-  }
-});
+const stats = [
+  { key: 'total', icon: 'layers' },
+  { key: 'active', icon: 'pending_actions' },
+  { key: 'done', icon: 'check_circle_outline' },
+  { key: 'overdue', icon: 'schedule' },
+]
+const timelineBuckets = [
+  { key: 'overdue', icon: 'schedule' },
+  { key: 'soon', icon: 'event_available' },
+  { key: 'later', icon: 'date_range' },
+  { key: 'unscheduled', icon: 'event_busy' },
+]
+const activitySeries = ['created', 'completed']
+const visibleStatuses = computed(() => props.statuses.filter(status => status.count))
+const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
+  .filter(key => key !== 'other' || props.priorities?.other))
+const activityMax = computed(() => Math.max(0, ...(props.activity ?? [])
+  .flatMap(month => [month.created, month.completed])))
+const hasActivity = computed(() => activityMax.value > 0)
 </script>
 
 <style scoped>
-/* Keep dashboard transitions even if OS requests reduced motion */
-@media (prefers-reduced-motion: reduce) {
-  .legacy-dashboard,
-  .legacy-dashboard * {
-    transition-duration: 0.25s !important;
-    animation-duration: 0.25s !important;
-    transition-timing-function: ease !important;
-  }
-}
-</style>
-
-<style scoped>
-.legacy-dashboard {
-  max-width: 1120px;
+.workspace-dashboard {
+  --accent: #4f46c8;
+  --header: #ebedff;
+  --header-ink: #242467;
+  --surface: #fff;
+  --line: #e0e6ef;
+  --text: #162139;
+  --muted: #53637b;
+  --track: #ebeff5;
+  --completed: #187665;
+  --warning: #a34822;
+  --warning-bg: #fff1e8;
+  display: grid;
+  gap: 1rem;
+  max-width: 74rem;
   margin-inline: auto;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
-.usage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
-.usage-card{display:flex;align-items:center;gap:1rem;min-width:0;padding:1.2rem 1.25rem;border:1px solid #e2e8f0;border-radius:1rem;background:#fff;box-shadow:0 2px 5px -3px rgb(15 23 42/.12)}
-.usage-icon{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:3rem;height:3rem;border-radius:.95rem}
-.usage-icon--visits{background:#eff6ff;color:#2563eb}.usage-icon--logins{background:#f0fdfa;color:#0d9488}.usage-icon .material-icons{font-size:1.5rem}
-.usage-content{min-width:0}.usage-label{font-size:.8rem;font-weight:600;color:#475569;line-height:1.4}.usage-value{margin-top:.2rem;font-size:1.85rem;font-weight:750;line-height:1.15;letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:#0f172a;overflow-wrap:anywhere}.usage-caption{margin-top:.35rem;font-size:.7rem;color:#64748b}
-.usage-meta{display:flex;flex-direction:column;align-items:flex-end;align-self:stretch;justify-content:space-between;gap:.75rem;margin-left:auto;text-align:right;flex-shrink:0}.usage-scope{border-radius:999px;padding:.3rem .55rem;background:#f1f5f9;color:#64748b;font-size:.62rem;font-weight:600;white-space:nowrap}.usage-since{font-size:.62rem;color:#94a3b8;white-space:nowrap}
-.dark .usage-card{background:#1e293b;border-color:#334155}.dark .usage-label{color:#cbd5e1}.dark .usage-value{color:#f8fafc}.dark .usage-caption{color:#94a3b8}.dark .usage-scope{background:#334155;color:#cbd5e1}.dark .usage-icon--visits{background:rgb(59 130 246/.15);color:#93c5fd}.dark .usage-icon--logins{background:rgb(20 184 166/.15);color:#5eead4}
-@media(max-width:767px){.usage-card{flex-wrap:wrap;padding:1rem;gap:.75rem}.usage-meta{flex-basis:100%;flex-direction:row;align-items:center;margin-left:0;padding-top:.5rem;border-top:1px solid #f1f5f9}.dark .usage-meta{border-color:#334155}.usage-value{font-size:1.6rem}.usage-icon{height:2.5rem;width:2.5rem}}
-@media(max-width:479px){.usage-grid{grid-template-columns:1fr}.usage-card{flex-wrap:nowrap}.usage-meta{flex-basis:auto;flex-direction:column;align-items:flex-end;margin-left:auto;padding-top:0;border:0}.usage-since{white-space:normal}}
-
-.fade-in {
-  animation: fadeInUp 0.4s var(--ease-smooth, cubic-bezier(.22, .61, .36, 1)) forwards;
+.workspace-dashboard--task {
+  --accent: #0b716e;
+  --header: #e2f6f1;
+  --header-ink: #124e4a;
+  --completed: #4f46c8;
 }
 
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.workspace-dashboard--project {
+  --accent: #9b4d1a;
+  --header: #fff1df;
+  --header-ink: #643514;
 }
 
-.card {
-  border-radius: 1rem;
-  background: var(--card-bg, #fff);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-  padding: 1rem;
-  transition: box-shadow 0.18s ease;
+:global(.dark) .workspace-dashboard {
+  --surface: #182337;
+  --line: #33425a;
+  --text: #f3f6fd;
+  --muted: #adbbd0;
+  --track: #283750;
+  --accent: #bab5ff;
+  --header: #252651;
+  --header-ink: #eeedff;
+  --completed: #75d9c5;
+  --warning: #ffb493;
+  --warning-bg: #422c29;
 }
 
-.card--kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-height: 150px;
+:global(.dark) .workspace-dashboard--task {
+  --accent: #81ddd1;
+  --header: #173c3d;
+  --header-ink: #dcfaf6;
+  --completed: #bab5ff;
 }
 
-.dark .card {
-  --card-bg: rgba(30, 41, 59, 0.85);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+:global(.dark) .workspace-dashboard--project {
+  --accent: #ffc38c;
+  --header: #433020;
+  --header-ink: #ffeddc;
 }
 
-.qa {
-  position: relative;
+.dashboard-header {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
-  border: 1px solid var(--qa-border, rgba(229, 231, 235, 1));
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  padding: clamp(1.25rem, 3.5vw, 2.1rem);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--header));
+  border-radius: 1.35rem;
+  background: linear-gradient(118deg, var(--header), color-mix(in srgb, var(--header) 45%, var(--surface)));
+  color: var(--header-ink);
+}
+
+.dashboard-heading { display: flex; align-items: center; gap: clamp(.8rem, 3vw, 1.25rem); }
+.workspace-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: clamp(2.7rem, 6vw, 3.5rem);
+  aspect-ratio: 1;
   border-radius: 1rem;
-  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, transform 0.18s ease;
-  isolation: isolate;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+}
+.dashboard-heading h1 { color: inherit; font-size: clamp(1.6rem, 3.5vw, 2.35rem); font-weight: 750; letter-spacing: -.04em; line-height: 1.1; }
+.dashboard-heading p { margin-top: .4rem; font-size: .9rem; }
+.dashboard-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; }
+.dashboard-date { font-size: .8rem; }
+.report-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  gap: .45rem;
+  padding: .45rem .85rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--header));
+  border-radius: .72rem;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: .83rem;
+  font-weight: 700;
   text-decoration: none;
 }
+.report-link .material-icons { font-size: 1.05rem; }
+.report-link:hover { border-color: var(--accent); color: var(--accent); }
+.report-link:focus-visible, .deadline-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.qa::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--qa-hover-bg, transparent);
-  opacity: 0;
-  transition: opacity 0.18s ease;
-  pointer-events: none;
+.dashboard-stats, .dashboard-grid { display: grid; gap: 1rem; }
+.dashboard-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+.dashboard-card {
+  min-width: 0;
+  padding: clamp(1rem, 2.6vw, 1.4rem);
+  border: 1px solid var(--line);
+  border-radius: 1.1rem;
+  background: var(--surface);
+  box-shadow: 0 3px 8px -5px #101e3a30;
 }
 
-.qa:hover {
-  box-shadow: 0 4px 22px -12px rgba(15, 23, 42, 0.35);
-  transform: translateY(-1px);
-}
+.stat dt, .timeline-cell dt { display: flex; align-items: center; gap: .55rem; color: var(--muted); font-size: .85rem; font-weight: 600; }
+.stat dt .material-icons { border-radius: .55rem; padding: .28rem; background: var(--header); color: var(--accent); font-size: 1.05rem; }
+.stat dd { margin-top: .6rem; font-size: clamp(1.55rem, 4vw, 2rem); font-weight: 750; letter-spacing: -.04em; line-height: 1; }
+.stat--overdue dt .material-icons { background: var(--warning-bg); color: var(--warning); }
+.stat--done dt .material-icons { background: color-mix(in srgb, var(--completed) 12%, var(--surface)); color: var(--completed); }
 
-.qa:hover::after {
-  opacity: 1;
+.dashboard-grid {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  grid-template-areas: 'activity statuses' 'deadlines priorities';
 }
+.workspace-dashboard--task .dashboard-grid { grid-template-areas: 'deadlines statuses' 'activity activity'; }
+.workspace-dashboard--project .dashboard-grid { grid-template-areas: 'timeline statuses' 'deadlines deadlines'; }
+.activity { grid-area: activity; }
+.timeline { grid-area: timeline; }
+.statuses { grid-area: statuses; }
+.deadlines { grid-area: deadlines; }
+.priorities { grid-area: priorities; }
+.panel-heading { margin-bottom: 1rem; }
+.panel-heading h2 { margin: 0; color: var(--text); font-size: 1.05rem; font-weight: 750; letter-spacing: -.015em; }
+.panel-heading p { margin: .22rem 0 0; color: var(--muted); font-size: .8rem; }
+.empty-panel { display: grid; min-height: 7rem; place-items: center; margin: 0; padding: .9rem; border: 1px dashed var(--line); border-radius: .75rem; color: var(--muted); text-align: center; font-size: .85rem; }
 
-.qa:focus-visible {
-  outline: 3px solid var(--qa-ring, rgba(59, 130, 246, 0.28));
-  outline-offset: 2px;
-}
+.status-strip { display: flex; gap: 2px; height: .58rem; overflow: hidden; border-radius: 1rem; background: var(--track); }
+.status-strip span { flex-basis: 0; min-width: 2px; }
+.status-list { display: grid; gap: .45rem; margin: .85rem 0 0; }
+.status-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: .65rem; }
+.status-list dt, .status-list dd { margin: 0; font-size: .83rem; }
+.status-list dt { display: flex; align-items: center; gap: .5rem; color: var(--muted); }
+.status-list dd { font-weight: 700; }
+.status-dot { flex-shrink: 0; width: .57rem; height: .57rem; border-radius: 100%; }
+.status--new { background: #5e82e6; }
+.status--in_progress { background: #bd7a20; }
+.status--confirmation { background: #a457bd; }
+.status--revision { background: #7e6ad8; }
+.status--done { background: #299681; }
+.status--on_hold { background: #7b8ca9; }
+.status--cancelled { background: #cf5c67; }
 
-.qa-blue {
-  --qa-border: rgba(59, 130, 246, 0.25);
-  --qa-hover-bg: rgba(59, 130, 246, 0.08);
-  --qa-ring: rgba(59, 130, 246, 0.28);
-}
-
-.dark .qa-blue {
-  --qa-border: rgba(59, 130, 246, 0.32);
-  --qa-hover-bg: rgba(59, 130, 246, 0.14);
-  --qa-ring: rgba(59, 130, 246, 0.36);
-}
-
-.qa-emerald {
-  --qa-border: rgba(16, 185, 129, 0.25);
-  --qa-hover-bg: rgba(16, 185, 129, 0.08);
-  --qa-ring: rgba(16, 185, 129, 0.28);
-}
-
-.dark .qa-emerald {
-  --qa-border: rgba(16, 185, 129, 0.32);
-  --qa-hover-bg: rgba(16, 185, 129, 0.14);
-  --qa-ring: rgba(16, 185, 129, 0.34);
-}
-
-.qa-violet {
-  --qa-border: rgba(139, 92, 246, 0.25);
-  --qa-hover-bg: rgba(139, 92, 246, 0.08);
-  --qa-ring: rgba(139, 92, 246, 0.3);
-}
-
-.dark .qa-violet {
-  --qa-border: rgba(139, 92, 246, 0.32);
-  --qa-hover-bg: rgba(139, 92, 246, 0.15);
-  --qa-ring: rgba(129, 140, 248, 0.36);
-}
-
-.qa .material-icons {
-  font-size: 1.65rem;
-}
-
-.kpi-cap {
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #64748b;
-}
-
-.ttl {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #64748b;
-}
-
-.val {
-  margin-top: 0.3rem;
-  font-size: 1.9rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.cap {
-  font-size: 0.72rem;
-  color: #64748b;
-  line-height: 1.35;
-}
-
-.card--kpi .cap {
-  margin-top: auto;
-}
-
-.dark .kpi-cap,
-.dark .ttl,
-.dark .cap {
-  color: rgba(203, 213, 225, 0.78);
-}
-
-.dark .val {
-  color: #f8fafc;
-}
-
-.meter {
-  height: 0.6rem;
-  border-radius: 0.5rem;
-  background: rgba(148, 163, 184, 0.2);
-  overflow: hidden;
-}
-
-.meter > i {
-  display: block;
-  height: 100%;
-  border-radius: 0.5rem;
-  width: var(--w, 0%);
-  background: linear-gradient(90deg, #22c55e, #16a34a);
-  box-shadow: 0 1px 3px rgba(16, 185, 129, 0.35) inset;
-}
-
-.meter.warning > i {
-  background: linear-gradient(90deg, #f59e0b, #d97706);
-  box-shadow: 0 1px 3px rgba(245, 158, 11, 0.35) inset;
-}
-
-.meter.danger > i {
-  background: linear-gradient(90deg, #ef4444, #b91c1c);
-  box-shadow: 0 1px 3px rgba(239, 68, 68, 0.35) inset;
-}
-
-.dark .meter {
-  background: rgba(148, 163, 184, 0.25);
-}
-
-.chart-card {
-  position: relative;
-  height: 320px;
-  border-radius: 1rem;
-  background: var(--card-bg, #fff);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
-  padding: 1rem;
+.chart-legend { display: flex; flex-wrap: wrap; gap: .45rem 1rem; margin-bottom: .85rem; }
+.chart-legend span { display: inline-flex; align-items: center; gap: .38rem; color: var(--muted); font-size: .77rem; }
+.chart-legend span::before { width: .54rem; height: .54rem; border-radius: .16rem; background: var(--series); content: ''; }
+.created { --series: var(--accent); }
+.completed { --series: var(--completed); }
+.chart-months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.chart-bars {
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  justify-content: center;
+  align-items: flex-end;
+  gap: clamp(.13rem, .45vw, .36rem);
+  height: 10rem;
+  padding-top: 1.3rem;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%);
 }
+.chart-column { display: flex; align-items: flex-end; width: min(40%, 1.5rem); height: 100%; }
+.chart-bar { position: relative; width: 100%; height: var(--bar-height); border-radius: .3rem .3rem 0 0; background: var(--series); }
+.chart-value { position: absolute; bottom: calc(100% + .1rem); left: 50%; transform: translateX(-50%); color: var(--muted); font-size: .67rem; font-weight: 650; }
+.chart-month { display: block; margin-top: .4rem; color: var(--muted); text-align: center; font-size: .72rem; }
 
-.chart-title {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: #1f2937;
+.timeline-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin: 0; }
+.timeline-cell { min-width: 0; padding: .8rem; border: 1px solid var(--line); border-radius: .75rem; background: color-mix(in srgb, var(--header) 28%, var(--surface)); }
+.timeline-cell dt .material-icons { font-size: 1.05rem; }
+.timeline-cell dd { margin: .35rem 0 0; font-size: 1.4rem; font-weight: 750; line-height: 1.1; }
+.timeline-cell--overdue { background: var(--warning-bg); }
+.timeline-cell--overdue dt, .timeline-cell--overdue dd { color: var(--warning); }
+
+.deadline-list { margin: 0; padding: 0; list-style: none; }
+.deadline-list li + li { border-top: 1px solid var(--line); }
+.deadline-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .5rem;
+  padding: .65rem .2rem;
+  border-radius: .35rem;
+  color: var(--text);
+  text-decoration: none;
 }
+.deadline-row:hover { color: var(--accent); }
+.deadline-item strong, .deadline-item small { display: block; }
+.deadline-item strong { overflow-wrap: anywhere; font-size: .87rem; font-weight: 700; }
+.deadline-item small, .deadline-date, .deadline-arrow { color: var(--muted); font-size: .76rem; }
+.deadline-date { text-align: end; }
+.deadline-date--overdue { color: var(--warning); }
+.deadline-flag { display: block; font-weight: 700; }
+.deadline-arrow { font-size: 1.05rem; }
 
-.dark .chart-card {
-  --card-bg: rgba(30, 41, 59, 0.85);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-}
+.priority-list { display: grid; gap: .85rem; margin: 0; padding: 0; list-style: none; }
+.priority-list li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .3rem .5rem; color: var(--muted); font-size: .83rem; }
+.priority-list strong { color: var(--text); font-weight: 700; }
+.priority-track { grid-column: 1 / -1; height: .32rem; overflow: hidden; border-radius: 1rem; background: var(--track); }
+.priority-track span { display: block; height: 100%; border-radius: inherit; background: var(--priority); }
+.priority--high { --priority: #cf5c67; }
+.priority--medium { --priority: #bd7a20; }
+.priority--low { --priority: #5e82e6; }
+.priority--other { --priority: #7b8ca9; }
 
-.dark .chart-title {
-  color: #e5e7eb;
-}
-
-.chart-body {
-  flex: 1 1 auto;
-}
-
-.chart-body canvas {
-  width: 100%;
-  height: 100%;
-}
-
-.chart-hint {
-  position: absolute;
-  top: 0.75rem;
-  right: 1rem;
-  font-size: 0.68rem;
-  font-weight: 500;
-  text-align: right;
-  color: #6b7280;
-  white-space: pre-line;
-}
-
-.dark .chart-hint {
-  color: rgba(203, 213, 225, 0.78);
-}
-
-.chart-hint .k {
-  font-weight: 600;
-  margin-right: 0.25rem;
-  display: inline-block;
-}
-
-.chart-hint .v {
-  font-weight: 600;
-  color: #1d4ed8;
-}
-
-.dark .chart-hint .v {
-  color: #bfdbfe;
-}
-
-:deep(.mini-legend) {
-  position: absolute;
-  top: 0.35rem;
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
-  gap: 0.5rem;
-  z-index: 5;
-}
-
-:deep(.mini-legend .ml-item) {
-  width: 18px;
-  height: 12px;
-  border-radius: 0.25rem;
-  border: 2px solid var(--ml-color, #94a3b8);
-  background: var(--ml-bg, rgba(148, 163, 184, 0.28));
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.05);
-  position: relative;
-  cursor: pointer;
-  transition: transform 0.18s ease;
-}
-
-:deep(.mini-legend .ml-item:hover) {
-  transform: translateY(-1px);
-}
-
-:deep(.mini-legend .ml-item::before) {
-  content: "";
-  position: absolute;
-  left: -2px;
-  right: -2px;
-  top: 50%;
-  height: 2px;
-  background: #111;
-  transform: translateY(-50%) scaleX(0);
-  transform-origin: center;
-  transition: transform 0.18s ease;
-}
-
-:deep(.mini-legend .ml-item.is-off::before) {
-  transform: translateY(-50%) scaleX(1);
-}
-
-@media (max-width: 1023px) {
-  .legacy-dashboard {
-    padding-inline: 1rem;
+@media (max-width: 760px) {
+  .dashboard-grid, .workspace-dashboard--task .dashboard-grid, .workspace-dashboard--project .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
   }
-  .chart-card {
-    height: 300px;
-  }
+  .dashboard-grid > section { grid-area: auto; }
+  .workspace-dashboard--task .deadlines { grid-row: 1; }
+  .workspace-dashboard--task .activity { grid-row: 3; }
+  .dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+}
+
+@media (max-width: 375px) {
+  .dashboard-heading { align-items: flex-start; }
+  .stat dt, .timeline-cell dt { font-size: .75rem; }
+  .chart-value { font-size: .6rem; }
 }
 </style>
-
-
-
-

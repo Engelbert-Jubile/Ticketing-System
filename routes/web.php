@@ -276,6 +276,8 @@ Route::middleware($emailVerificationEnabled
     });
 
     Route::prefix($ticketPortal)->name('tickets.')->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'workspace'])
+            ->defaults('workspaceDashboard', 'ticket')->name('dashboard');
         Route::get('/create-ticket', [TicketController::class, 'create'])->name('create');
         Route::get('/{ticket}/collaboration', [TicketCollaborationController::class, 'index'])->name('collaboration');
         Route::post('/{ticket}/messages', [TicketCollaborationController::class, 'message'])->middleware('throttle:30,1')->name('messages.store');
@@ -341,7 +343,9 @@ Route::middleware($emailVerificationEnabled
     foreach (['task' => TaskController::class, 'project' => ProjectController::class] as $type => $controller) {
         $module = $type.'s';
         Route::prefix($module.'/'.$type.'-portal')->name($module.'.')->group(function () use ($type, $controller, $redirectPortalRoute, $module) {
-            Route::get('/', fn (Request $request) => $redirectPortalRoute($request, $module.'.report'))->name('portal');
+            Route::get('/', fn (Request $request) => $redirectPortalRoute($request, $module.'.dashboard'))->name('portal');
+            Route::get('/dashboard', [DashboardController::class, 'workspace'])
+                ->defaults('workspaceDashboard', $type)->name('dashboard');
             Route::get('/create-'.$type, [$controller, 'create'])->name('create');
             Route::get('/in-progress', [$controller, 'onProgress'])->name('on-progress');
             Route::get('/report', [$controller, 'report'])->name('report');

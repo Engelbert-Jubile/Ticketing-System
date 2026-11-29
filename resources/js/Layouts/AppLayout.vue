@@ -240,8 +240,10 @@ const workspaceTabs = computed(() => {
   if (!module) return []
 
   const { create, icon } = workspaces[module]
+  const isDashboard = page.component === 'Dashboard/Index'
   return [
-    { key: 'create', label: create, icon, route: module + '.create' },
+    { key: 'dashboard', label: 'nav.dashboard', icon: 'dashboard', route: module + '.dashboard' },
+    ...(!isDashboard ? [{ key: 'create', label: create, icon, route: module + '.create' }] : []),
     { key: 'in-progress', label: 'nav.ticketsInProgress', icon: 'pending_actions', route: module + '.on-progress' },
     { key: 'report', label: 'nav.ticketsReport', icon: 'bar_chart', route: module + '.report' },
     { key: 'workflows', label: 'nav.workflows', icon: 'account_tree', route: module === 'tickets' ? 'workflows.index' : module + '.workflows.index' },
@@ -365,14 +367,6 @@ const navItems = computed(() => {
 
   let items = [
     {
-      type: 'link',
-      key: 'dashboard',
-      label: t('nav.dashboard'),
-      icon: 'dashboard',
-      href: resolveRouteName('dashboard'),
-      match: path => path === '/dashboard',
-    },
-    {
       type: 'link', key: 'work', label: uiText("Pekerjaan Saya"), icon: 'assignment_ind',
       href: resolveRouteName('work.index'), match: path => path === '/my-work',
     },
@@ -385,7 +379,7 @@ const navItems = computed(() => {
         icon: workspace.icon,
         indicator: metrics[module + '_in_progress_count'] > 0 ? { type: 'dot', variant: 'danger' } : null,
         children: [
-          { key: module + '.create', label: t(workspace.portal), href: resolveRouteName(module + '.create'), match: matches },
+          { key: module + '.dashboard', label: t(workspace.portal), href: resolveRouteName(module + '.dashboard'), match: matches },
         ],
         match: matches,
       }
@@ -498,7 +492,7 @@ const navItems = computed(() => {
   }
 
   if (sidebarWorkspace.value) {
-    const order = ['portal', 'dashboard', sidebarWorkspace.value, 'work', 'unit-reports', 'users', 'account', 'knowledge', 'logout']
+    const order = ['portal', sidebarWorkspace.value, 'work', 'unit-reports', 'users', 'account', 'knowledge', 'logout']
     return order.map(key => items.find(item => item.key === key)).filter(Boolean)
   }
 
