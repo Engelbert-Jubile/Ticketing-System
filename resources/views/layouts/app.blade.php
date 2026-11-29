@@ -498,16 +498,16 @@
               <div x-cloak x-transition.opacity class="dropdown-backdrop" @click="open = false"></div>
             </template>
             <section x-cloak x-show="open" x-transition.opacity id="topbar-notifications" aria-labelledby="topbar-notifications-title"
-              class="topbar-dropdown fixed right-3 top-[calc(var(--topbar-h)+8px)] flex max-h-[calc(100dvh-var(--topbar-h)-1rem)] w-[min(27rem,calc(100vw-1.5rem))] flex-col overflow-hidden whitespace-normal rounded-2xl border border-slate-200 text-slate-800 dark:border-slate-700 dark:text-slate-100 sm:right-6">
-              <header class="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-700 dark:bg-slate-800/70">
-                <div>
-                  <h2 id="topbar-notifications-title" class="text-base font-bold">{{ __('Notifications') }}</h2>
-                  <p class="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{{ $unreadLabel }}</p>
+              class="topbar-dropdown fixed right-3 top-[calc(var(--topbar-h)+8px)] flex max-h-[calc(100dvh-var(--topbar-h)-1rem)] w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden whitespace-normal rounded-2xl border border-slate-200 text-slate-800 dark:border-slate-700 dark:text-slate-100 sm:right-6">
+              <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/70">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h2 id="topbar-notifications-title" class="text-sm font-bold">{{ __('Notifications') }}</h2>
+                  <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-100">{{ $unreadLabel }}</span>
                 </div>
                 @if($notifCount > 0)
                   <form method="POST" action="{{ route('notifications.read-all', $notificationLocale) }}">
                     @csrf
-                    <button type="submit" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-indigo-100 px-2.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-200 dark:bg-indigo-400/20 dark:text-indigo-100">
+                    <button type="submit" class="inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-400/20">
                       <span class="material-icons text-[16px]" aria-hidden="true">done_all</span>{{ __('Mark all as read') }}
                     </button>
                   </form>
@@ -519,39 +519,45 @@
                   <p>{{ __('No notifications yet.') }}</p>
                 </div>
               @else
-                <ul class="min-h-0 max-h-[31rem] space-y-2 overflow-y-auto overscroll-contain p-2.5 sm:p-3">
+                <ul class="min-h-0 max-h-[26rem] space-y-1.5 overflow-y-auto overscroll-contain p-2">
                   @foreach($notificationFeed['items'] as $item)
                     @php($params = $notificationLocale + ['id' => $item['id']])
-                    <li @class(['overflow-hidden rounded-xl border', 'border-indigo-200 bg-indigo-50/60 dark:border-indigo-400/40 dark:bg-indigo-400/10' => $item['is_unread'], 'border-slate-200 dark:border-slate-700' => !$item['is_unread']])>
+                    <li @class(['grid grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-xl border', 'border-indigo-200 bg-indigo-50/60 dark:border-indigo-400/40 dark:bg-indigo-400/10' => $item['is_unread'], 'border-slate-200 dark:border-slate-700' => !$item['is_unread']])>
                       @if($item['url'])
-                        <form method="POST" action="{{ route('notifications.read', $params) }}">
+                        <form method="POST" action="{{ route('notifications.read', $params) }}" class="flex min-w-0">
                           @csrf
-                          <button type="submit" class="group flex w-full items-start gap-3 px-3 pb-1.5 pt-3 text-start hover:bg-slate-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800">
+                          <button type="submit" class="flex w-full items-start gap-2.5 py-2.5 pl-2.5 pr-1 text-start hover:bg-slate-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800">
                       @else
-                        <div class="flex items-start gap-3 px-3 pt-3">
+                        <div class="flex items-start gap-2.5 py-2.5 pl-2.5 pr-1">
                       @endif
-                            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl {{ $categoryColors[$item['category']] }}" aria-hidden="true">
-                              <span class="material-icons text-[19px]">{{ $item['icon'] }}</span>
+                            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg {{ $categoryColors[$item['category']] }}" aria-hidden="true">
+                              <span class="material-icons text-lg">{{ $item['icon'] }}</span>
                             </span>
-                            <span class="min-w-0 flex-1 space-y-1.5 break-words">
-                              <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                            <span class="min-w-0 flex-1 space-y-0.5 break-words">
+                              <span class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                                 <span class="font-bold text-slate-700 dark:text-slate-200">{{ $item['category_label'] }}</span>
                                 @if($item['reference'])<span class="text-slate-500 dark:text-slate-400">{{ $item['reference'] }}</span>@endif
                                 @if($item['is_unread'])
-                                  <span class="inline-flex items-center gap-1.5 font-semibold text-indigo-700 dark:text-indigo-300"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ __('Unread') }}</span>
+                                  <span title="{{ __('Unread') }}">
+                                    <span class="block h-1.5 w-1.5 rounded-full bg-indigo-600 dark:bg-indigo-300" aria-hidden="true"></span>
+                                    <span class="sr-only">{{ __('Unread') }}</span>
+                                  </span>
                                 @endif
                               </span>
-                              <span class="block text-sm font-bold leading-snug">{{ $item['title'] }}</span>
+                              <span class="flex items-start justify-between gap-1">
+                                <span class="min-w-0 text-sm font-bold leading-snug">{{ $item['title'] }}</span>
+                                @if($item['url'])
+                                  <span title="{{ $item['open_label'] }}" class="inline-flex shrink-0 text-indigo-700 dark:text-indigo-300">
+                                    <span class="material-icons text-[18px]" aria-hidden="true">chevron_right</span>
+                                    <span class="sr-only">{{ $item['open_label'] }}</span>
+                                  </span>
+                                @endif
+                              </span>
                               @if($item['message'])<span class="block text-sm leading-snug text-slate-700 dark:text-slate-300">{{ $item['message'] }}</span>@endif
-                              <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                              <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
                                 @if($item['created_at'])<time datetime="{{ $item['created_at'] }}" title="{{ $item['date_label'] }}">{{ $item['time_ago'] }}</time>@endif
                                 @if($item['actor'])<span>{{ __('From :name', ['name' => $item['actor']]) }}</span>@endif
                               </span>
-                              @if($item['url'])
-                                <span class="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 group-hover:underline dark:text-indigo-300">
-                                  {{ $item['open_label'] }} <span class="material-icons text-[15px]" aria-hidden="true">arrow_forward</span>
-                                </span>
-                              @endif
                             </span>
                       @if($item['url'])
                           </button>
@@ -559,20 +565,20 @@
                       @else
                         </div>
                       @endif
-                      <div class="flex flex-wrap items-center justify-end gap-1 px-2 pb-1">
+                      <div class="flex flex-col items-center px-1 py-1">
                         @if($item['is_unread'])
                           <form method="POST" action="{{ route('notifications.mark', $params) }}">
                             @csrf
-                            <button type="submit" class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-700 hover:bg-slate-200/70 dark:text-slate-200 dark:hover:bg-slate-700">
-                              <span class="material-icons text-[16px]" aria-hidden="true">done</span>{{ __('Mark as read') }}
+                            <button type="submit" title="{{ __('Mark as read') }}" aria-label="{{ __('Mark as read') }}" class="grid h-9 w-9 place-items-center rounded-lg text-slate-700 hover:bg-slate-200/70 dark:text-slate-200 dark:hover:bg-slate-700">
+                              <span class="material-icons text-lg" aria-hidden="true">done</span>
                             </button>
                           </form>
                         @endif
                         <form method="POST" action="{{ route('notifications.destroy', $params) }}">
                           @csrf
                           @method('DELETE')
-                          <button type="submit" class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950">
-                            <span class="material-icons text-[16px]" aria-hidden="true">delete_outline</span>{{ __('Delete notification') }}
+                          <button type="submit" title="{{ __('Delete notification') }}" aria-label="{{ __('Delete notification') }}" class="grid h-9 w-9 place-items-center rounded-lg text-rose-700 hover:bg-rose-100 dark:text-rose-300 dark:hover:bg-rose-950">
+                            <span class="material-icons text-lg" aria-hidden="true">delete_outline</span>
                           </button>
                         </form>
                       </div>

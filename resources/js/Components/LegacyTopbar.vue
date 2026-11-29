@@ -61,15 +61,15 @@
                 :aria-busy="notificationBusy"
                 class="topbar-dropdown topbar-dropdown--notifications overflow-hidden rounded-2xl"
               >
-                <header class="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-700 dark:bg-slate-800/70">
-                  <div>
-                    <h2 id="topbar-notifications-title" class="text-base font-bold text-slate-900 dark:text-slate-50">{{ t('topbar.notifications') }}</h2>
-                    <p class="mt-0.5 text-xs text-slate-600 dark:text-slate-300" aria-live="polite">{{ unreadLabel }}</p>
+                <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/70">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <h2 id="topbar-notifications-title" class="text-sm font-bold text-slate-900 dark:text-slate-50">{{ t('topbar.notifications') }}</h2>
+                    <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-100" aria-live="polite">{{ unreadLabel }}</span>
                   </div>
                   <button
                     v-if="unreadCount > 0"
                     type="button"
-                    class="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-indigo-100 px-2.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-200 disabled:opacity-50 dark:bg-indigo-400/20 dark:text-indigo-100 dark:hover:bg-indigo-400/30"
+                    class="inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 dark:text-indigo-200 dark:hover:bg-indigo-400/20"
                     :disabled="notificationBusy"
                     @click="emit('mark-all-notifications')"
                   >
@@ -85,11 +85,11 @@
                   <p>{{ t('No notifications yet.') }}</p>
                 </div>
 
-                <ul v-else class="notification-list space-y-2 overflow-y-auto overscroll-contain p-2.5 sm:p-3">
+                <ul v-else class="notification-list space-y-1.5 overflow-y-auto overscroll-contain p-2">
                   <li
                     v-for="item in notificationItems"
                     :key="item.id"
-                    class="overflow-hidden rounded-xl border"
+                    class="grid grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-xl border"
                     :class="item.read_at
                       ? 'border-slate-200 dark:border-slate-700'
                       : 'border-indigo-200 bg-indigo-50/60 dark:border-indigo-400/40 dark:bg-indigo-400/10'"
@@ -97,52 +97,57 @@
                     <component
                       :is="item.url ? 'a' : 'div'"
                       :href="item.url || undefined"
-                      class="flex items-start gap-3 px-3 pt-3"
-                      :class="{ 'group pb-1.5 hover:bg-slate-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800': item.url }"
+                      class="flex items-start gap-2.5 py-2.5 pl-2.5 pr-1"
+                      :class="{ 'hover:bg-slate-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800': item.url }"
                       @click="openNotification($event, item)"
                     >
-                      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl" :class="categoryColors[item.category] || categoryColors.activity" aria-hidden="true">
-                        <span class="material-icons text-[19px]">{{ item.icon }}</span>
+                      <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg" :class="categoryColors[item.category] || categoryColors.activity" aria-hidden="true">
+                        <span class="material-icons text-lg">{{ item.icon }}</span>
                       </span>
-                      <div class="min-w-0 flex-1 space-y-1.5 break-words">
-                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                      <div class="min-w-0 flex-1 space-y-0.5 break-words">
+                        <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                           <span class="font-bold text-slate-700 dark:text-slate-200">{{ item.category_label }}</span>
                           <span v-if="item.reference" class="text-slate-500 dark:text-slate-400">{{ item.reference }}</span>
-                          <span v-if="!item.read_at" class="inline-flex items-center gap-1.5 font-semibold text-indigo-700 dark:text-indigo-300">
-                            <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ t('Unread') }}
+                          <span v-if="!item.read_at" :title="t('Unread')">
+                            <span class="block h-1.5 w-1.5 rounded-full bg-indigo-600 dark:bg-indigo-300" aria-hidden="true"></span>
+                            <span class="sr-only">{{ t('Unread') }}</span>
                           </span>
                         </div>
-                        <p class="text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">{{ item.title }}</p>
+                        <div class="flex items-start justify-between gap-1">
+                          <p class="min-w-0 text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">{{ item.title }}</p>
+                          <span v-if="item.url" :title="item.open_label" class="inline-flex shrink-0 text-indigo-700 dark:text-indigo-300">
+                            <span class="material-icons text-[18px]" aria-hidden="true">chevron_right</span>
+                            <span class="sr-only">{{ item.open_label }}</span>
+                          </span>
+                        </div>
                         <p v-if="item.message" class="text-sm leading-snug text-slate-700 dark:text-slate-300">{{ item.message }}</p>
-                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
                           <time v-if="item.created_at" :datetime="item.created_at" :title="item.date_label">{{ item.time_ago }}</time>
                           <span v-if="item.actor">{{ t('From :name', { name: item.actor }) }}</span>
                         </div>
-                        <span v-if="item.url" class="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 group-hover:underline dark:text-indigo-300">
-                          {{ item.open_label }}
-                          <span class="material-icons text-[15px]" aria-hidden="true">arrow_forward</span>
-                        </span>
                       </div>
                     </component>
-                    <div class="flex flex-wrap items-center justify-end gap-1 px-2 pb-1">
+                    <div class="flex flex-col items-center px-1 py-1">
                       <button
                         v-if="!item.read_at"
                         type="button"
-                        class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-700 hover:bg-slate-200/70 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-700"
+                        class="grid h-9 w-9 place-items-center rounded-lg text-slate-700 hover:bg-slate-200/70 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-700"
+                        :aria-label="t('Mark as read')"
+                        :title="t('Mark as read')"
                         :disabled="notificationBusy"
                         @click="emit('mark-notification', item.id)"
                       >
-                        <span class="material-icons text-[16px]" aria-hidden="true">done</span>
-                        {{ t('Mark as read') }}
+                        <span class="material-icons text-lg" aria-hidden="true">done</span>
                       </button>
                       <button
                         type="button"
-                        class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-950"
+                        class="grid h-9 w-9 place-items-center rounded-lg text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-950"
+                        :aria-label="t('Delete notification')"
+                        :title="t('Delete notification')"
                         :disabled="notificationBusy"
                         @click="emit('delete-notification', item.id)"
                       >
-                        <span class="material-icons text-[16px]" aria-hidden="true">delete_outline</span>
-                        {{ t('Delete notification') }}
+                        <span class="material-icons text-lg" aria-hidden="true">delete_outline</span>
                       </button>
                     </div>
                   </li>
@@ -1060,7 +1065,7 @@ defineExpose({
 }
 
 .topbar-dropdown.topbar-dropdown--notifications {
-  width: min(27rem, calc(100vw - 1.5rem));
+  width: min(23rem, calc(100vw - 1.5rem));
   max-height: calc(100dvh - var(--topbar-h, 72px) - 1rem);
   display: flex;
   flex-direction: column;
@@ -1069,7 +1074,7 @@ defineExpose({
 
 .notification-list {
   min-height: 0;
-  max-height: 31rem;
+  max-height: 26rem;
 }
 
 @media (max-width: 767px) {
