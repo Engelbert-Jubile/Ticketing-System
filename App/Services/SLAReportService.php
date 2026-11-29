@@ -21,7 +21,7 @@ class SLAReportService
 
     private const EXPORT_LIMIT = 5000;
 
-    public function fetch(string $type, array $filters, bool $paginate = true): array
+    public function fetch(string $type, array $filters, bool $paginate = true, bool $limitExport = true): array
     {
         $viewer = User::find($filters['viewer_id'] ?? 0);
         abort_unless($viewer, 403);
@@ -30,7 +30,8 @@ class SLAReportService
         $number = $entity.'_no';
         $this->applyCommonFilters($query, $filters, 'created_at', ['title', 'description', $number]);
         $expression = SlaClock::expression($query, $entity);
-        $clock = now()->toDateTimeString();
+        $asOf = now()->startOfSecond();
+        $clock = $asOf->toDateTimeString();
         $status = $filters['sla_status'] ?? '';
         if (in_array($status, ['missing', 'met', 'pending', 'breached'], true)) {
             $query->whereRaw("({$expression}) = ?", [$clock, $status]);
@@ -49,10 +50,10 @@ class SLAReportService
         $stats['export_limit'] = self::EXPORT_LIMIT;
 
         $recordsQuery = (clone $query)->orderByDesc('created_at')->orderByDesc('id');
-        $mapper = fn ($item) => $this->mapItem($item, $entity);
+        $mapper = fn ($item) => $this->mapItem($item, $entity, $asOf);
         $records = $paginate
             ? $recordsQuery->paginate($this->perPage($filters))->withQueryString()->through($mapper)
-            : $recordsQuery->limit(self::EXPORT_LIMIT)->get()->map($mapper);
+            : $recordsQuery->when($limitExport, fn ($query) => $query->limit(self::EXPORT_LIMIT))->get()->map($mapper);
 
         return ['records' => $records, 'stats' => $stats];
     }
@@ -75,12 +76,12 @@ class SLAReportService
         return $detail;
     }
 
-    private function mapItem($item, string $type): array
+    private function mapItem($item, string $type, ?Carbon $asOf = null): array
     {
         return match ($type) {
-            'task' => $this->mapTask($item),
-            'project' => $this->mapProject($item),
-            default => $this->mapTicket($item),
+            'task' => $this->mapTask($item, $asOf),
+            'project' => $this->mapProject($item, $asOf),
+            default => $this->mapTicket($item, $asOf),
         };
     }
 
@@ -107,7 +108,7 @@ class SLAReportService
                 $query->whereDate($column, '<=', $to);
             }
         }
-        if ($searchColumns && ! empty($filters['q'])) {
+        if ($searchColumns && filled($filters['q'] ?? null)) {
             $search = $filters['q'];
             $query->where(function (Builder $q) use ($search, $searchColumns) {
                 foreach ($searchColumns as $index => $col) {
@@ -125,11 +126,11 @@ class SLAReportService
         return max(1, min(self::MAX_PER_PAGE, $perPage));
     }
 
-    protected function mapTicket(Ticket $ticket): array
+    protected function mapTicket(Ticket $ticket, ?Carbon $asOf = null): array
     {
         $status = WorkflowStatus::normalize((string) $ticket->status);
         [$due, $finished] = SlaClock::dates($ticket, 'ticket');
-        $sla = $this->evaluateSla($due, $finished, $ticket->created_at, $status);
+        $sla = $this->evaluateSla($due, $finished, $ticket->created_at, $status, $asOf);
         $sla['label'] = match ($ticket->sla) {
             'ontime' => __('On Time'),
             'late' => __('Late'),
@@ -150,11 +151,11 @@ class SLAReportService
         ];
     }
 
-    protected function mapTask(Task $task): array
+    protected function mapTask(Task $task, ?Carbon $asOf = null): array
     {
         $status = WorkflowStatus::normalize((string) $task->status);
         [$due, $finished] = SlaClock::dates($task, 'task');
-        $sla = $this->evaluateSla($due, $finished, $task->created_at, $status);
+        $sla = $this->evaluateSla($due, $finished, $task->created_at, $status, $asOf);
 
         return [
             'id' => $task->id, 'number' => $task->task_no, 'title' => $task->title, 'status' => WorkflowStatus::label($status), 'status_code' => WorkflowStatus::code($status),
@@ -165,11 +166,11 @@ class SLAReportService
         ];
     }
 
-    protected function mapProject($project): array
+    protected function mapProject($project, ?Carbon $asOf = null): array
     {
         $status = WorkflowStatus::normalize((string) $project->status);
         [$due, $finished] = SlaClock::dates($project, 'project');
-        $sla = $this->evaluateSla($due, $finished, $project->created_at, $status);
+        $sla = $this->evaluateSla($due, $finished, $project->created_at, $status, $asOf);
 
         return [
             'id' => $project->id, 'number' => $project->project_no, 'title' => $project->title, 'status' => WorkflowStatus::label($status), 'status_code' => WorkflowStatus::code($status),
@@ -180,9 +181,9 @@ class SLAReportService
         ];
     }
 
-    protected function evaluateSla(?Carbon $target, ?Carbon $actual, ?Carbon $started, string $status): array
+    protected function evaluateSla(?Carbon $target, ?Carbon $actual, ?Carbon $started, string $status, ?Carbon $asOf = null): array
     {
-        $now = now();
+        $now = $asOf ?? now()->startOfSecond();
         $res = ['status' => 'missing', 'label' => __('SLA not set'), 'delta_minutes' => null, 'delta_human' => '—', 'target' => $this->presentDateTime($target), 'actual' => $this->presentDateTime($actual), 'duration' => $this->formatDurationMinutes($this->calculateDurationMinutes($started, $actual ?: $now))];
         if (! $target) {
             return $res;
