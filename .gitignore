@@ -176,3 +176,4 @@ docs/workflow-language-update*.md
 /tests/WorkflowAuthorizationTest*.php
 /tests/Unit/WorkspacePortalRoutesTest*.php
 /tests/Feature/WorkspaceDashboardTest*.php
+/tests/Feature/PortalReportsTest*.php

@@ -233,8 +233,10 @@ const workspaces = {
   projects: { label: 'nav.projects', portal: 'nav.projectPortal', create: 'nav.createProject', icon: 'folder' },
 }
 const isWorkspaceDashboard = computed(() => page.component === 'Dashboard/Index')
+const isUnitReport = computed(() => page.component === 'UnitReports/Index')
 const workspaceOnPage = computed(() => {
   if (page.component === 'ServerRoomTemperature') return null
+  if (isUnitReport.value) return page.props.reportWorkspace + 's'
   if (isWorkspaceDashboard.value) return page.props.workspace + 's'
   const [, area, module] = currentPath.value.split('/')
   if (Object.hasOwn(workspaces, area)) return area
@@ -242,7 +244,7 @@ const workspaceOnPage = computed(() => {
 })
 const workspaceTabs = computed(() => {
   const module = workspaceOnPage.value
-  if (!module || isWorkspaceDashboard.value) return []
+  if (!module || isWorkspaceDashboard.value || isUnitReport.value) return []
 
   const { create, icon } = workspaces[module]
   return [
@@ -375,7 +377,7 @@ const navItems = computed(() => {
       href: resolveRouteName('work.index'), match: path => path === '/my-work',
     },
     ...Object.entries(workspaces).map(([module, workspace]) => {
-      const matches = () => workspaceOnPage.value === module && !isWorkspaceDashboard.value
+      const matches = () => workspaceOnPage.value === module && !isWorkspaceDashboard.value && !isUnitReport.value
       return {
         type: 'group',
         key: module,
@@ -383,7 +385,7 @@ const navItems = computed(() => {
         icon: workspace.icon,
         indicator: metrics[module + '_in_progress_count'] > 0 ? { type: 'dot', variant: 'danger' } : null,
         children: [
-          { key: module + '.report', label: t(workspace.portal), href: resolveRouteName(module + '.report'), match: matches },
+          { key: module + '.portal', label: t(workspace.portal), href: resolveRouteName(module + '.create'), match: matches },
         ],
         match: matches,
       }
@@ -402,6 +404,8 @@ const navItems = computed(() => {
   }
 
   const unit = String(authUser.value?.unit ?? '').trim()
+  const workspace = sidebarWorkspace.value || 'tickets'
+  const unitReportUrl = resolveRouteName('dashboard.unit-reports', { workspace: workspace.slice(0, -1) })
 
   if (isSuperAdmin.value) {
     items.push({
@@ -409,7 +413,7 @@ const navItems = computed(() => {
       key: 'unit-reports',
       label: t('nav.unitReports'),
       icon: 'apartment',
-      href: resolveRouteName('dashboard.unit-reports'),
+      href: unitReportUrl,
       match: path => pathStartsWith(path, '/unit-reports'),
     })
 
@@ -437,7 +441,7 @@ const navItems = computed(() => {
         key: 'unit-reports',
         label: t('nav.unitReports'),
         icon: 'apartment',
-        href: resolveRouteName('dashboard.unit-reports'),
+        href: unitReportUrl,
         match: path => pathStartsWith(path, '/unit-reports'),
       })
     }

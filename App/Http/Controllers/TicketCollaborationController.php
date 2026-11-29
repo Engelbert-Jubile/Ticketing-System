@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
 use App\Support\WorkflowStatus;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -30,9 +31,9 @@ class TicketCollaborationController extends Controller
         return response()->json([
             'messages' => $messages,
             'checklist' => DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->orderBy('id')->get(),
-            'feedback' => DB::table('ticket_feedback')->where('ticket_id', $ticket->id)->first(),
+            'feedback' => $this->savedFeedback($ticket),
             'can_internal' => $internal,
-            'can_feedback' => $ticket->isRequester($request->user()) && $ticket->status === WorkflowStatus::DONE,
+            'can_feedback' => $this->canRate($ticket, $request->user()),
         ]);
     }
 
@@ -86,10 +87,11 @@ class TicketCollaborationController extends Controller
     public function feedback(Request $request, string $locale, Ticket $ticket)
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
-        abort_unless($ticket->isRequester($request->user()) && $ticket->status === WorkflowStatus::DONE, 403);
+        abort_unless($this->canRate($ticket, $request->user()), 403);
         $data = $request->validate(['rating' => ['required', 'integer', 'between:1,5'], 'comment' => ['nullable', 'string', 'max:2000'], 'reopen_requested' => ['required', 'boolean']]);
         DB::transaction(function () use ($request, $ticket, $data, $locale) {
-            Ticket::whereKey($ticket->id)->lockForUpdate()->firstOrFail();
+            $current = Ticket::whereKey($ticket->id)->lockForUpdate()->firstOrFail();
+            abort_unless($this->canRate($current, $request->user()), 403);
             $previous = DB::table('ticket_feedback')->where('ticket_id', $ticket->id)->first();
             DB::table('ticket_feedback')->updateOrInsert(['ticket_id' => $ticket->id], $data + ['user_id' => $request->user()->id, 'updated_at' => now(), 'created_at' => $previous?->created_at ?? now()]);
             if (! $data['reopen_requested'] || $previous?->reopen_requested) {
@@ -112,6 +114,30 @@ class TicketCollaborationController extends Controller
             }
         });
 
-        return response()->json(['success' => true]);
+        return response()->json(['success' => true, 'feedback' => $this->savedFeedback($ticket)]);
+    }
+
+    private function canRate(Ticket $ticket, User $user): bool
+    {
+        return $ticket->isRequester($user) && WorkflowStatus::normalize($ticket->status) === WorkflowStatus::DONE;
+    }
+
+    private function savedFeedback(Ticket $ticket): ?array
+    {
+        $feedback = DB::table('ticket_feedback')->where('ticket_id', $ticket->id)->first();
+        if (! $feedback) {
+            return null;
+        }
+
+        $reviewer = User::withTrashed()->find($feedback->user_id, ['id', 'first_name', 'last_name', 'username', 'email']);
+
+        return [
+            'rating' => (int) $feedback->rating,
+            'comment' => $feedback->comment,
+            'reopen_requested' => (bool) $feedback->reopen_requested,
+            'reviewer' => $reviewer?->display_name,
+            'created_at' => $feedback->created_at ? Carbon::parse($feedback->created_at)->toIso8601String() : null,
+            'updated_at' => $feedback->updated_at ? Carbon::parse($feedback->updated_at)->toIso8601String() : null,
+        ];
     }
 }

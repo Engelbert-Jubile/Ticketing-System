@@ -331,7 +331,7 @@ class TicketController extends Controller
     public function index(Request $request): RedirectResponse
     {
         $query = $request->getQueryString();
-        $target = route('tickets.report', ['locale' => $request->route('locale') ?? app()->getLocale()]);
+        $target = route('tickets.create', ['locale' => $request->route('locale') ?? app()->getLocale()]);
 
         if ($query) {
             $target .= '?'.$query;
@@ -549,7 +549,7 @@ class TicketController extends Controller
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
         $this->loadTicketDetailRelations($ticket);
 
-        $backUrl = $this->resolveBackUrl($request, routeLocale('tickets.index'));
+        $backUrl = $this->resolveBackUrl($request, routeLocale('tickets.report'));
         $detail = $this->transformTicketDetail($ticket, $backUrl);
 
         return Inertia::render('Tickets/Show', [
@@ -686,7 +686,7 @@ class TicketController extends Controller
     {
         $actor = $request->user();
         UnitVisibility::ensureTicketAccess($actor, $ticket);
-        $backTo = $this->resolveBackUrl($request, routeLocale('tickets.index'));
+        $backTo = $this->resolveBackUrl($request, routeLocale('tickets.report'));
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:'.TicketDescriptionImages::MAX_REQUEST_LENGTH],
@@ -764,7 +764,7 @@ class TicketController extends Controller
 
         $ticket->delete();
         $this->descriptionImages->deleteForTicket($ticket);
-        $backTo = $request->input('from', url()->previous() ?: route('tickets.index', ['locale' => app()->getLocale()]));
+        $backTo = $request->input('from', url()->previous() ?: route('tickets.report', ['locale' => app()->getLocale()]));
 
         return redirect()->to($backTo)->with('success', 'Ticket deleted successfully.');
     }
@@ -788,7 +788,7 @@ class TicketController extends Controller
         });
         app(WorkItemNotifier::class)->notifyStatusChanged($ticket, $previousStatus, $request->user());
 
-        $backTo = $this->resolveBackUrl($request, route('tickets.index', ['locale' => app()->getLocale()]));
+        $backTo = $this->resolveBackUrl($request, route('tickets.report', ['locale' => app()->getLocale()]));
         $label = WorkflowStatus::label($status);
 
         return redirect()->to($backTo)->with('success', 'Ticket status updated to '.$label.'.');
@@ -927,7 +927,10 @@ class TicketController extends Controller
 
         $origin = $this->pageOrigin($request, 'tickets.report');
 
-        $query = $this->buildTicketReportQuery($filters, true, $viewer);
+        $query = $this->buildTicketReportQuery($filters, true, $viewer)
+            ->select('tickets.*')
+            ->addSelect(['feedback_rating' => DB::table('ticket_feedback')->select('rating')
+                ->whereColumn('ticket_feedback.ticket_id', 'tickets.id')]);
 
         return $query
             ->paginate($perPage, ['*'], $pageName)
@@ -1017,6 +1020,7 @@ class TicketController extends Controller
             'letter_no' => $ticket->letter_no,
             'due_display' => $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
             'worked_on_display' => $this->formatDate($ticket->worked_on_at, 'd M Y H:i', $tz),
+            'feedback_rating' => $ticket->feedback_rating !== null ? (int) $ticket->feedback_rating : null,
             'created_display' => $this->formatDate($ticket->created_at, 'd M Y H:i', $tz),
             'updated_display' => $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
             'sla' => $ticket->sla,
@@ -1117,7 +1121,7 @@ class TicketController extends Controller
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
         $this->loadTicketDetailRelations($ticket);
-        $detail = $this->transformTicketDetail($ticket, route('tickets.index', ['locale' => app()->getLocale()]));
+        $detail = $this->transformTicketDetail($ticket, route('tickets.report', ['locale' => app()->getLocale()]));
 
         $timeline = [
             'created_at' => $this->formatReportDate($detail['timeline']['created_at']),
@@ -1355,7 +1359,7 @@ class TicketController extends Controller
                 ])->all(),
             ])->all(),
             'links' => [
-                'index' => $this->normalizeInternalUrl(route('tickets.index', ['locale' => app()->getLocale()])),
+                'index' => $this->normalizeInternalUrl(route('tickets.report', ['locale' => app()->getLocale()])),
                 'edit' => route('tickets.edit', [
                     'locale' => app()->getLocale(),
                     'ticket' => $ticket->id,

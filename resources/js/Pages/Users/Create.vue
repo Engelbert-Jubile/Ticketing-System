@@ -1,14 +1,8 @@
 <template>
   <div class="mx-auto max-w-3xl space-y-6 px-4 py-6">
-    <header class="flex items-center justify-between">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t("Create User") }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Tambahkan akun baru dan tetapkan peran yang sesuai.") }}</p>
-      </div>
-      <Link :href="meta.backUrl" class="inline-flex items-center gap-2 text-sm text-blue-600 hover:underline dark:text-blue-300">
-        <span class="material-icons text-base">arrow_back</span>
-        {{ $t("Kembali") }}
-      </Link>
+    <header>
+      <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t("Create User") }}</h1>
+      <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Tambahkan akun baru dan tetapkan peran yang sesuai.") }}</p>
     </header>
 
     <section v-if="flash.success" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-900/30 dark:text-emerald-200">
@@ -115,7 +109,18 @@
 
       <div>
         <label for="unit" class="block text-sm font-medium text-slate-700 dark:text-slate-200">Unit</label>
-        <WorkflowSelect id="unit" v-model="form.unit" :options="unitOptions" aria-label="Unit" :placeholder="$t('Pilih Unit')" :required="unitRequired" class="mt-1" />
+        <WorkflowSelect
+          id="unit"
+          v-model="form.unit"
+          :options="unitOptions"
+          aria-label="Unit"
+          :placeholder="$t('Pilih Unit')"
+          :search-placeholder="$t('Search units...')"
+          :empty-text="$t('No units found')"
+          :required="unitRequired"
+          class="mt-1"
+          searchable
+        />
         <input type="hidden" name="unit" :value="form.unit" />
         <p v-if="form.errors.unit" class="mt-1 text-xs text-rose-500">{{ form.errors.unit }}</p>
         <p v-else-if="unitRequired" class="mt-1 text-xs text-slate-500">{{ $t("Unit wajib diisi bila akun dibuat oleh Admin/User.") }}</p>
@@ -170,9 +175,3 @@ const roles = computed(() => props.roles ?? []);
 const unitOptions = computed(() => unitRequired.value ? props.units : [{ value: '', label: '—' }, ...props.units]);
 const unitRequired = computed(() => props.meta?.unitRequired ?? true);
 </script>
-
-<style scoped>
-.material-icons {
-  font-size: inherit;
-}
-</style>

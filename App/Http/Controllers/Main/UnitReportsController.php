@@ -2,443 +2,264 @@
 
 namespace App\Http\Controllers\Main;
 
-use App\Domains\Project\Models\Project;
-use App\Domains\Task\Models\Task;
 use App\Http\Controllers\Controller;
+use App\Models\Project;
+use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\RoleHelpers;
+use App\Support\UserUnitOptions;
+use App\Support\WorkflowStatus;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
-use App\Support\RoleHelpers;
-use App\Support\UserUnitOptions;
 
 class UnitReportsController extends Controller
 {
-    private function pickCol(string $table, array $candidates = ['status', 'state', 'status_id']): string {
-        foreach ($candidates as $c) {
-            if (Schema::hasColumn($table, $c)) {
-                return $c;
-            }
-        }
-        try {
-            foreach (Schema::getColumnListing($table) as $col) {
-                $lc = Str::lower($col);
-                if (Str::contains($lc, ['status', 'state'])) {
-                    return $col;
-                }
-            }
-        } catch (\Throwable) {
-            // fallback
-        }
-
-        return $candidates[0];
-    }
-
-    private function lcCast(string $col): string
-    {
-        return "LOWER(CAST($col AS CHAR))";
-    }
-
     public function index(Request $request): Response
     {
+        $workspace = $request->query('workspace');
+        $model = match ($workspace) {
+            'task' => Task::class,
+            'project' => Project::class,
+            default => Ticket::class,
+        };
+        $workspace = $model === Ticket::class ? 'ticket' : $workspace;
+        $number = $workspace.'_no';
+        $table = (new $model)->getTable();
 
-        $isSuperadmin = RoleHelpers::userIsSuperAdmin($request->user());
+        $viewer = $request->user();
+        $allUnitsAllowed = RoleHelpers::userIsSuperAdmin($viewer);
+        $unit = $allUnitsAllowed ? trim($request->string('unit')->toString()) : trim((string) $viewer->unit);
+        $showUnitSummary = $allUnitsAllowed && $unit === '';
 
-        $unit = trim((string) ($request->user()?->unit ?? ""));
-        $unitFilter = trim((string) $request->query("unit", ""));
+        $items = $model::query()->leftJoin('users as report_requester', function ($join) use ($workspace, $table) {
+            if ($workspace === 'project') {
+                $join->whereRaw('report_requester.id = COALESCE(projects.requester_id, projects.created_by)');
+            } else {
+                $join->on('report_requester.id', '=', $table.($workspace === 'ticket' ? '.requester_id' : '.created_by'));
+            }
+            $join->whereNull('report_requester.deleted_at');
+        })->select($table.'.*');
 
-        $unitOptions = $isSuperadmin
-            ? collect(UserUnitOptions::values())
+        if ($unit !== '') {
+            $items->where('report_requester.unit', $unit);
+        } elseif (! $showUnitSummary) {
+            $items->whereRaw('1 = 0');
+        }
+
+        $counts = WorkflowStatus::countStatuses($items);
+        $units = $allUnitsAllowed
+            ? User::query()->whereNotNull('unit')->where('unit', '<>', '')
+                ->select('unit')->selectRaw('COUNT(*) as total')->groupBy('unit')->pluck('total', 'unit')
+            : collect();
+        $unitOptions = $allUnitsAllowed
+            ? collect([...UserUnitOptions::values(), ...$units->keys(), $unit])->filter()->unique()->sort()->values()
             : collect();
 
-if ($isSuperadmin) {
-            $unit = $unitFilter !== "" ? $unitFilter : "";
+        $breakdown = $showUnitSummary
+            ? $this->unitBreakdown($items, $unitOptions->all(), $units->all())
+            : $this->memberBreakdown($items, $unit, $workspace);
 
-            if ($unit !== "") {
-                $unitName = $unit;
-                $pageSubtitle = sprintf(__("Ringkasan tiket, task, dan project untuk unit %s."), $unit);
-            } else {
-                $unitName = __("Semua Unit");
-                $pageSubtitle = __("Ringkasan tiket, task, dan project untuk semua unit.");
-            }
+        $q = trim($request->string('q')->toString());
+        $status = $request->query('status');
+        $status = in_array($status, WorkflowStatus::all(), true) ? $status : '';
+        $list = (clone $items)->addSelect('report_requester.unit as reporting_unit')
+            ->with('requester')
+            ->when($workspace !== 'task', fn (Builder $query) => $query->with(['assignee', 'agent']));
 
-            $usersCount = User::query()->count();
-        } else {
-
-
-            $unitName = $unit !== "" ? $unit : __("Unit tidak tersedia");
-            $pageSubtitle = $unit !== ""
-                ? sprintf(__("Ringkasan tiket, task, dan project untuk unit %s."), $unit)
-                : __("Unit belum diset pada akun anda.");
-            $usersCount = $unit !== ""
-                ? User::query()->where("unit", $unit)->count()
-                : 0;
+        if ($workspace === 'ticket') {
+            $list->with('assignedUsers');
+        } elseif ($workspace === 'project') {
+            $list->with(['user', 'pics.user'])->withCount('deliverables');
         }
 
-
-
-
-        /* ===== Tickets ===== */
-        $tCol = $this->pickCol('tickets');
-        $lcT = $this->lcCast($tCol);
-        $eq = fn (string $s) => "('".implode("','", \App\Support\WorkflowStatus::equivalents($s))."')";
-        $ticketsBase = Ticket::query();
-        if ($unit !== "") {
-            $ticketsBase->whereHas("requester", fn (Builder $sub) => $sub->where("unit", $unit));
+        if ($q !== '') {
+            $list->where(fn (Builder $query) => $query->where($table.'.title', 'like', "%{$q}%")
+                ->orWhere($table.'.'.$number, 'like', "%{$q}%"));
+        }
+        if ($status !== '') {
+            WorkflowStatus::filterStatus($list, $status);
         }
 
-        $ticketAgg = (clone $ticketsBase)->selectRaw("
-            CASE
-              WHEN $lcT IN ".$eq(\App\Support\WorkflowStatus::NEW)." THEN 'New'
-              WHEN $lcT IN ".$eq(\App\Support\WorkflowStatus::IN_PROGRESS)." THEN 'In Progress'
-              WHEN $lcT IN ".$eq(\App\Support\WorkflowStatus::CONFIRMATION)." THEN 'Confirmation'
-              WHEN $lcT IN ".$eq(\App\Support\WorkflowStatus::REVISION)." THEN 'Revision'
-              WHEN $lcT IN ".$eq(\App\Support\WorkflowStatus::DONE)." THEN 'Done'
-              ELSE 'New'
-            END AS s, COUNT(*) AS c
-        ")->groupBy('s')->pluck('c', 's');
-
-        $ticketsNew = (int) ($ticketAgg['New'] ?? 0);
-        $ticketsInProgress = (int) ($ticketAgg['In Progress'] ?? 0);
-        $ticketsConfirm = (int) ($ticketAgg['Confirmation'] ?? 0);
-        $ticketsRevision = (int) ($ticketAgg['Revision'] ?? 0);
-        $ticketsDone = (int) ($ticketAgg['Done'] ?? 0);
-
-        $ticketsLabels = ['New', 'In Progress', 'Confirmation', 'Revision', 'Done'];
-        $ticketsValues = [$ticketsNew, $ticketsInProgress, $ticketsConfirm, $ticketsRevision, $ticketsDone];
-
-        /* ===== Tasks ===== */
-        $taskCol = $this->pickCol('tasks');
-        $lcTask = $this->lcCast($taskCol);
-
-        $tasksBase = Task::query();
-        if ($unit !== '') {
-            $tasksBase->where(function (Builder $builder) use ($unit) {
-                $builder->whereHas('requester', fn (Builder $sub) => $sub->when($unit !== "", fn ($q) => $q->where("unit", $unit)));
-            });
-        }
-
-        $tasksDone = (int) (clone $tasksBase)
-            ->whereIn($taskCol, \App\Support\WorkflowStatus::equivalents(\App\Support\WorkflowStatus::DONE))
-            ->count();
-
-        $taskAgg = (clone $tasksBase)->selectRaw("
-            CASE
-              WHEN $lcTask IN ".$eq(\App\Support\WorkflowStatus::NEW)." THEN 'New'
-              WHEN $lcTask IN ".$eq(\App\Support\WorkflowStatus::IN_PROGRESS)." THEN 'In Progress'
-              WHEN $lcTask IN ".$eq(\App\Support\WorkflowStatus::CONFIRMATION)." THEN 'Confirmation'
-              WHEN $lcTask IN ".$eq(\App\Support\WorkflowStatus::REVISION)." THEN 'Revision'
-              WHEN $lcTask IN ".$eq(\App\Support\WorkflowStatus::DONE)." THEN 'Done'
-              ELSE 'New'
-            END AS s, COUNT(*) AS cnt
-        ")->groupBy('s')->pluck('cnt', 's');
-
-        $taskStatusLabels = ['New', 'In Progress', 'Confirmation', 'Revision', 'Done'];
-        $taskStatusCounts = [
-            (int) ($taskAgg['New'] ?? 0),
-            (int) ($taskAgg['In Progress'] ?? 0),
-            (int) ($taskAgg['Confirmation'] ?? 0),
-            (int) ($taskAgg['Revision'] ?? 0),
-            (int) ($taskAgg['Done'] ?? 0),
-        ];
-
-        /* ===== Projects ===== */
-        $projCol = $this->pickCol('projects');
-        $lcProj = $this->lcCast($projCol);
-
-        $projectsBase = Project::query();
-        if ($unit !== '') {
-            $projectsBase->where(function (Builder $builder) use ($unit) {
-                $builder->whereHas('requester', fn (Builder $sub) => $sub->when($unit !== "", fn ($q) => $q->where("unit", $unit)));
-            });
-        }
-
-        $projectsCompleted = (int) (clone $projectsBase)
-            ->whereIn($projCol, \App\Support\WorkflowStatus::equivalents(\App\Support\WorkflowStatus::DONE))
-            ->count();
-
-        $projectAgg = (clone $projectsBase)->selectRaw("
-            CASE
-              WHEN $lcProj IN ".$eq(\App\Support\WorkflowStatus::NEW)." THEN 'New'
-              WHEN $lcProj IN ".$eq(\App\Support\WorkflowStatus::IN_PROGRESS)." THEN 'In Progress'
-              WHEN $lcProj IN ".$eq(\App\Support\WorkflowStatus::CONFIRMATION)." THEN 'Confirmation'
-              WHEN $lcProj IN ".$eq(\App\Support\WorkflowStatus::REVISION)." THEN 'Revision'
-              WHEN $lcProj IN ".$eq(\App\Support\WorkflowStatus::DONE)." THEN 'Done'
-              ELSE 'New'
-            END AS s, COUNT(*) AS cnt
-        ")->groupBy('s')->pluck('cnt', 's');
-
-        $projectStatusLabels = ['New', 'In Progress', 'Confirmation', 'Revision', 'Done'];
-        $projectStatusCounts = [
-            (int) ($projectAgg['New'] ?? 0),
-            (int) ($projectAgg['In Progress'] ?? 0),
-            (int) ($projectAgg['Confirmation'] ?? 0),
-            (int) ($projectAgg['Revision'] ?? 0),
-            (int) ($projectAgg['Done'] ?? 0),
-        ];
-
-        /* ===== Tasks monthly (selaras dengan Project Report) ===== */
-        $taskMonths = max(3, min(12, (int) env('DASHBOARD_TASK_MONTHS', env('DASHBOARD_PROJECT_MONTHS', 6))));
-        $taskMonthStart = Carbon::now()->startOfMonth()->subMonths($taskMonths - 1);
-
-        $taskDoneRows = (clone $tasksBase)
-            ->selectRaw('DATE_FORMAT(COALESCE(completed_at, updated_at, created_at), "%Y-%m") AS ym, COUNT(*) AS c')
-            ->whereRaw("$lcTask REGEXP '(done|completed|complete|finished|selesai|tuntas|2)'")
-            ->whereRaw('COALESCE(completed_at, updated_at, created_at) >= ?', [$taskMonthStart->copy()->startOfDay()])
-            ->groupBy('ym')
-            ->pluck('c', 'ym');
-
-        if ($taskDoneRows->isEmpty() && Schema::hasColumn('tasks', 'completed_at')) {
-            $taskDoneRows = (clone $tasksBase)
-                ->selectRaw('DATE_FORMAT(completed_at, "%Y-%m") AS ym, COUNT(*) AS c')
-                ->whereNotNull('completed_at')
-                ->where('completed_at', '>=', $taskMonthStart)
-                ->whereRaw("$lcTask REGEXP '(done|completed|complete|finished|selesai|tuntas|2)'")
-                ->groupBy('ym')
-                ->pluck('c', 'ym');
-        }
-
-        $taskActivePattern = '(progress|proses|in[_ ]?progress|on[_ ]?progress|active|open|new|baru|pending|revision|confirmation|review|1)';
-        $taskProgressRows = (clone $tasksBase)
-            ->selectRaw('DATE_FORMAT(created_at, "%Y-%m") AS ym, COUNT(*) AS c')
-            ->where('created_at', '>=', $taskMonthStart)
-            ->whereRaw("$lcTask REGEXP '$taskActivePattern'")
-            ->groupBy('ym')
-            ->pluck('c', 'ym');
-
-        $taskReportLabels = [];
-        $taskReportDoneCounts = [];
-        $taskReportProgressCounts = [];
-        for ($i = 0; $i < $taskMonths; $i++) {
-            $month = (clone $taskMonthStart)->addMonths($i);
-            $key = $month->format('Y-m');
-            $label = $month->translatedFormat('M');
-            $taskReportLabels[] = $label;
-            $taskReportDoneCounts[] = (int) ($taskDoneRows[$key] ?? 0);
-            $taskReportProgressCounts[] = (int) ($taskProgressRows[$key] ?? 0);
-        }
-
-        $tasksPeriod = $taskMonthStart->translatedFormat('M Y').' - '.Carbon::now()->translatedFormat('M Y');
-
-        /* ===== Projects monthly ===== */
-        $projectMonths = max(3, min(12, (int) env('DASHBOARD_PROJECT_MONTHS', 6)));
-        $monthStart = Carbon::now()->startOfMonth()->subMonths($projectMonths - 1);
-
-        $projCreatedRows = (clone $projectsBase)->selectRaw('DATE_FORMAT(created_at,"%Y-%m") AS ym, COUNT(*) AS c')
-            ->where('created_at', '>=', $monthStart)->groupBy('ym')->pluck('c', 'ym');
-
-        $projCompletedRows = (clone $projectsBase)->selectRaw('DATE_FORMAT(COALESCE(updated_at, created_at),"%Y-%m") AS ym, COUNT(*) AS c')
-            ->whereRaw("$lcProj REGEXP '(done|completed|complete|finished|selesai|tuntas|2)'")
-            ->whereRaw('COALESCE(updated_at, created_at) >= ?', [$monthStart->copy()->startOfDay()])
-            ->groupBy('ym')->pluck('c', 'ym');
-
-        if ($projCompletedRows->isEmpty() && Schema::hasColumn('projects', 'completed_at')) {
-            $projCompletedRows = (clone $projectsBase)->selectRaw('DATE_FORMAT(completed_at,"%Y-%m") AS ym, COUNT(*) AS c')
-                ->whereRaw("$lcProj REGEXP '(done|completed|complete|finished|selesai|tuntas|2)'")
-                ->where('completed_at', '>=', $monthStart)->groupBy('ym')->pluck('c', 'ym');
-        }
-
-        $projProgressPattern = '(progress|proses|in[_ ]?progress|on[_ ]?progress|active|open|new|baru|pending|revision|confirmation|1)';
-        $projProgressRows = (clone $projectsBase)->selectRaw('DATE_FORMAT(created_at,"%Y-%m") AS ym, COUNT(*) AS c')
-            ->where('created_at', '>=', $monthStart)
-            ->whereRaw("$lcProj REGEXP '$projProgressPattern'")
-            ->groupBy('ym')->pluck('c', 'ym');
-
-        $projCreatedLabels = [];
-        $projCreatedCounts = [];
-        $projReportLabels = [];
-        $projReportDoneCounts = [];
-        $projReportProgressCounts = [];
-        for ($i = 0; $i < $projectMonths; $i++) {
-            $m = (clone $monthStart)->addMonths($i);
-            $key = $m->format('Y-m');
-            $lab = $m->translatedFormat('M');
-            $projCreatedLabels[] = $lab;
-            $projCreatedCounts[] = (int) ($projCreatedRows[$key] ?? 0);
-            $projReportLabels[] = $lab;
-            $projReportDoneCounts[] = (int) ($projCompletedRows[$key] ?? 0);
-            $projReportProgressCounts[] = (int) ($projProgressRows[$key] ?? 0);
-        }
-
-        $projectsPeriod = $monthStart->translatedFormat('M Y').' - '.Carbon::now()->translatedFormat('M Y');
-
-        $agents = $this->buildAgentStats($unit);
-
-
-        $unitSummary = [];
-
-        if ($isSuperadmin && $unit === "") {
-
-            $unitSummary = $unitOptions->map(function (string $u) {
-
-                $users = User::query()->where("unit", $u)->count();
-
-                $tickets = Ticket::query()->whereHas("requester", fn (Builder $q) => $q->where("unit", $u))->count();
-
-                $tasks = Task::query()->where(function (Builder $b) use ($u) {
-
-                $b->whereHas("requester", fn (Builder $q) => $q->where("unit", $u));
-
-                })->count();
-
-                $projects = Project::query()->where(function (Builder $b) use ($u) {
-
-                $b->whereHas("requester", fn (Builder $q) => $q->where("unit", $u));
-
-                })->count();
-
-
-
-                return [
-
-                    "unit" => $u,
-
-                    "users" => (int) $users,
-
-                    "tickets" => (int) $tickets,
-
-                    "tasks" => (int) $tasks,
-
-                    "projects" => (int) $projects,
-
-                ];
-
-            })->values()->all();
-
-        }
+        $recentItems = $list->orderByDesc($table.'.created_at')->orderByDesc($table.'.id')
+            ->paginate(15)->withQueryString();
+        $taskAssignees = $workspace === 'task'
+            ? User::query()->whereKey($recentItems->getCollection()->flatMap(fn (Task $task) => $task->assignedUserIds())->unique()->all())
+                ->get(['id', 'first_name', 'last_name', 'username', 'email'])->keyBy('id')
+            : collect();
+        $recentItems->through(fn ($item) => $this->presentItem($item, $workspace, $number, $request->fullUrl(), $taskAssignees));
 
         return Inertia::render('UnitReports/Index', [
-            'pageTitle' => __('Unit Reports'),
-            'pageSubtitle' => $pageSubtitle,
-            'unitName' => $unitName,
-            'dateLabel' => Carbon::now()->translatedFormat('D, d M Y'),
-            'ticketsNew' => $ticketsNew,
-            'ticketsInProgress' => $ticketsInProgress,
-            'ticketsDone' => $ticketsDone,
-            'usersCount' => $usersCount,
-            'tasksDone' => $tasksDone,
-            'projectsCompleted' => $projectsCompleted,
-            'ticketsLabels' => $ticketsLabels,
-            'ticketsValues' => $ticketsValues,
-            'taskStatusLabels' => $taskStatusLabels,
-            'taskStatusCounts' => $taskStatusCounts,
-            'projectStatusLabels' => $projectStatusLabels,
-            'projectStatusCounts' => $projectStatusCounts,
-            'taskReportLabels' => $taskReportLabels,
-            'taskReportDoneCounts' => $taskReportDoneCounts,
-            'taskReportProgressCounts' => $taskReportProgressCounts,
-            'projCreatedLabels' => $projCreatedLabels,
-            'projCreatedCounts' => $projCreatedCounts,
-            'projReportLabels' => $projReportLabels,
-            'projReportDoneCounts' => $projReportDoneCounts,
-            'projReportProgressCounts' => $projReportProgressCounts,
-            'tasksPeriod' => $tasksPeriod,
-            'projectsPeriod' => $projectsPeriod,
-            'agents' => $agents,
-            'isSuperadmin' => $isSuperadmin,
-            'unitFilter' => $unitFilter,
-            'unitSummary' => $unitSummary,
+            'reportWorkspace' => $workspace,
+            'unitName' => $unit !== '' ? $unit : __($showUnitSummary ? 'Semua Unit' : 'Unit tidak tersedia'),
+            'unitFilter' => $unit,
+            'canFilterUnits' => $allUnitsAllowed,
             'unitOptions' => $unitOptions,
-            'units' => $unitOptions,
+            'showUnitSummary' => $showUnitSummary,
+            'usersCount' => $showUnitSummary ? $units->sum() : $breakdown->count(),
+            'statusCounts' => $counts,
+            'statusLabels' => WorkflowStatus::labels(),
+            'activity' => $this->monthlyActivity($items, $table.'.created_at'),
+            'breakdown' => $breakdown,
+            'items' => $recentItems,
+            'filters' => ['q' => $q, 'status' => $status],
         ]);
     }
 
-    /**
-     * @return array<int,array{id:int,name:string,email:string|null,tickets:int,tasks:int,projects:int}>
-     */
-    private function buildAgentStats(string $unit): array {
-        $unit = trim($unit);
+    private function monthlyActivity(Builder $items, string $column): array
+    {
+        $first = now()->startOfMonth()->subMonths(5);
+        $query = (clone $items)->select([])->where($column, '>=', $first);
+        $months = [];
 
-        // Superadmin tanpa filter unit: UI menampilkan unitSummary, bukan tabel user
-        if ($unit === "") {
-            return [];
+        for ($index = 0; $index < 6; $index++) {
+            $start = $first->copy()->addMonths($index);
+            $query->selectRaw("COUNT(CASE WHEN {$column} >= ? AND {$column} < ? THEN 1 END) AS month_{$index}", [
+                $start,
+                $start->copy()->addMonth(),
+            ]);
+            $months[] = $start->locale(app()->getLocale())->translatedFormat('M Y');
         }
 
-        // Mode unit spesifik: tampilkan semua anggota unit
-        $users = User::query()
-            ->where("unit", $unit)
-            ->select(["id", "first_name", "last_name", "username", "email"])
-            ->orderBy("first_name")
-            ->orderBy("last_name")
-            ->orderBy("username")
-            ->get();
-          return $users->map(function (User $user) use ($unit) {
-            $userId = (int) $user->id;
+        $totals = $query->toBase()->first();
 
-            $ticketsCount = Ticket::query()
-                ->whereHas('requester', fn (Builder $sub) => $sub->when($unit !== "", fn ($q) => $q->where("unit", $unit)))
-                ->where(function (Builder $builder) use ($userId) {
-                    $builder->where('requester_id', $userId)
-                        ->orWhere('agent_id', $userId)
-                        ->orWhere('assigned_id', $userId)
-                        ->orWhereHas('assignedUsers', fn (Builder $sub) => $sub->where('users.id', $userId));
-                })
-                ->count();
-
-            $tasksCount = Task::query()
-                ->where(function (Builder $builder) use ($unit) {
-                $builder->whereHas('requester', fn (Builder $sub) => $sub->when($unit !== "", fn ($q) => $q->where("unit", $unit)));
-                })
-                ->where(function (Builder $builder) use ($userId) {
-                    $builder->where('assignee_id', $userId)
-                        ->orWhere('created_by', $userId);
-                    $this->orWhereJsonAssignmentContains($builder, 'assigned_to', $userId);
-                })
-                ->count();
-
-            $projectsCount = Project::query()
-                ->where(function (Builder $builder) use ($unit) {
-                $builder->whereHas('requester', fn (Builder $sub) => $sub->when($unit !== "", fn ($q) => $q->where("unit", $unit)));
-                })
-                ->where(function (Builder $builder) use ($userId) {
-                    $builder->where('requester_id', $userId)
-                        ->orWhere('agent_id', $userId)
-                        ->orWhere('assigned_id', $userId)
-                        ->orWhere('created_by', $userId)
-                        ->orWhereHas('pics', fn (Builder $sub) => $sub->where('user_id', $userId));
-                })
-                ->count();
-
-            return [
-                'id' => $userId,
-                'name' => $user->display_name,
-                'email' => $user->email,
-                'tickets' => $ticketsCount,
-                'tasks' => $tasksCount,
-                'projects' => $projectsCount,
-            ];
-        })->values()->all();
+        return array_map(fn (string $label, int $index) => [
+            'label' => $label,
+            'count' => (int) $totals->{"month_{$index}"},
+        ], $months, array_keys($months));
     }
 
-    private function orWhereJsonAssignmentContains(Builder $builder, string $column, int $userId): void {
-        if ($userId <= 0) {
-            return;
+    private function groupedCounts(Builder $items, string $column): array
+    {
+        $status = $items->qualifyColumn('status');
+        $rows = (clone $items)->select($column.' as bucket', $status)
+            ->selectRaw('COUNT(*) as total')->groupBy($column, $status)->toBase()->get();
+
+        $groups = [];
+        foreach ($rows as $row) {
+            $bucket = $row->bucket ?? '';
+            $groups[$bucket] ??= ['total' => 0, 'done' => 0];
+            $groups[$bucket]['total'] += (int) $row->total;
+            if (WorkflowStatus::normalize($row->status) === WorkflowStatus::DONE) {
+                $groups[$bucket]['done'] += (int) $row->total;
+            }
         }
 
-        /** @var \Illuminate\Database\Connection $connection */
-        $connection = $builder->getConnection();
-        $driver = $connection->getDriverName();
-        $qualified = $builder->qualifyColumn($column);
-        $jsonValue = json_encode($userId);
+        return $groups;
+    }
 
-        if (in_array($driver, ['mysql', 'mariadb'], true)) {
-            $builder->orWhereRaw("JSON_VALID({$qualified}) AND JSON_CONTAINS({$qualified}, ?, '$')", [$jsonValue]);
+    private function unitBreakdown(Builder $items, array $units, array $members): Collection
+    {
+        $counts = $this->groupedCounts($items, 'report_requester.unit');
+        $units = isset($counts['']) ? [...$units, ''] : $units;
 
-            return;
+        return collect($units)->map(fn (string $unit) => [
+            'id' => $unit,
+            'name' => $unit !== '' ? $unit : __('Unit tidak tersedia'),
+            'members' => (int) ($members[$unit] ?? 0),
+            'total' => $counts[$unit]['total'] ?? 0,
+            'done' => $counts[$unit]['done'] ?? 0,
+        ])->sortByDesc('total')->values();
+    }
+
+    private function memberBreakdown(Builder $items, string $unit, string $workspace): Collection
+    {
+        if ($unit === '') {
+            return collect();
         }
 
-        if ($driver === 'sqlite') {
-            $builder->orWhereRaw("json_valid({$qualified}) AND EXISTS (SELECT 1 FROM json_each({$qualified}) WHERE json_each.value = ?)", [$userId]);
+        $counts = $this->groupedCounts($items, 'report_requester.id');
 
-            return;
-        }
+        return User::query()->where('unit', $unit)
+            ->select(['id', 'first_name', 'last_name', 'username', 'email'])
+            ->addSelect(['involved' => $this->memberParticipation($items, $workspace)])
+            ->orderBy('first_name')->orderBy('last_name')->orderBy('username')->get()
+            ->map(fn (User $user) => [
+                'id' => $user->id,
+                'name' => $user->display_name,
+                'email' => $user->email,
+                'total' => $counts[$user->id]['total'] ?? 0,
+                'done' => $counts[$user->id]['done'] ?? 0,
+                'involved' => (int) $user->involved,
+            ])->sortByDesc('total')->values();
+    }
 
-        $builder->orWhere($column, 'like', '%\"'.$userId.'\"%');
+    private function memberParticipation(Builder $items, string $workspace): Builder
+    {
+        $query = (clone $items)->select([])->selectRaw('COUNT(*)');
+
+        return $query->where(function (Builder $work) use ($workspace) {
+            $work->whereColumn('report_requester.id', 'users.id');
+
+            if ($workspace === 'task') {
+                $work->orWhereColumn('tasks.assignee_id', 'users.id');
+                $driver = $work->getConnection()->getDriverName();
+                if ($driver === 'sqlite') {
+                    $work->orWhereRaw("EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(tasks.assigned_to) THEN tasks.assigned_to ELSE '[]' END) WHERE CAST(json_each.value AS INTEGER) = users.id)");
+                } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
+                    $work->orWhereRaw("JSON_CONTAINS(IF(JSON_VALID(tasks.assigned_to), tasks.assigned_to, '[]'), CAST(users.id AS CHAR))");
+                }
+            } elseif ($workspace === 'ticket') {
+                $work->orWhereColumn('tickets.agent_id', 'users.id')->orWhereColumn('tickets.assigned_id', 'users.id')
+                    ->orWhereExists(fn ($pivot) => $pivot->selectRaw('1')->from('ticket_assignees')
+                        ->whereColumn('ticket_assignees.ticket_id', 'tickets.id')
+                        ->whereColumn('ticket_assignees.user_id', 'users.id'));
+            } else {
+                $columns = $work->getConnection()->getSchemaBuilder()->getColumnListing('projects');
+                $work->orWhereColumn('projects.created_by', 'users.id')
+                    ->when(in_array('agent_id', $columns, true), fn (Builder $where) => $where->orWhereColumn('projects.agent_id', 'users.id'))
+                    ->when(in_array('assigned_id', $columns, true), fn (Builder $where) => $where->orWhereColumn('projects.assigned_id', 'users.id'))
+                    ->orWhereHas('pics', fn (Builder $pics) => $pics->whereColumn('project_pics.user_id', 'users.id'));
+            }
+        });
+    }
+
+    private function presentItem(Ticket|Task|Project $item, string $workspace, string $number, string $from, Collection $taskAssignees): array
+    {
+        $requester = $item->requester ?? ($item instanceof Project ? $item->user : null);
+        $assignees = match ($workspace) {
+            'ticket' => $item->assignedUsers->concat([$item->assignee, $item->agent]),
+            'project' => $item->pics->pluck('user')->concat([$item->assignee, $item->agent]),
+            default => collect($item->assignedUserIds())->map(fn (int $id) => $taskAssignees->get($id)),
+        };
+        $deadline = match ($workspace) {
+            'ticket' => $item->deadline(),
+            'task' => $item->due_at ?? $item->due_date ?? $item->end_date,
+            default => $item->end_date,
+        };
+        $link = match ($workspace) {
+            'ticket' => $item->ticket_no
+                ? routeLocale('tickets.report.detail.view', ['ticket' => $item->ticket_no, 'from' => $from])
+                : routeLocale('tickets.show', ['ticket' => $item->id, 'from' => $from]),
+            'task' => $item->public_slug
+                ? routeLocale('tasks.show', ['taskSlug' => $item->public_slug, 'from' => $from])
+                : routeLocale('tasks.show.legacy', ['task' => $item->id, 'from' => $from]),
+            'project' => $item->public_slug
+                ? routeLocale('projects.show', ['project' => $item->public_slug, 'from' => $from])
+                : null,
+        };
+
+        return [
+            'id' => $item->id,
+            'number' => $item->{$number},
+            'title' => $item->title,
+            'status' => WorkflowStatus::normalize($item->status),
+            'requester' => $requester?->display_name,
+            'unit' => $item->reporting_unit,
+            'assignees' => $assignees->filter()->unique('id')->pluck('display_name')->values(),
+            'created' => $item->created_at?->locale(app()->getLocale())->translatedFormat('d M Y'),
+            'deadline' => $deadline ? Carbon::parse($deadline)->locale(app()->getLocale())->translatedFormat(
+                $workspace !== 'project' && $item->due_at ? 'd M Y H:i' : 'd M Y'
+            ) : null,
+            'link' => $link,
+        ] + match ($workspace) {
+            'ticket' => ['priority' => $item->priority, 'sla' => $item->sla],
+            'task' => ['priority' => $item->priority],
+            'project' => ['deliverables' => $item->deliverables_count],
+        };
     }
 }

@@ -567,7 +567,7 @@ const attachmentFilterHint = computed(() => (
   activeAttachmentFilter.value ? uiText("Hanya :type", { type: activeAttachmentFilter.value.label }) : uiText("Pilih jenis file untuk mengaktifkan unggahan.")
 ));
 const uploaderRef = ref(null);
-const backLink = computed(() => props.meta?.from || route('tickets.index'));
+const backLink = computed(() => props.meta?.from || route('tickets.report'));
 
 const userOptions = computed(() => props.userOptions ?? []);
 const canSelectRequester = computed(() => Boolean(props.meta?.canSelectRequester));

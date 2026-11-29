@@ -67,9 +67,6 @@ class UserController extends Controller
                 'per_page' => $filters['per_page'],
             ],
             'roles' => $roleOptions,
-            'can' => [
-                'create' => $viewer->can('create', User::class),
-            ],
         ]);
     }
 

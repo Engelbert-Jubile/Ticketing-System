@@ -40,6 +40,7 @@
             <th scope="col" class="px-4 py-3">{{ $t('Deadline') }}</th>
             <th v-if="kind === 'ticket'" scope="col" class="px-4 py-3">{{ $t('Mulai dikerjakan') }}</th>
             <th scope="col" class="px-4 py-3">{{ $t('Dibuat') }}</th>
+            <th v-if="kind === 'ticket'" scope="col" class="px-4 py-3">{{ $t('Penilaian') }}</th>
             <th scope="col" class="px-4 py-3">{{ $t('Aksi') }}</th>
           </tr>
         </thead>
@@ -52,6 +53,14 @@
             <td class="whitespace-nowrap px-4 py-3">{{ item.due_display || '—' }}</td>
             <td v-if="kind === 'ticket'" class="whitespace-nowrap px-4 py-3">{{ item.worked_on_display || '—' }}</td>
             <td class="whitespace-nowrap px-4 py-3">{{ item.created_display || '—' }}</td>
+            <td v-if="kind === 'ticket'" class="whitespace-nowrap px-4 py-3">
+              <Link v-if="item.feedback_rating != null || item.status === 'done'" :href="item.links.show + '#ticket-review'"
+                class="inline-flex items-center gap-1 font-medium text-indigo-700 hover:underline dark:text-indigo-300">
+                <span v-if="item.feedback_rating != null" aria-hidden="true" class="material-icons text-base text-amber-600 dark:text-amber-300">star</span>
+                {{ item.feedback_rating != null ? item.feedback_rating + ' / 5' : $t('Belum dinilai') }}
+              </Link>
+              <span v-else>—</span>
+            </td>
             <td class="space-x-3 whitespace-nowrap px-4 py-3">
               <Link v-if="item.links.edit" class="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
                 :href="item.links.edit">{{ $t('Edit') }}</Link>
@@ -60,7 +69,7 @@
             </td>
           </tr>
           <tr v-if="!items.data.length">
-            <td :colspan="kind === 'ticket' ? 8 : kind === 'task' ? 7 : 6" class="p-6 text-center text-slate-500">{{ $t('Belum ada data') }}</td>
+            <td :colspan="kind === 'ticket' ? 9 : kind === 'task' ? 7 : 6" class="p-6 text-center text-slate-500">{{ $t('Belum ada data') }}</td>
           </tr>
         </tbody>
       </table>

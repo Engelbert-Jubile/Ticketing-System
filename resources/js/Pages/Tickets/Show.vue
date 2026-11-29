@@ -6,6 +6,10 @@
         <div>
           <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">{{ ticket.title }}</h1>
           <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Ticket No:") }} {{ ticket.ticket_no ?? '—' }}</p>
+          <a href="#ticket-review" class="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-300">
+            <span aria-hidden="true" class="material-icons text-base">star_outline</span>
+            {{ $t('Lihat penilaian') }}
+          </a>
         </div>
         <div class="flex flex-col items-start gap-3 md:items-end">
           <a
@@ -133,7 +137,7 @@
       </article>
     </section>
 
-    <TicketCollaboration :ticket-id="ticket.id" />
+    <TicketCollaboration :key="ticket.id" :ticket-id="ticket.id" />
   </div>
 </template>
 

@@ -349,7 +349,7 @@ Route::middleware($emailVerificationEnabled
     foreach (['task' => TaskController::class, 'project' => ProjectController::class] as $type => $controller) {
         $module = $type.'s';
         Route::prefix($module.'/'.$type.'-portal')->name($module.'.')->group(function () use ($type, $controller, $redirectPortalRoute, $module) {
-            Route::get('/', fn (Request $request) => $redirectPortalRoute($request, $module.'.dashboard'))->name('portal');
+            Route::get('/', fn (Request $request) => $redirectPortalRoute($request, $module.'.create'))->name('portal');
             Route::get('/create-'.$type, [$controller, 'create'])->name('create');
             Route::get('/in-progress', [$controller, 'onProgress'])->name('on-progress');
             Route::get('/report', [$controller, 'report'])->name('report');

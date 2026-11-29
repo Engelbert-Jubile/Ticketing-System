@@ -1,346 +1,239 @@
-﻿<template>
-  <div class="unit-reports-page space-y-8 px-4 py-6 md:px-6">
-    <header class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-      <div>
-        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Unit {{ unitName || '-' }}</p>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ titleText }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400">{{ subtitleText }}</p>
+<template>
+  <div class="mx-auto max-w-7xl space-y-6 px-4 py-6">
+    <Head :title="`${$t('Laporan Unit')} · ${workspace.title}`" />
+
+    <header class="flex flex-wrap items-end justify-between gap-4">
+      <div class="flex items-start gap-4">
+        <span aria-hidden="true" class="material-icons grid h-12 w-12 shrink-0 place-items-center rounded-2xl" :class="workspace.iconClass">{{ workspace.icon }}</span>
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ $t('Laporan Unit') }} · {{ workspace.title }}</h1>
+          <p class="mt-1 text-sm text-slate-500 dark:text-slate-300">{{ unitName }}</p>
+        </div>
       </div>
-      <div class="text-sm text-slate-500 dark:text-slate-400">{{ dateLabel }}</div>
+      <label v-if="canFilterUnits" class="grid w-full gap-1 text-sm font-medium sm:w-72">
+        Unit
+        <select :value="unitFilter" class="rounded-xl border-slate-300 bg-white text-sm dark:border-slate-700 dark:bg-slate-900" @change="visit($event.target.value)">
+          <option value="">{{ $t('Semua Unit') }}</option>
+          <option v-for="unit in unitOptions" :key="unit" :value="unit">{{ unit }}</option>
+        </select>
+      </label>
     </header>
 
-    <section class="grid grid-cols-1 gap-4" :class="showProjectUnit ? 'md:grid-cols-3' : 'md:grid-cols-2'">
-      <Link
-        v-for="action in quickActions"
-        :key="action.label"
-        :href="action.href"
-        class="quick-action"
-      >
-        <span class="material-icons text-2xl" :class="action.iconClass">{{ action.icon }}</span>
-        <div>
-          <div class="font-semibold text-slate-900 dark:text-slate-100">{{ action.label }}</div>
-          <div class="text-xs text-slate-500 dark:text-slate-400">{{ action.description }}</div>
-        </div>
-      </Link>
-    </section>
+    <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div v-for="metric in metrics" :key="metric.icon" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <dt class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+          <span aria-hidden="true" class="material-icons text-lg" :class="metric.color">{{ metric.icon }}</span>
+          {{ metric.label }}
+        </dt>
+        <dd class="mt-2 text-3xl font-semibold tabular-nums">{{ formatNumber(metric.value) }}</dd>
+      </div>
+    </dl>
 
-    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2" :class="showProjectUnit ? 'xl:grid-cols-4' : 'xl:grid-cols-3'">
-      <div class="summary-card">
-        <div class="summary-label">{{ $t("Tickets") }}</div>
-        <div class="summary-value text-blue-600">{{ ticketsTotal }}</div>
-        <p class="summary-hint">{{ $t("New:") }} {{ ticketsNew }} {{ $t("- Progress:") }} {{ ticketsInProgress }} {{ $t("- Done:") }} {{ ticketsDone }}</p>
-      </div>
-      <div class="summary-card">
-        <div class="summary-label">{{ $t("Tasks") }}</div>
-        <div class="summary-value text-emerald-600">{{ tasksTotal }}</div>
-        <p class="summary-hint">{{ $t("Done:") }} {{ tasksDone }} {{ $t("- Active:") }} {{ tasksActive }}</p>
-      </div>
-      <div class="summary-card">
-        <div class="summary-label">{{ $t("Member Unit") }}</div>
-        <div class="summary-value text-amber-600">{{ usersCount }}</div>
-        <p class="summary-hint">{{ $t("Active Agent") }}</p>
-      </div>
-    </section>
-
-    <section class="grid grid-cols-1 gap-4" :class="showProjectUnit ? 'xl:grid-cols-3' : 'xl:grid-cols-2'">
-      <div class="panel">
-        <header class="panel-head">
-          <div>
-            <p class="panel-kicker">{{ $t("Performa Unit") }}</p>
-            <h2 class="panel-title">{{ $t("Ticket") }}</h2>
+    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <h2 class="text-lg font-semibold">{{ $t('Distribusi Status') }}</h2>
+        <dl class="mt-4 grid gap-2.5">
+          <div v-for="(label, status) in statusLabels" :key="status" class="grid grid-cols-[minmax(0,8rem)_1fr_2.75rem] items-center gap-3 text-sm">
+            <dt>{{ label }}</dt>
+            <dd class="contents">
+              <span aria-hidden="true" class="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <span class="block h-full rounded-full" :class="statusColors[status]" :style="{ width: percentage(statusCounts[status], total) + '%' }" />
+              </span>
+              <span class="text-right font-medium tabular-nums">{{ formatNumber(statusCounts[status]) }}</span>
+            </dd>
           </div>
-          <span class="panel-badge">{{ ticketsCompletion }}{{ $t("% selesai") }}</span>
-        </header>
-        <div class="panel-body">
-          <div class="meter" :class="meterClass(ticketsCompletion)"><i :style="`--w:${ticketsCompletion}%`"></i></div>
-          <p class="panel-hint">{{ $t("New:") }} {{ ticketsNew }} {{ $t("- In Progress:") }} {{ ticketsInProgress }} {{ $t("- Done:") }} {{ ticketsDone }}</p>
-          <p class="panel-hint">{{ $t("Periode:") }} {{ tasksPeriod }}</p>
-        </div>
-      </div>
-
-      <div class="panel">
-        <header class="panel-head">
-          <div>
-            <p class="panel-kicker">{{ $t("Performa Unit") }}</p>
-            <h2 class="panel-title">{{ $t("Task") }}</h2>
-          </div>
-          <span class="panel-badge">{{ tasksCompletion }}{{ $t("% selesai") }}</span>
-        </header>
-        <div class="panel-body">
-          <div class="meter" :class="meterClass(tasksCompletion)"><i :style="`--w:${tasksCompletion}%`"></i></div>
-          <p class="panel-hint">{{ $t("Selesai:") }} {{ tasksDone }} - Total: {{ tasksTotal }}</p>
-          <p class="panel-hint">{{ $t("Periode:") }} {{ tasksPeriod }}</p>
-        </div>
-      </div>
-
-    </section>
-
-    <section class="panel">
-        <header class="panel-head">
-          <div>
-            <p class="panel-kicker">{{ $t("Tim Unit") }}</p>
-              <h2 class="panel-title">{{ isSuperadmin && !selectedUnitModel ? "Unit" : $t("User") }}</h2>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <template v-if="isSuperadmin">
-              <label class="text-xs font-semibold text-slate-500 dark:text-slate-300">{{ $t("Filter Unit") }}</label>
-                <div class="min-w-[220px] max-w-[520px]">
-                  <FancySelect
-                    v-model="selectedUnitModel"
-                    :options="unitSelectOptions"
-                    accent="subtle"
-                  />
-                </div>
-            </template>
-
-              <span class="panel-badge" v-if="isSuperadmin && !selectedUnitModel">{{ unitSummary.length }} unit</span>
-            <span class="panel-badge" v-else>{{ agents.length }} {{ $t("orang") }}</span>
-          </div>
-        </header>
-
-          <div class="panel-body overflow-x-auto" v-if="isSuperadmin && !selectedUnitModel">
-          <table class="w-full min-w-[640px] text-left">
-            <thead>
-              <tr class="text-xs uppercase tracking-wide text-slate-500">
-                <th class="py-2">Unit</th>
-                <th class="py-2 text-center">{{ $t("Users") }}</th>
-                <th class="py-2 text-center">{{ $t("Tickets") }}</th>
-                <th class="py-2 text-center">{{ $t("Tasks") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="!unitSummary.length">
-                <td colspan="4" class="py-4 text-center text-sm text-slate-500">{{ $t("Belum ada data unit.") }}</td>
-              </tr>
-              <tr
-                v-for="row in unitSummary"
-                :key="row.unit"
-                class="border-t border-slate-200 text-sm dark:border-slate-700"
-              >
-                <td class="py-3 font-semibold text-slate-900 dark:text-slate-100">
-                    <Link :href="resolveRoute('dashboard.unit-reports', { unit: row.unit })">
-                    {{ row.unit }}
-                  </Link>
-                </td>
-                <td class="py-3 text-center font-semibold">{{ row.users }}</td>
-                <td class="py-3 text-center font-semibold">{{ row.tickets }}</td>
-                <td class="py-3 text-center font-semibold">{{ row.tasks }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="panel-body overflow-x-auto" v-else>
-          <table class="w-full min-w-[640px] text-left">
-            <thead>
-              <tr class="text-xs uppercase tracking-wide text-slate-500">
-                <th class="py-2">{{ $t("Nama") }}</th>
-                <th class="py-2">Email</th>
-                <th class="py-2 text-center">{{ $t("Tickets") }}</th>
-                <th class="py-2 text-center">{{ $t("Tasks") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="!agents.length">
-                <td colspan="4" class="py-4 text-center text-sm text-slate-500">{{ $t("Belum ada anggota di unit ini.") }}</td>
-              </tr>
-              <tr
-                v-for="agent in agents"
-                :key="agent.id"
-                class="border-t border-slate-200 text-sm dark:border-slate-700"
-              >
-                <td class="py-3 font-semibold text-slate-900 dark:text-slate-100">{{ agent.name }}</td>
-                <td class="py-3 text-slate-600 dark:text-slate-300">{{ agent.email || "-" }}</td>
-                <td class="py-3 text-center font-semibold">{{ agent.tickets }}</td>
-                <td class="py-3 text-center font-semibold">{{ agent.tasks }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        </dl>
       </section>
+
+      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <h2 class="text-lg font-semibold">{{ $t('Aktivitas Bulanan') }}</h2>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-300">{{ $t('Data baru per bulan') }}</p>
+        <dl class="mt-4 grid grid-cols-6 gap-2">
+          <div v-for="month in activity" :key="month.label" class="flex min-w-0 flex-col items-center gap-2">
+            <dt class="order-last text-center text-xs text-slate-500 dark:text-slate-300">{{ month.label }}</dt>
+            <dd class="flex h-32 w-full flex-col items-center justify-end gap-1">
+              <span class="text-sm font-medium tabular-nums">{{ formatNumber(month.count) }}</span>
+              <span aria-hidden="true" class="w-full max-w-10 rounded-t-md" :class="workspace.barClass"
+                :style="{ height: Math.max(2, percentage(month.count, peakActivity)) + '%' }" />
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <div class="p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold">{{ workspace.items }}</h2>
+          <span class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Hasil') }} <strong class="tabular-nums">{{ formatNumber(items.total) }}</strong></span>
+        </div>
+        <form class="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,13rem)_auto]" @submit.prevent="visit()">
+          <input v-model="search.q" type="search" :aria-label="$t('Cari judul atau nomor')" :placeholder="$t('Cari judul atau nomor')"
+            class="min-w-0 rounded-xl border-slate-300 bg-white text-sm dark:border-slate-700 dark:bg-slate-900" />
+          <select v-model="search.status" aria-label="Status" class="rounded-xl border-slate-300 bg-white text-sm dark:border-slate-700 dark:bg-slate-900">
+            <option value="">{{ $t('Semua Status') }}</option>
+            <option v-for="(label, status) in statusLabels" :key="status" :value="status">{{ label }}</option>
+          </select>
+          <button type="submit" class="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold !text-white hover:bg-indigo-800 dark:bg-indigo-600">{{ $t('Terapkan') }}</button>
+        </form>
+      </div>
+      <div class="overflow-x-auto border-t border-slate-200 dark:border-slate-700">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <tr>
+              <th scope="col" class="px-5 py-3">{{ $t('Nomor / Judul') }}</th>
+              <th scope="col" class="px-4 py-3">Status</th>
+              <th scope="col" class="px-4 py-3">{{ $t('Pemohon') }}</th>
+              <th scope="col" class="px-4 py-3">{{ $t('Penanggung Jawab') }}</th>
+              <th v-if="reportWorkspace !== 'project'" scope="col" class="px-4 py-3">{{ $t('Prioritas') }}</th>
+              <th v-if="reportWorkspace === 'ticket'" scope="col" class="px-4 py-3">SLA</th>
+              <th v-if="reportWorkspace === 'project'" scope="col" class="px-4 py-3">{{ $t('Deliverables') }}</th>
+              <th scope="col" class="px-4 py-3">{{ $t('Deadline') }}</th>
+              <th scope="col" class="px-4 py-3">{{ $t('Dibuat') }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <tr v-for="item in items.data" :key="item.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+              <th scope="row" class="min-w-48 px-5 py-3 font-medium">
+                <span v-if="item.number" class="mb-0.5 block font-mono text-xs text-slate-500 dark:text-slate-300">{{ item.number }}</span>
+                <Link v-if="item.link" :href="item.link" class="text-indigo-700 hover:underline dark:text-indigo-300">{{ item.title }}</Link>
+                <span v-else>{{ item.title }}</span>
+              </th>
+              <td class="whitespace-nowrap px-4 py-3"><StatusPill :status="item.status" :label="statusLabels[item.status]" size="sm" /></td>
+              <td class="min-w-36 px-4 py-3">
+                {{ item.requester || '—' }}
+                <span v-if="showUnitSummary && item.unit" class="mt-0.5 block text-xs text-slate-500 dark:text-slate-300">{{ item.unit }}</span>
+              </td>
+              <td class="min-w-36 px-4 py-3">{{ item.assignees.join(', ') || '—' }}</td>
+              <td v-if="reportWorkspace !== 'project'" class="px-4 py-3">{{ item.priority ? $t(formatStatusLabel(item.priority)) : '—' }}</td>
+              <td v-if="reportWorkspace === 'ticket'" class="whitespace-nowrap px-4 py-3">{{ item.sla === 'ontime' ? $t('On Time') : item.sla === 'late' ? $t('Late') : '—' }}</td>
+              <td v-if="reportWorkspace === 'project'" class="px-4 py-3 tabular-nums">{{ formatNumber(item.deliverables) }}</td>
+              <td class="whitespace-nowrap px-4 py-3">{{ item.deadline || '—' }}</td>
+              <td class="whitespace-nowrap px-4 py-3">{{ item.created || '—' }}</td>
+            </tr>
+            <tr v-if="!items.data.length">
+              <td :colspan="reportWorkspace === 'ticket' ? 8 : 7" class="px-5 py-10 text-center text-slate-500 dark:text-slate-300">{{ $t('Belum ada data') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <nav v-if="items.last_page > 1" class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 p-4 dark:border-slate-700" :aria-label="$t('Halaman')">
+        <Link v-if="items.prev_page_url" :href="items.prev_page_url" preserve-scroll class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700">{{ $t('Sebelumnya') }}</Link>
+        <span class="px-2 text-sm tabular-nums">{{ items.current_page }} / {{ items.last_page }}</span>
+        <Link v-if="items.next_page_url" :href="items.next_page_url" preserve-scroll class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700">{{ $t('Berikutnya') }}</Link>
+      </nav>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <h2 class="px-5 py-4 text-lg font-semibold">{{ $t(showUnitSummary ? 'Ringkasan per Unit' : 'Anggota Unit') }}</h2>
+      <div class="overflow-x-auto border-t border-slate-200 dark:border-slate-700">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <tr>
+              <th scope="col" class="px-5 py-3">{{ showUnitSummary ? 'Unit' : $t('Nama') }}</th>
+              <th v-if="showUnitSummary" scope="col" class="px-4 py-3 text-right">{{ $t('Anggota Unit') }}</th>
+              <th scope="col" class="px-4 py-3 text-right">{{ $t('Diajukan') }}</th>
+              <th scope="col" class="px-4 py-3 text-right">{{ $t(showUnitSummary ? 'Selesai' : 'Pengajuan selesai') }}</th>
+              <th v-if="!showUnitSummary" scope="col" class="px-5 py-3 text-right">{{ $t('Pekerjaan terkait') }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <tr v-for="row in breakdown" :key="row.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+              <th scope="row" class="px-5 py-3 font-medium">
+                <Link v-if="showUnitSummary && row.id" :href="reportUrl(row.id)" class="text-indigo-700 hover:underline dark:text-indigo-300">{{ row.name }}</Link>
+                <span v-else>{{ row.name }}</span>
+                <span v-if="row.email" class="mt-0.5 block text-xs font-normal text-slate-500 dark:text-slate-300">{{ row.email }}</span>
+              </th>
+              <td v-if="showUnitSummary" class="px-4 py-3 text-right tabular-nums">{{ formatNumber(row.members) }}</td>
+              <td class="px-4 py-3 text-right tabular-nums">{{ formatNumber(row.total) }}</td>
+              <td class="px-4 py-3 text-right tabular-nums">{{ formatNumber(row.done) }}</td>
+              <td v-if="!showUnitSummary" class="px-5 py-3 text-right tabular-nums">{{ formatNumber(row.involved) }}</td>
+            </tr>
+            <tr v-if="!breakdown.length">
+              <td colspan="4" class="px-5 py-8 text-center text-slate-500 dark:text-slate-300">{{ $t('Belum ada data') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
 </template>
 
 <script setup>
-import { translateUi as uiText } from '../../i18n'
-
-import { Link, router } from '@inertiajs/vue3';
-import { computed } from 'vue';
-import resolveRoute from '../../utils/resolveRoute';
-import FancySelect from "../../Components/FancySelect.vue";
-
-const showProjectUnit = false;
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { computed, reactive, watch } from 'vue'
+import StatusPill from '@/Components/StatusPill.vue'
+import { uiLocale, useI18n } from '@/i18n'
+import resolveRoute from '@/utils/resolveRoute'
+import { formatStatusLabel } from '@/utils/statusTheme'
 
 const props = defineProps({
-  pageTitle: { type: String, default: () => uiText("Unit Reports") },
-  pageSubtitle: { type: String, default: '' },
-  unitName: { type: String, default: '' },
-  dateLabel: { type: String, default: '' },
-  ticketsNew: { type: Number, default: 0 },
-  ticketsInProgress: { type: Number, default: 0 },
-  ticketsDone: { type: Number, default: 0 },
-  usersCount: { type: Number, default: 0 },
-  tasksDone: { type: Number, default: 0 },
-  projectsCompleted: { type: Number, default: 0 },
-  taskStatusCounts: { type: Array, default: () => [] },
-  projectStatusCounts: { type: Array, default: () => [] },
-  tasksPeriod: { type: String, default: '' },
-  projectsPeriod: { type: String, default: '' },
-  agents: { type: Array, default: () => [] },
+  reportWorkspace: { type: String, required: true },
+  unitName: { type: String, required: true },
+  unitFilter: { type: String, required: true },
+  canFilterUnits: Boolean,
+  showUnitSummary: Boolean,
+  unitOptions: { type: Array, required: true },
+  usersCount: { type: Number, required: true },
+  statusCounts: { type: Object, required: true },
+  statusLabels: { type: Object, required: true },
+  activity: { type: Array, required: true },
+  breakdown: { type: Array, required: true },
+  items: { type: Object, required: true },
+  filters: { type: Object, required: true },
+})
 
-  // superadmin
-  isSuperadmin: { type: Boolean, default: false },
-  unitFilter: { type: String, default: '' },
-  unitOptions: { type: Array, default: () => [] },
-  unitSummary: { type: Array, default: () => [] },
-});
+const { t } = useI18n()
+const page = usePage()
+const search = reactive({ ...props.filters })
+watch(() => props.filters, filters => Object.assign(search, filters))
 
-// Superadmin controls
-const isSuperadmin = computed(() => Boolean(props.isSuperadmin));
-const unitFilter = computed(() => String(props.unitFilter ?? ''));
-const unitOptions = computed(() => (Array.isArray(props.unitOptions) ? props.unitOptions : []));
-const unitSummary = computed(() => (Array.isArray(props.unitSummary) ? props.unitSummary : []));
-
-// FancySelect - Unit filter
-const unitSelectOptions = computed(() => [{ value: "", label: uiText("Semua Unit") }].concat(
-  unitOptions.value.map(u => ({ value: String(u), label: String(u) }))
-));
-
-const selectedUnitModel = computed({
-  get() {
-    if (typeof window === "undefined") return unitFilter.value;
-    const q = new URLSearchParams(window.location.search);
-    return q.get("unit") ?? "";
+const workspaces = {
+  ticket: {
+    title: 'nav.tickets', items: 'Daftar Tiket', icon: 'confirmation_number', barClass: 'bg-indigo-500',
+    iconClass: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
   },
-  set(v) {
-    const value = v == null ? "" : String(v);
-    router.visit(resolveRoute("dashboard.unit-reports"), {
-      data: value ? { unit: value } : {},
-      preserveState: false,
-    });
+  task: {
+    title: 'nav.tasks', items: 'Daftar Task', icon: 'task_alt', barClass: 'bg-teal-500',
+    iconClass: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
   },
-});
-
-
-
-const titleText = computed(() => props.pageTitle || uiText("Unit Reports"));
-const subtitleText = computed(() => (props.pageSubtitle || uiText("Ringkasan ticket dan task untuk unit.")).replace(uiText("ticket, task, dan project untuk unit"), uiText("ticket dan task untuk unit")).replace(uiText("ticket, task, dan project"), uiText("ticket dan task")));
-const dateLabel = computed(() => props.dateLabel || '');
-const usersCount = computed(() => Number(props.usersCount ?? 0));
-const tasksPeriod = computed(() => props.tasksPeriod || '-');
-
-const ticketsNew = computed(() => Number(props.ticketsNew ?? 0));
-const ticketsInProgress = computed(() => Number(props.ticketsInProgress ?? 0));
-const ticketsDone = computed(() => Number(props.ticketsDone ?? 0));
-const tasksDone = computed(() => Number(props.tasksDone ?? 0));
-const projectsCompleted = computed(() => Number(props.projectsCompleted ?? 0));
-
-const ticketsTotal = computed(() => ticketsNew.value + ticketsInProgress.value + ticketsDone.value);
-const tasksTotal = computed(() => {
-  const raw = props.taskStatusCounts ?? [];
-  const sum = raw.reduce((acc, val) => acc + Number(val ?? 0), 0);
-  return sum || tasksDone.value;
-});
-const projectsTotal = computed(() => {
-  const raw = props.projectStatusCounts ?? [];
-  const sum = raw.reduce((acc, val) => acc + Number(val ?? 0), 0);
-  return sum || projectsCompleted.value;
-});
-
-const tasksActive = computed(() => Math.max(tasksTotal.value - tasksDone.value, 0));
-const projectsActive = computed(() => Math.max(projectsTotal.value - projectsCompleted.value, 0));
-
-const ticketsCompletion = computed(() => (ticketsTotal.value ? Math.round((ticketsDone.value / ticketsTotal.value) * 100) : 0));
-const tasksCompletion = computed(() => (tasksTotal.value ? Math.round((tasksDone.value / tasksTotal.value) * 100) : 0));
-const projectsCompletion = computed(() => (projectsTotal.value ? Math.round((projectsCompleted.value / projectsTotal.value) * 100) : 0));
-
-const meterClass = (rate) => {
-  if (rate < 40) return 'danger';
-  if (rate < 70) return 'warning';
-  return 'ok';
-};
-
-const quickActions = computed(() => [
-  {
-    href: resolveRoute('tickets.create'),
-    icon: 'add_task',
-    iconClass: 'text-blue-600 dark:text-blue-400',
-    label: uiText("Buat Ticket"),
-    description: uiText("Catat masalah baru untuk unit"),
+  project: {
+    title: 'nav.projects', items: 'Daftar Project', icon: 'folder', barClass: 'bg-orange-500',
+    iconClass: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
   },
-  {
-    href: resolveRoute('tasks.create'),
-    icon: 'checklist',
-    iconClass: 'text-emerald-600 dark:text-emerald-400',
-    label: uiText("Tambah Task"),
-    description: uiText("Breakdown pekerjaan tim unit"),
-  },
-]);
+}
+const statusColors = {
+  new: 'bg-blue-500', in_progress: 'bg-amber-500', confirmation: 'bg-fuchsia-500',
+  revision: 'bg-violet-500', done: 'bg-emerald-500', on_hold: 'bg-slate-500', cancelled: 'bg-rose-500',
+}
+const workspace = computed(() => {
+  const details = workspaces[props.reportWorkspace]
+  return { ...details, title: t(details.title), items: t(details.items) }
+})
+const total = computed(() => Object.values(props.statusCounts).reduce((sum, count) => sum + count, 0))
+const active = computed(() => total.value - props.statusCounts.done - props.statusCounts.cancelled)
+const metrics = computed(() => [
+  { icon: workspace.value.icon, color: 'text-indigo-500', label: t('Total Data'), value: total.value },
+  { icon: 'pending_actions', color: 'text-amber-600 dark:text-amber-400', label: t('Aktif'), value: active.value },
+  { icon: 'check_circle', color: 'text-emerald-600 dark:text-emerald-400', label: t('Selesai'), value: props.statusCounts.done },
+  { icon: 'groups', color: 'text-slate-500 dark:text-slate-300', label: t('Anggota Unit'), value: props.usersCount },
+])
+const peakActivity = computed(() => Math.max(1, ...props.activity.map(month => month.count)))
+const numberFormat = computed(() => new Intl.NumberFormat(uiLocale.value))
+const formatNumber = value => numberFormat.value.format(value)
+const percentage = (part, whole) => whole > 0 ? (part / whole) * 100 : 0
+
+function reportUrl(unit, filters = {}) {
+  return resolveRoute('dashboard.unit-reports', {
+    locale: page.props.locale,
+    workspace: props.reportWorkspace,
+    ...(unit ? { unit } : {}),
+    ...(filters.q?.trim() ? { q: filters.q.trim() } : {}),
+    ...(filters.status ? { status: filters.status } : {}),
+  })
+}
+
+function visit(unit = props.unitFilter) {
+  router.get(reportUrl(unit, search), {}, { preserveScroll: true })
+}
 </script>
-
-<style scoped>
-.unit-reports-page {
-  max-width: 1280px;
-  margin-inline: auto;
-}
-.quick-action {
-  @apply flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-900;
-}
-.summary-card {
-  @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900;
-}
-.summary-label {
-  @apply text-sm font-semibold text-slate-600 dark:text-slate-300;
-}
-.summary-value {
-  @apply text-3xl font-bold;
-}
-.summary-hint {
-  @apply text-xs text-slate-500 dark:text-slate-400;
-}
-.panel {
-  @apply rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900;
-}
-.panel-head {
-  @apply flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700;
-}
-.panel-kicker {
-  @apply text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300;
-}
-.panel-title {
-  @apply text-lg font-semibold text-slate-900 dark:text-slate-100;
-}
-.panel-badge {
-  @apply rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200;
-}
-.panel-body {
-  @apply space-y-2 px-4 py-4;
-}
-.panel-hint {
-  @apply text-xs text-slate-500 dark:text-slate-400;
-}
-.meter {
-  position: relative;
-  height: 8px;
-  border-radius: 9999px;
-  background: linear-gradient(to right, #e5e7eb, #e5e7eb);
-  overflow: hidden;
-}
-.meter i {
-  position: absolute;
-  inset: 0;
-  width: var(--w, 0%);
-  border-radius: 9999px;
-  background: linear-gradient(90deg, #22c55e, #2563eb);
-}
-.meter.danger i {
-  background: linear-gradient(90deg, #f87171, #f59e0b);
-}
-.meter.warning i {
-  background: linear-gradient(90deg, #f59e0b, #22c55e);
-}
-</style>
-
-
-

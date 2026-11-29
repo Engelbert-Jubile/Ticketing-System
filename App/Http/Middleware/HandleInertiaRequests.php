@@ -116,7 +116,17 @@ class HandleInertiaRequests extends Middleware
             'task' => $this->countTasksInProgress(...),
             'project' => $this->countProjectsInProgress(...),
         ];
-        $workspace = $request->route('workspaceDashboard');
+        $workspace = match (true) {
+            $request->routeIs('dashboard.unit-reports') => match ($request->query('workspace')) {
+                'task' => 'task',
+                'project' => 'project',
+                default => 'ticket',
+            },
+            $request->routeIs('tickets.*', 'workflows.*', 'dashboard.sla', 'sla.*') => 'ticket',
+            $request->routeIs('tasks.*') => 'task',
+            $request->routeIs('projects.*') => 'project',
+            default => $request->route('workspaceDashboard'),
+        };
         $metrics = ['can_manage_users' => $user->can('viewAny', User::class)];
 
         foreach ($counters as $type => $count) {

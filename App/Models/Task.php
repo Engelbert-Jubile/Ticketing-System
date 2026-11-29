@@ -255,6 +255,15 @@ class Task extends Model
         return false;
     }
 
+    /** @return array<int, int> */
+    public function assignedUserIds(): array
+    {
+        $assigned = json_decode((string) $this->assigned_to, true);
+        $ids = [$this->assignee_id, ...(is_array($assigned) ? array_values($assigned) : [])];
+
+        return array_values(array_unique(array_filter(array_map('intval', $ids), fn (int $id) => $id > 0)));
+    }
+
     public function canUserSetStatus(\App\Models\User $user, string $status): bool
     {
         $status = strtolower($status);

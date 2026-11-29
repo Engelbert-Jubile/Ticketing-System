@@ -659,7 +659,7 @@ final class TaskController extends Controller
                 return null;
             }
 
-            $previousAssignees = $this->collectTaskAssigneeIds($current);
+            $previousAssignees = $current->assignedUserIds();
             $data->status = $status;
             $this->updateTask->execute($current, $data);
             if ($payload) {
@@ -696,7 +696,7 @@ final class TaskController extends Controller
         }
         $assigneeIds = array_values(array_unique(array_filter(array_map(fn ($value) => (int) $value, $assigneeIds), fn ($v) => $v > 0)));
 
-        $currentAssignees = $this->collectTaskAssigneeIds($task);
+        $currentAssignees = $task->assignedUserIds();
         $assignedDiff = array_values(array_diff($currentAssignees ?: $assigneeIds, $previousAssignees));
         if (! empty($assignedDiff)) {
             $notifier->notifyTaskAssigned($task, $assignedDiff, $viewer);
@@ -1436,33 +1436,6 @@ final class TaskController extends Controller
                 $request->merge(['assignee_id' => null]);
             }
         }
-    }
-
-    /**
-     * @return array<int>
-     */
-    private function collectTaskAssigneeIds(Task $task): array
-    {
-        $ids = [];
-
-        if ($task->assignee_id) {
-            $ids[] = (int) $task->assignee_id;
-        }
-
-        $assignedRaw = $task->assigned_to;
-        if (is_string($assignedRaw) && $assignedRaw !== '') {
-            $decoded = json_decode($assignedRaw, true);
-            if (is_array($decoded)) {
-                foreach ($decoded as $value) {
-                    $intVal = (int) $value;
-                    if ($intVal > 0) {
-                        $ids[] = $intVal;
-                    }
-                }
-            }
-        }
-
-        return array_values(array_unique($ids));
     }
 
     /** Parse due input menjadi Carbon|null */

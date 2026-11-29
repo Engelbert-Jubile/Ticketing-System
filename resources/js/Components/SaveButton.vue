@@ -13,7 +13,7 @@
     <svg v-else viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4ZM7 5h8v5H7V5Zm10 14H7v-6h10v6Z" />
     </svg>
-    <span aria-live="polite"><template v-if="processing">{{ $t('Menyimpan...') }}</template><slot v-else /></span>
+    <span class="app-save-button__label" aria-live="polite"><template v-if="processing">{{ $t('Menyimpan...') }}</template><slot v-else /></span>
   </button>
 </template>
 
@@ -51,6 +51,10 @@ const headerBackground = inject('saveButtonBackground', 'linear-gradient(120deg,
 .app-save-button:disabled { cursor: not-allowed; opacity: 0.65; }
 .app-save-button[aria-busy="true"] { cursor: wait; }
 .app-save-button svg { width: 1.125rem; height: 1.125rem; flex-shrink: 0; color: #fff !important; }
+.app-save-button > .app-save-button__label {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
 .save-spinner { animation: save-spin 0.8s linear infinite; }
 @keyframes save-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .save-spinner { animation: none; } }

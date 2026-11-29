@@ -1,13 +1,13 @@
 <template>
   <div class="mx-auto max-w-6xl space-y-6 px-4 py-6 lg:px-0">
-    <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">{{ $t("User Report") }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Kelola akun pengguna dan hak akses di sistem.") }}</p>
-      </div>
+    <header>
+      <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">{{ $t("User Report") }}</h1>
+      <p class="mt-1 text-sm text-slate-500 dark:text-slate-300">{{ $t("Kelola akun pengguna dan hak akses di sistem.") }}</p>
+    </header>
 
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div class="relative w-full sm:w-72">
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900" :aria-busy="isFiltering">
+      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)_auto] sm:items-center">
+        <div class="relative min-w-0">
           <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
             <span class="material-icons text-base">search</span>
           </span>
@@ -19,12 +19,13 @@
             v-model="searchInput"
             type="search"
             :placeholder="$t(&quot;Cari username, nama, email…&quot;)"
+            :aria-label="$t('Cari username, nama, email…')"
             class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-10 pr-3 text-sm text-slate-700 shadow-sm transition focus:border-blue-500 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
             @keyup.enter.prevent="applySearch"
           />
         </div>
 
-        <div class="sm:w-64">
+        <div class="min-w-0">
           <MultiSelect
             v-model="selectedRoles"
             :options="roles"
@@ -32,7 +33,7 @@
           />
         </div>
 
-        <Dropdown width-class="w-40" trigger-class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200">
+        <Dropdown width-class="w-40" teleport trigger-class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200">
           <template #trigger>
             <span class="flex items-center gap-2">
               <span class="material-icons text-base">tune</span>
@@ -54,16 +55,8 @@
           </template>
         </Dropdown>
 
-        <Link
-          v-if="can.create"
-          :href="route('users.create')"
-          class="inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600"
-        >
-          <span class="material-icons text-base mr-1">person_add</span>
-          {{ $t("Create User") }}
-        </Link>
       </div>
-    </header>
+    </section>
 
     <section v-if="flash.success" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-900/30 dark:text-emerald-200">
       {{ flash.success }}
@@ -73,7 +66,11 @@
     </section>
 
     <section class="rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-      <div class="overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+        <h2 class="font-semibold">{{ $t('nav.userList') }}</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Total Data') }} <strong class="tabular-nums">{{ users.total }}</strong></p>
+      </div>
+      <div class="overflow-x-auto">
         <table class="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-700">
           <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-300">
             <tr>
@@ -210,7 +207,6 @@ const props = defineProps({
   users: { type: Object, required: true },
   filters: { type: Object, default: () => ({}) },
   roles: { type: Array, default: () => [] },
-  can: { type: Object, default: () => ({}) },
 });
 
 const page = usePage();
