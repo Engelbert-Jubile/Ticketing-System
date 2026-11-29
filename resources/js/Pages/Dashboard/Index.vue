@@ -917,10 +917,9 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 @media (prefers-reduced-motion: no-preference) {
   .workspace-dashboard { --motion-ease: cubic-bezier(.22, 1, .36, 1); }
 
-  .dashboard-header, .hero-completion, .stat, .dashboard-grid > section, .timeline-cell {
+  .hero-copy, .stat, .dashboard-grid > section, .timeline-cell {
     animation: dashboard-arrive 420ms var(--motion-ease) backwards;
   }
-  .hero-completion { animation-delay: 100ms; }
   .stat { animation-delay: calc(55ms + var(--entry-order) * 35ms); }
   .dashboard-grid > section { animation-delay: var(--panel-delay, 170ms); }
   .statuses { --panel-delay: 210ms; }
@@ -953,9 +952,8 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   .chart-tooltip, .chart-detail, .status-donut-value { animation: dashboard-hint-in 180ms var(--motion-ease); }
   .chart-month-button, .range-switch button { transition: color 160ms ease-out, background-color 160ms ease-out; }
   .bar-list li, .timeline-cell { transition: background-color 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out; }
-  .bar-track, .timeline-track, .completion-ring { transition: transform 220ms var(--motion-ease); }
+  .bar-track, .timeline-track { transition: transform 220ms var(--motion-ease); }
   .bar-list li:hover .bar-track, .timeline-cell:hover .timeline-track { transform: scaleY(1.4); }
-  .hero-completion:hover .completion-ring { transform: scale(1.07); }
   .deadline-row { transition: background-color 180ms ease-out, color 180ms ease-out; }
   .deadline-arrow { transition: transform 180ms var(--motion-ease), color 180ms ease-out; }
   .deadline-row:is(:hover, :focus-visible) .deadline-arrow { color: var(--accent); transform: translateX(.15rem); }
