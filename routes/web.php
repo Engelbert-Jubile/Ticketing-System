@@ -254,8 +254,9 @@ Route::middleware($emailVerificationEnabled
 
     foreach (['ticket', 'task', 'project'] as $type) {
         $name = $type.'s.dashboard';
-        Route::get('/dashboard/'.$type, [DashboardController::class, 'workspace'])
+        Route::get('/'.$type.'/dashboard', [DashboardController::class, 'workspace'])
             ->defaults('workspaceDashboard', $type)->name($name);
+        Route::get('/dashboard/'.$type, fn (Request $request) => $redirectPortalRoute($request, $name));
         Route::get('/'.$type.'s/'.$type.'-portal/dashboard', fn (Request $request) => $redirectPortalRoute($request, $name));
     }
 
