@@ -12,7 +12,7 @@
     </header>
 
     <dl class="dashboard-stats">
-      <div v-for="stat in stats" :key="stat.key" class="dashboard-card stat" :class="'stat--' + stat.key">
+      <div v-for="(stat, index) in stats" :key="stat.key" class="dashboard-card stat" :class="'stat--' + stat.key" :style="{ '--entry-order': index }">
         <dt><span class="material-icons" aria-hidden="true">{{ stat.icon }}</span>{{ label(stat.key) }}</dt>
         <dd>{{ formatNumber(summary[stat.key]) }}</dd>
       </div>
@@ -29,7 +29,7 @@
             <span v-for="series in activitySeries" :key="series" :class="series">{{ label(workspace + '.' + series) }}</span>
           </div>
           <ul class="chart-months">
-            <li v-for="month in activity" :key="month.key">
+            <li v-for="(month, index) in activity" :key="month.key" :style="{ '--entry-order': index }">
               <span class="sr-only">{{ month.label }}</span>
               <div class="chart-bars">
                 <div
@@ -58,7 +58,7 @@
           <p>{{ label('project.timelineDescription') }}</p>
         </div>
         <dl class="timeline-grid">
-          <div v-for="bucket in timelineBuckets" :key="bucket.key" class="timeline-cell" :class="'timeline-cell--' + bucket.key">
+          <div v-for="(bucket, index) in timelineBuckets" :key="bucket.key" class="timeline-cell" :class="'timeline-cell--' + bucket.key" :style="{ '--entry-order': index }">
             <dt><span class="material-icons" aria-hidden="true">{{ bucket.icon }}</span>{{ label('project.' + bucket.key) }}</dt>
             <dd>{{ formatNumber(timeline[bucket.key]) }}</dd>
           </div>
@@ -337,7 +337,8 @@ const hasActivity = computed(() => activityMax.value > 0)
   background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%);
 }
 .chart-column { display: flex; align-items: flex-end; width: min(40%, 1.5rem); height: 100%; }
-.chart-bar { position: relative; width: 100%; height: var(--bar-height); border-radius: .3rem .3rem 0 0; background: var(--series); }
+.chart-bar { position: relative; width: 100%; height: var(--bar-height); border-radius: .3rem .3rem 0 0; }
+.chart-bar::before { position: absolute; inset: 0; border-radius: inherit; background: var(--series); content: ''; }
 .chart-value { position: absolute; bottom: calc(100% + .1rem); left: 50%; transform: translateX(-50%); color: var(--muted); font-size: .67rem; font-weight: 650; }
 .chart-month { display: block; margin-top: .4rem; color: var(--muted); text-align: center; font-size: .72rem; }
 
@@ -360,7 +361,10 @@ const hasActivity = computed(() => activityMax.value > 0)
   color: var(--text);
   text-decoration: none;
 }
-.deadline-row:hover { color: var(--accent); }
+.deadline-row:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  color: var(--accent);
+}
 .deadline-item strong, .deadline-item small { display: block; }
 .deadline-item strong { overflow-wrap: anywhere; font-size: .87rem; font-weight: 700; }
 .deadline-item small, .deadline-date, .deadline-arrow { color: var(--muted); font-size: .76rem; }
@@ -378,6 +382,58 @@ const hasActivity = computed(() => activityMax.value > 0)
 .priority--medium { --priority: #bd7a20; }
 .priority--low { --priority: #5e82e6; }
 .priority--other { --priority: #7b8ca9; }
+
+@media (hover: hover) {
+  .chart-months li:hover .chart-bars { background-color: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+  .chart-months li:hover .chart-month { color: var(--accent); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-dashboard { --motion-ease: cubic-bezier(.22, 1, .36, 1); }
+
+  .dashboard-header, .stat, .dashboard-grid > section, .timeline-cell {
+    animation: dashboard-arrive 420ms var(--motion-ease) backwards;
+  }
+  .stat { animation-delay: calc(55ms + var(--entry-order) * 35ms); }
+  .dashboard-grid > section { animation-delay: var(--panel-delay, 170ms); }
+  .statuses { --panel-delay: 210ms; }
+  .priorities, .deadlines, .workspace-dashboard--task .activity { --panel-delay: 250ms; }
+  .workspace-dashboard--task .deadlines { --panel-delay: 170ms; }
+  .timeline-cell { animation-delay: calc(225ms + var(--entry-order) * 35ms); }
+
+  .chart-months li { --bar-delay: calc(var(--panel-delay, 170ms) + 85ms + var(--entry-order) * 24ms); }
+  .chart-bar::before {
+    transform-origin: center bottom;
+    animation: dashboard-grow-up 540ms var(--motion-ease) var(--bar-delay) backwards;
+  }
+  .chart-value { animation: dashboard-fade 200ms ease-out calc(var(--bar-delay) + 270ms) backwards; }
+
+  .status-strip {
+    animation: dashboard-reveal 540ms var(--motion-ease) calc(var(--panel-delay) + 85ms) backwards;
+  }
+  .priority-track > span {
+    transform-origin: left center;
+    animation: dashboard-grow-across 480ms var(--motion-ease) calc(var(--panel-delay) + 85ms) backwards;
+  }
+
+  .chart-bars { transition: background-color 160ms ease-out; }
+  .chart-month { transition: color 160ms ease-out; }
+  .deadline-row { transition: background-color 180ms ease-out, color 180ms ease-out; }
+  .deadline-arrow { transition: transform 180ms var(--motion-ease), color 180ms ease-out; }
+  .deadline-row:is(:hover, :focus-visible) .deadline-arrow { color: var(--accent); transform: translateX(.15rem); }
+}
+
+@keyframes dashboard-arrive {
+  from { opacity: 0; transform: translateY(.65rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes dashboard-grow-up { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes dashboard-grow-across { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes dashboard-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dashboard-reveal {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
 
 @media (max-width: 760px) {
   .dashboard-grid, .workspace-dashboard--task .dashboard-grid, .workspace-dashboard--project .dashboard-grid {
