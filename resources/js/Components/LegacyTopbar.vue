@@ -127,7 +127,7 @@
                       <button
                         v-if="!item.read_at"
                         type="button"
-                        class="grid h-9 w-9 place-items-center rounded-lg text-slate-700 enabled:hover:bg-green-700 enabled:hover:text-white disabled:opacity-50 dark:text-slate-200 dark:enabled:hover:text-white"
+                        class="notification-action grid h-9 w-9 place-items-center rounded-lg text-slate-700 enabled:hover:bg-green-700 disabled:opacity-50 dark:text-slate-200"
                         :aria-label="t('Mark as read')"
                         :title="t('Mark as read')"
                         :disabled="notificationBusy"
@@ -137,7 +137,7 @@
                       </button>
                       <button
                         type="button"
-                        class="grid h-9 w-9 place-items-center rounded-lg text-rose-700 enabled:hover:bg-red-700 enabled:hover:text-white disabled:opacity-50 dark:text-rose-300 dark:enabled:hover:text-white"
+                        class="notification-action grid h-9 w-9 place-items-center rounded-lg text-rose-700 enabled:hover:bg-red-700 disabled:opacity-50 dark:text-rose-300"
                         :aria-label="t('Delete notification')"
                         :title="t('Delete notification')"
                         :disabled="notificationBusy"

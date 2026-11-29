@@ -565,7 +565,7 @@
                         @if($item['is_unread'])
                           <form method="POST" action="{{ route('notifications.mark', $params) }}">
                             @csrf
-                            <button type="submit" title="{{ __('Mark as read') }}" aria-label="{{ __('Mark as read') }}" class="grid h-9 w-9 place-items-center rounded-lg text-slate-700 hover:bg-green-700 hover:text-white dark:text-slate-200 dark:hover:text-white">
+                            <button type="submit" title="{{ __('Mark as read') }}" aria-label="{{ __('Mark as read') }}" class="notification-action grid h-9 w-9 place-items-center rounded-lg text-slate-700 hover:bg-green-700 dark:text-slate-200">
                               <span class="material-icons text-lg" aria-hidden="true">done</span>
                             </button>
                           </form>
@@ -573,7 +573,7 @@
                         <form method="POST" action="{{ route('notifications.destroy', $params) }}">
                           @csrf
                           @method('DELETE')
-                          <button type="submit" title="{{ __('Delete notification') }}" aria-label="{{ __('Delete notification') }}" class="grid h-9 w-9 place-items-center rounded-lg text-rose-700 hover:bg-red-700 hover:text-white dark:text-rose-300 dark:hover:text-white">
+                          <button type="submit" title="{{ __('Delete notification') }}" aria-label="{{ __('Delete notification') }}" class="notification-action grid h-9 w-9 place-items-center rounded-lg text-rose-700 hover:bg-red-700 dark:text-rose-300">
                             <span class="material-icons text-lg" aria-hidden="true">delete_outline</span>
                           </button>
                         </form>

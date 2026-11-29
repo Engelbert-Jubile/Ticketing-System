@@ -930,6 +930,10 @@ textarea {
     color: var(--glassy-topbar-foreground, var(--topbar-foreground));
   }
 
+  .topbar-dropdown .notification-action:enabled:hover > .material-icons {
+    color: #fff !important;
+  }
+
   @media (min-width: 768px) {
     .topbar__right,
     .topbar__actions {
