@@ -252,6 +252,13 @@ Route::middleware($emailVerificationEnabled
         return redirect()->to($target.($query ? '?'.$query : ''));
     };
 
+    foreach (['ticket', 'task', 'project'] as $type) {
+        $name = $type.'s.dashboard';
+        Route::get('/dashboard/'.$type, [DashboardController::class, 'workspace'])
+            ->defaults('workspaceDashboard', $type)->name($name);
+        Route::get('/'.$type.'s/'.$type.'-portal/dashboard', fn (Request $request) => $redirectPortalRoute($request, $name));
+    }
+
     foreach ([
         '/dashboard/my-work' => 'work.index',
         '/dashboard/unit-reports' => 'dashboard.unit-reports',
@@ -276,8 +283,6 @@ Route::middleware($emailVerificationEnabled
     });
 
     Route::prefix($ticketPortal)->name('tickets.')->group(function () {
-        Route::get('/dashboard', [DashboardController::class, 'workspace'])
-            ->defaults('workspaceDashboard', 'ticket')->name('dashboard');
         Route::get('/create-ticket', [TicketController::class, 'create'])->name('create');
         Route::get('/{ticket}/collaboration', [TicketCollaborationController::class, 'index'])->name('collaboration');
         Route::post('/{ticket}/messages', [TicketCollaborationController::class, 'message'])->middleware('throttle:30,1')->name('messages.store');
@@ -344,8 +349,6 @@ Route::middleware($emailVerificationEnabled
         $module = $type.'s';
         Route::prefix($module.'/'.$type.'-portal')->name($module.'.')->group(function () use ($type, $controller, $redirectPortalRoute, $module) {
             Route::get('/', fn (Request $request) => $redirectPortalRoute($request, $module.'.dashboard'))->name('portal');
-            Route::get('/dashboard', [DashboardController::class, 'workspace'])
-                ->defaults('workspaceDashboard', $type)->name('dashboard');
             Route::get('/create-'.$type, [$controller, 'create'])->name('create');
             Route::get('/in-progress', [$controller, 'onProgress'])->name('on-progress');
             Route::get('/report', [$controller, 'report'])->name('report');

@@ -229,13 +229,14 @@ const workspaces = {
   tasks: { label: 'nav.tasks', portal: 'nav.taskPortal', create: 'nav.createTask', icon: 'task' },
   projects: { label: 'nav.projects', portal: 'nav.projectPortal', create: 'nav.createProject', icon: 'folder' },
 }
+const isWorkspaceDashboard = computed(() => page.component === 'Dashboard/Index')
 const workspaceOnPage = computed(() => {
   if (page.component === 'ServerRoomTemperature') return null
+  if (isWorkspaceDashboard.value) return page.props.workspace + 's'
   const [, area, module] = currentPath.value.split('/')
   if (Object.hasOwn(workspaces, area)) return area
   if (area === 'dashboard' && Object.hasOwn(workspaces, module)) return module
 })
-const isWorkspaceDashboard = computed(() => page.component === 'Dashboard/Index')
 const workspaceTabs = computed(() => {
   const module = workspaceOnPage.value
   if (!module || isWorkspaceDashboard.value) return []
