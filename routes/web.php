@@ -551,6 +551,13 @@ Route::middleware(['auth'])
 
 }); // end locale-prefixed group
 
+Route::get('ticket-description-images/{ticket:uuid}/{image}', [TicketController::class, 'descriptionImage'])
+    ->middleware($emailVerificationEnabled
+        ? ['auth', 'verified', 'idle.timeout', 'access.restrict']
+        : ['auth', 'idle.timeout', 'access.restrict'])
+    ->whereUuid('ticket')
+    ->where('image', \App\Services\TicketDescriptionImages::FILE_PATTERN)->name('tickets.description-image');
+
 // Redirect legacy URL tanpa prefix locale ke URL berlocale
 Route::get('{path}', function (Request $request, string $path) use ($resolveLocale) {
     $locale = $resolveLocale($request);

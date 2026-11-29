@@ -7,6 +7,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\AttachmentService;
 use App\Services\ReportExportService;
+use App\Services\TicketDescriptionImages;
 use App\Services\TicketLifecycle;
 use App\Services\WorkItemNotifier;
 use App\Support\RoleHelpers;
@@ -33,7 +34,8 @@ class TicketController extends Controller
     public function __construct(
         private AttachmentService $attachments,
         private ReportExportService $reportExport,
-        private TicketLifecycle $lifecycle
+        private TicketLifecycle $lifecycle,
+        private TicketDescriptionImages $descriptionImages,
     ) {}
 
     private function statuses(): array
@@ -422,7 +424,7 @@ class TicketController extends Controller
 
         $data = $request->validate([
             'title' => ['required', 'string', 'max:100'],
-            'description' => ['nullable', 'string', 'max:20000'],
+            'description' => ['nullable', 'string', 'max:'.TicketDescriptionImages::MAX_REQUEST_LENGTH],
             'reason' => ['nullable', 'string', 'max:255'],
             'letter_no' => ['nullable', 'string', 'max:255'],
             'priority' => ['required', Rule::in($this->priorities())],
@@ -456,10 +458,6 @@ class TicketController extends Controller
 
         $data['requester_id'] = $data['requester_id'] ? (int) $data['requester_id'] : null;
         $data['agent_id'] = null;
-        if (! empty($data['description'])) {
-            $data['description'] = $this->sanitizeDescription($data['description']);
-        }
-
         $deadline = $this->parseDeadline($data['due_at']);
         if ($deadline->lt(now())) {
             throw ValidationException::withMessages(['due_at' => __('Deadline harus berada di masa mendatang.')]);
@@ -493,8 +491,12 @@ class TicketController extends Controller
                     ->with('success', __('Ticket sudah tersimpan.'));
             }
 
-            $ticket = DB::transaction(function () use ($data, $validIds, $template) {
-                $ticket = Ticket::create($data);
+            $ticket = $this->descriptionImages->transaction(function ($trackWrite) use ($data, $validIds, $template) {
+                $ticket = new Ticket($data);
+                if ($ticket->description !== null) {
+                    $ticket->description = $this->descriptionImages->save($this->sanitizeDescription($ticket->description), $ticket, $trackWrite);
+                }
+                $ticket->save();
                 $ticket->assignedUsers()->sync($validIds);
                 foreach ($template?->checklist ?? [] as $title) {
                     DB::table('ticket_checklist_items')->insert(['ticket_id' => $ticket->id, 'title' => $title, 'done' => false, 'created_at' => now(), 'updated_at' => now()]);
@@ -598,7 +600,7 @@ class TicketController extends Controller
             'id' => $ticket->id,
             'ticket_no' => $ticket->ticket_no,
             'title' => $ticket->title,
-            'description' => $ticket->description,
+            'description' => $this->renderDescription($ticket),
             'reason' => $ticket->reason,
             'letter_no' => $ticket->letter_no,
             'priority' => $ticket->priority,
@@ -687,7 +689,7 @@ class TicketController extends Controller
         $backTo = $this->resolveBackUrl($request, routeLocale('tickets.index'));
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:100'],
-            'description' => ['nullable', 'string', 'max:20000'],
+            'description' => ['nullable', 'string', 'max:'.TicketDescriptionImages::MAX_REQUEST_LENGTH],
             'reason' => ['nullable', 'string', 'max:255'],
             'letter_no' => ['nullable', 'string', 'max:255'],
             'priority' => ['sometimes', 'required', Rule::in($this->priorities())],
@@ -705,7 +707,7 @@ class TicketController extends Controller
             'attachments.*' => ['string'],
         ]);
 
-        [$ticket, $previousStatus, $previousAssigned] = DB::transaction(function () use ($ticket, $data, $actor) {
+        [$ticket, $previousStatus, $previousAssigned] = $this->descriptionImages->transaction(function ($trackWrite) use ($ticket, $data, $actor) {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
             $current->load('assignedUsers');
             $previousStatus = $current->status;
@@ -717,8 +719,9 @@ class TicketController extends Controller
                     unset($fields['title'], $fields['priority']);
                 }
             }
-            if (! empty($fields['description'])) {
-                $fields['description'] = $this->sanitizeDescription($fields['description']);
+            if (array_key_exists('description', $fields)) {
+                $description = $this->descriptionImages->save($this->sanitizeDescription((string) $fields['description']), $current, $trackWrite);
+                $fields['description'] = $fields['description'] === null ? null : $description;
             }
             if (isset($data['due_at'])) {
                 $this->lifecycle->changeDeadline($current, $actor, $this->parseDeadline($data['due_at']));
@@ -760,6 +763,7 @@ class TicketController extends Controller
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
 
         $ticket->delete();
+        $this->descriptionImages->deleteForTicket($ticket);
         $backTo = $request->input('from', url()->previous() ?: route('tickets.index', ['locale' => app()->getLocale()]));
 
         return redirect()->to($backTo)->with('success', 'Ticket deleted successfully.');
@@ -1001,7 +1005,7 @@ class TicketController extends Controller
             'id' => $ticket->id,
             'ticket_no' => $ticket->ticket_no,
             'title' => $ticket->title,
-            'description' => $ticket->description ? $this->sanitizeDescription($ticket->description) : null,
+            'description' => $this->renderDescription($ticket),
             'priority' => $ticket->priority,
             'priority_label' => ucfirst($ticket->priority ?? '—'),
             'status' => $status,
@@ -1123,8 +1127,8 @@ class TicketController extends Controller
             'finish_at' => $this->formatReportDate($detail['timeline']['finish_at']),
         ];
 
-        $description = $this->sanitizeDescription((string) ($detail['description'] ?? ''));
-        if (trim(strip_tags($description)) === '') {
+        $description = $this->descriptionImages->forPdf((string) $detail['description'], $ticket);
+        if (trim(strip_tags($description)) === '' && ! str_contains($description, '<img ')) {
             $description = '<p>'.e(__('ticket_report.no_description')).'</p>';
         }
 
@@ -1299,7 +1303,7 @@ class TicketController extends Controller
             'id' => $ticket->id,
             'ticket_no' => $ticket->ticket_no,
             'title' => $ticket->title,
-            'description' => $ticket->description,
+            'description' => $this->renderDescription($ticket),
             'priority' => $ticket->priority,
             'status' => $normalizedStatus,
             'status_label' => $statusLabel,
@@ -1433,12 +1437,26 @@ class TicketController extends Controller
         return array_values(array_unique($ids));
     }
 
+    public function descriptionImage(Request $request, Ticket $ticket, string $image)
+    {
+        UnitVisibility::ensureTicketAccess($request->user(), $ticket);
+
+        return $this->descriptionImages->response($ticket, $image);
+    }
+
+    private function renderDescription(Ticket $ticket): ?string
+    {
+        return $ticket->description === null
+            ? null
+            : $this->descriptionImages->forWeb($this->sanitizeDescription($ticket->description), $ticket);
+    }
+
     private function sanitizeDescription(string $html): string
     {
         $allowed = '<p><br><div><span><strong><b><em><i><u><s><mark>'
             .'<ul><ol><li><blockquote><code><pre><hr>'
             .'<h1><h2><h3><h4>'
-            .'<a><table><thead><tbody><tr><th><td><figure><figcaption>';
+            .'<a><table><thead><tbody><tr><th><td><figure><figcaption><img>';
 
         $clean = strip_tags($html, $allowed);
         $clean = preg_replace('/\s+on\w+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean);

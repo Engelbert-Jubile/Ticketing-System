@@ -301,7 +301,7 @@
           <span class="text-xs text-slate-400">{{ $t("Maksimal 20.000 karakter.") }}</span>
         </div>
         <div class="mt-2 overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-          <RichTextQuill v-model="form.description" />
+          <RichTextQuill v-model="form.description" inline-images @image-processing="descriptionImageProcessing = $event" />
         </div>
         <p v-if="form.errors.description" class="mt-1 text-xs text-red-500">{{ form.errors.description }}</p>
       </section>
@@ -356,7 +356,7 @@
         >
           {{ $t("Reset") }}
         </button>
-        <SaveButton type="submit" :processing="form.processing">
+        <SaveButton type="submit" :processing="form.processing" :disabled="descriptionImageProcessing">
           {{ $t("Simpan Ticket") }}
         </SaveButton>
       </div>
@@ -432,6 +432,7 @@ const normalizeDateValue = value => {
 const isDateBefore = (left, right) => Boolean(left && right && left < right);
 
 const uploadError = ref('');
+const descriptionImageProcessing = ref(false);
 const attachmentIds = ref([]);
 const attachmentFilterChoices = localizedAttachmentFilterOptions;
 const selectedAttachmentFilter = ref('');
@@ -883,6 +884,7 @@ function prepareSubmission() {
 }
 
 function submit() {
+  if (descriptionImageProcessing.value) return;
   uploadError.value = '';
   submitError.value = '';
   prepareSubmission();

@@ -408,10 +408,10 @@
       <section>
         <div class="flex items-center justify-between">
           <label class="text-sm font-semibold text-slate-600 dark:text-slate-300">{{ $t("Deskripsi") }}</label>
-          <span class="text-xs text-slate-400">{{ $t("Maksimal 255 karakter.") }}</span>
+          <span class="text-xs text-slate-400">{{ $t("Maksimal 20.000 karakter.") }}</span>
         </div>
         <div class="mt-2 overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-          <RichTextQuill v-model="form.description" />
+          <RichTextQuill v-model="form.description" inline-images @image-processing="descriptionImageProcessing = $event" />
         </div>
         <p v-if="form.errors.description" class="mt-1 text-xs text-red-500">{{ form.errors.description }}</p>
       </section>
@@ -484,7 +484,7 @@
         >
           {{ $t("Batal") }}
         </Link>
-        <SaveButton type="submit" :processing="form.processing" :disabled="needsEvidence && !form.evidence.length">
+        <SaveButton type="submit" :processing="form.processing" :disabled="descriptionImageProcessing || (needsEvidence && !form.evidence.length)">
           {{ $t("Simpan Perubahan") }}
         </SaveButton>
       </div>
@@ -554,6 +554,7 @@ const needsEvidence = computed(() => form.status === 'confirmation' && props.tic
 const formatDate = value => value ? new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
 const attachmentIds = ref([]);
 const uploadError = ref('');
+const descriptionImageProcessing = ref(false);
 const attachmentFilterChoices = localizedAttachmentFilterOptions;
 const selectedAttachmentFilter = ref('');
 const activeAttachmentFilter = computed(
@@ -1066,7 +1067,7 @@ function prepareSubmission() {
 }
 
 function submit() {
-  if (form.processing) return;
+  if (form.processing || descriptionImageProcessing.value) return;
   uploadError.value = '';
   form.clearErrors();
   prepareSubmission();
