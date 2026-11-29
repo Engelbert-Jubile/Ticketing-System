@@ -122,9 +122,12 @@
       <article v-for="entry in ticket.confirmations" :key="entry.id" class="mt-3 space-y-2 border-t pt-3 dark:border-slate-700">
         <time class="text-xs text-slate-500">{{ formatDate(entry.created_at, true) }}</time>
         <p class="whitespace-pre-wrap break-words text-sm">{{ entry.note }}</p>
-        <ul class="space-y-1">
-          <li v-for="file in entry.evidence" :key="file.id">
-            <a :href="file.download_url" class="text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-300">{{ file.name }}</a>
+        <ul class="space-y-2 text-sm text-slate-600 dark:text-slate-400">
+          <li v-for="file in entry.evidence" :key="file.id" class="flex flex-wrap items-center gap-2">
+            <a :href="file.view_url" target="_blank" rel="noopener" class="text-blue-600 hover:underline dark:text-blue-400">{{ $t("Lihat") }}</a>
+            <span class="text-slate-400">·</span>
+            <a :href="file.download_url" class="text-blue-600 hover:underline dark:text-blue-400">{{ $t("Unduh") }}</a>
+            <span>{{ file.name }}</span>
           </li>
         </ul>
       </article>

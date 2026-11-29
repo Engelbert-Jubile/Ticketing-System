@@ -1350,6 +1350,7 @@ class TicketController extends Controller
                 'evidence' => $confirmation->evidence->map(fn ($attachment) => [
                     'id' => $attachment->id,
                     'name' => $attachment->original_name,
+                    'view_url' => $this->attachmentRoute('attachments.view', $attachment),
                     'download_url' => $this->attachmentRoute('attachments.download', $attachment),
                 ])->all(),
             ])->all(),
