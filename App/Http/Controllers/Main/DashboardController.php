@@ -73,7 +73,6 @@ class DashboardController extends Controller
         return Inertia::render('Dashboard/Index', [
             'workspace' => $type,
             'dateLabel' => $now->translatedFormat('D, d M Y'),
-            'reportUrl' => routeLocale($type.'s.report', absolute: false),
             'summary' => ['total' => $total, 'active' => $active, 'done' => $done, 'overdue' => $schedule['overdue']],
             'statuses' => $statuses,
             'deadlines' => $schedule['items'],

@@ -235,15 +235,14 @@ const workspaceOnPage = computed(() => {
   if (Object.hasOwn(workspaces, area)) return area
   if (area === 'dashboard' && Object.hasOwn(workspaces, module)) return module
 })
+const isWorkspaceDashboard = computed(() => page.component === 'Dashboard/Index')
 const workspaceTabs = computed(() => {
   const module = workspaceOnPage.value
-  if (!module) return []
+  if (!module || isWorkspaceDashboard.value) return []
 
   const { create, icon } = workspaces[module]
-  const isDashboard = page.component === 'Dashboard/Index'
   return [
-    { key: 'dashboard', label: 'nav.dashboard', icon: 'dashboard', route: module + '.dashboard' },
-    ...(!isDashboard ? [{ key: 'create', label: create, icon, route: module + '.create' }] : []),
+    { key: 'create', label: create, icon, route: module + '.create' },
     { key: 'in-progress', label: 'nav.ticketsInProgress', icon: 'pending_actions', route: module + '.on-progress' },
     { key: 'report', label: 'nav.ticketsReport', icon: 'bar_chart', route: module + '.report' },
     { key: 'workflows', label: 'nav.workflows', icon: 'account_tree', route: module === 'tickets' ? 'workflows.index' : module + '.workflows.index' },
@@ -251,8 +250,9 @@ const workspaceTabs = computed(() => {
   ]
 })
 const activeWorkspaceTab = computed(() => {
-  if (!workspaceOnPage.value) return ''
-  return workspaceTabs.value.find(tab => {
+  const tabs = workspaceTabs.value
+  if (!tabs.length) return ''
+  return tabs.find(tab => {
     const target = resolveRoute(tab.route, { locale: activeLocale.value }, false)
     if (!target.startsWith('/')) return false
     const path = stripLocalePrefix(target)
@@ -371,7 +371,7 @@ const navItems = computed(() => {
       href: resolveRouteName('work.index'), match: path => path === '/my-work',
     },
     ...Object.entries(workspaces).map(([module, workspace]) => {
-      const matches = () => workspaceOnPage.value === module
+      const matches = () => workspaceOnPage.value === module && !isWorkspaceDashboard.value
       return {
         type: 'group',
         key: module,
@@ -379,7 +379,7 @@ const navItems = computed(() => {
         icon: workspace.icon,
         indicator: metrics[module + '_in_progress_count'] > 0 ? { type: 'dot', variant: 'danger' } : null,
         children: [
-          { key: module + '.dashboard', label: t(workspace.portal), href: resolveRouteName(module + '.dashboard'), match: matches },
+          { key: module + '.report', label: t(workspace.portal), href: resolveRouteName(module + '.report'), match: matches },
         ],
         match: matches,
       }
@@ -492,7 +492,15 @@ const navItems = computed(() => {
   }
 
   if (sidebarWorkspace.value) {
-    const order = ['portal', sidebarWorkspace.value, 'work', 'unit-reports', 'users', 'account', 'knowledge', 'logout']
+    items.push({
+      type: 'link',
+      key: 'dashboard',
+      label: t('nav.dashboard'),
+      icon: 'dashboard',
+      href: resolveRouteName(sidebarWorkspace.value + '.dashboard'),
+      match: () => isWorkspaceDashboard.value,
+    })
+    const order = ['portal', 'dashboard', sidebarWorkspace.value, 'work', 'unit-reports', 'users', 'account', 'knowledge', 'logout']
     return order.map(key => items.find(item => item.key === key)).filter(Boolean)
   }
 

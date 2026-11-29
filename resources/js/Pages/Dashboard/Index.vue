@@ -8,13 +8,7 @@
           <p>{{ label(workspace + '.description') }}</p>
         </div>
       </div>
-      <div class="dashboard-header-actions">
-        <span class="dashboard-date">{{ dateLabel }}</span>
-        <Link :href="reportUrl" class="report-link">
-          {{ label(workspace + '.report') }}
-          <span class="material-icons" aria-hidden="true">arrow_forward</span>
-        </Link>
-      </div>
+      <span class="dashboard-date">{{ dateLabel }}</span>
     </header>
 
     <dl class="dashboard-stats">
@@ -149,7 +143,6 @@ import { useI18n } from '../../i18n'
 const props = defineProps({
   workspace: { type: String, required: true },
   dateLabel: { type: String, required: true },
-  reportUrl: { type: String, required: true },
   summary: { type: Object, required: true },
   statuses: { type: Array, required: true },
   deadlines: { type: Array, required: true },
@@ -275,25 +268,8 @@ const hasActivity = computed(() => activityMax.value > 0)
 }
 .dashboard-heading h1 { color: inherit; font-size: clamp(1.6rem, 3.5vw, 2.35rem); font-weight: 750; letter-spacing: -.04em; line-height: 1.1; }
 .dashboard-heading p { margin-top: .4rem; font-size: .9rem; }
-.dashboard-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; }
 .dashboard-date { font-size: .8rem; }
-.report-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.5rem;
-  gap: .45rem;
-  padding: .45rem .85rem;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--header));
-  border-radius: .72rem;
-  background: var(--surface);
-  color: var(--accent);
-  font-size: .83rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-.report-link .material-icons { font-size: 1.05rem; }
-.report-link:hover { border-color: var(--accent); color: var(--accent); }
-.report-link:focus-visible, .deadline-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deadline-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .dashboard-stats, .dashboard-grid { display: grid; gap: 1rem; }
 .dashboard-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }

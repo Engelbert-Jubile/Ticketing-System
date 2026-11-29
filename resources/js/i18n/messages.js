@@ -165,7 +165,6 @@ export const messages = {
         ticket: {
           title: 'Ticket dashboard',
           description: 'Track incoming requests, resolutions and deadlines.',
-          report: 'Ticket report',
           activity: 'Ticket activity',
           created: 'Received',
           completed: 'Resolved',
@@ -182,7 +181,6 @@ export const messages = {
         task: {
           title: 'Task dashboard',
           description: 'Review due dates, task status and completion history.',
-          report: 'Task report',
           activity: 'Task activity',
           created: 'Created',
           completed: 'Completed',
@@ -192,7 +190,6 @@ export const messages = {
         project: {
           title: 'Project dashboard',
           description: 'Monitor project status and planned end dates.',
-          report: 'Project report',
           timeline: 'Project schedule',
           timelineDescription: 'Active projects by planned end date',
           overdue: 'Overdue',
@@ -432,7 +429,6 @@ export const messages = {
         ticket: {
           title: 'Dasbor Tiket',
           description: 'Pantau tiket masuk, penyelesaian, dan tenggat.',
-          report: 'Laporan tiket',
           activity: 'Aktivitas tiket',
           created: 'Masuk',
           completed: 'Diselesaikan',
@@ -449,7 +445,6 @@ export const messages = {
         task: {
           title: 'Dasbor Tugas',
           description: 'Tinjau tenggat, status, dan riwayat penyelesaian tugas.',
-          report: 'Laporan tugas',
           activity: 'Aktivitas tugas',
           created: 'Dibuat',
           completed: 'Diselesaikan',
@@ -459,7 +454,6 @@ export const messages = {
         project: {
           title: 'Dasbor Proyek',
           description: 'Pantau status dan target selesai proyek.',
-          report: 'Laporan proyek',
           timeline: 'Jadwal proyek',
           timelineDescription: 'Proyek aktif berdasarkan target selesai',
           overdue: 'Terlambat',
