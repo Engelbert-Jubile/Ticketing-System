@@ -867,10 +867,10 @@ class TicketController extends Controller
             $status = WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW);
 
             return [
-                $ticket->ticket_no ?? 'â€”',
-                $ticket->title ?? 'â€”',
+                $ticket->ticket_no ?? '—',
+                $ticket->title ?? '—',
                 WorkflowStatus::label($status),
-                ucfirst($ticket->priority ?? 'â€”'),
+                ucfirst($ticket->priority ?? '—'),
                 $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
                 $this->formatDate($ticket->worked_on_at, 'd M Y H:i', $tz),
                 $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
@@ -1003,7 +1003,7 @@ class TicketController extends Controller
             'title' => $ticket->title,
             'description' => $ticket->description ? $this->sanitizeDescription($ticket->description) : null,
             'priority' => $ticket->priority,
-            'priority_label' => ucfirst($ticket->priority ?? 'â€”'),
+            'priority_label' => ucfirst($ticket->priority ?? '—'),
             'status' => $status,
             'status_label' => WorkflowStatus::label($status),
             'status_badge' => WorkflowStatus::badgeClass($status),
@@ -1482,7 +1482,7 @@ class TicketController extends Controller
     private function formatDate($value, string $format, ?string $tz = null): string
     {
         if (empty($value)) {
-            return 'â€”';
+            return '—';
         }
 
         try {
@@ -1503,15 +1503,15 @@ class TicketController extends Controller
         $startLabel = $this->formatDate($start, 'd M Y', $tz);
         $endLabel = $this->formatDate($end, 'd M Y', $tz);
 
-        if ($startLabel === 'â€”' && $endLabel === 'â€”') {
-            return 'â€”';
+        if ($startLabel === '—' && $endLabel === '—') {
+            return '—';
         }
 
-        if ($startLabel === 'â€”') {
+        if ($startLabel === '—') {
             return 'Sampai '.$endLabel;
         }
 
-        if ($endLabel === 'â€”') {
+        if ($endLabel === '—') {
             return 'Mulai '.$startLabel;
         }
 
@@ -1521,7 +1521,7 @@ class TicketController extends Controller
     private function formatFileSize($bytes): string
     {
         if (! is_numeric($bytes)) {
-            return 'â€”';
+            return '—';
         }
 
         $bytes = (int) $bytes;
