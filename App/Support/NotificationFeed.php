@@ -56,7 +56,20 @@ final class NotificationFeed
             $id = $data['subject_id'] ?? null;
             $label = __("notifications.categories.{$type}");
             $event = $data['event'] ?? null;
-            $eventKey = "notifications.events.{$event}";
+            $status = $data['status'] ?? null;
+            $from = $data['previous_status'] ?? null;
+            $eventKey = $event === 'status_changed' && $status
+                ? "notifications.status_events.{$status}"
+                : "notifications.events.{$event}";
+            $statusDetail = match (true) {
+                $from !== null && $status !== null => __('notifications.status_transition', [
+                    'from' => WorkflowStatus::label($from),
+                    'to' => WorkflowStatus::label($status),
+                ]),
+                $event === 'created' && $status !== null => __('notifications.initial_status', ['status' => WorkflowStatus::label($status)]),
+                $status !== null => __('notifications.status', ['status' => WorkflowStatus::label($status)]),
+                default => null,
+            };
             $created = $notification->created_at?->locale($locale);
             $slug = ($slugs[$type] ?? null)?->get($id);
             $showReport = $id && isset($slugs[$type]) && ! $slug;
@@ -78,9 +91,10 @@ final class NotificationFeed
                 'title' => in_array($type, ['ticket', 'task', 'project'], true) && trans()->has($eventKey)
                     ? __($eventKey, ['type' => $label])
                     : NotificationText::display($data['title'] ?? 'Activity'),
-                'message' => NotificationText::display($data['message'] ?? null),
+                'message' => $from !== null ? ($data['message'] ?? null) : NotificationText::display($data['message'] ?? null),
                 'reference' => $data['subject_reference'] ?? null,
-                'actor' => $data['by'] ?? null,
+                'actor' => $data['by'] ?? ($from !== null ? __('notifications.system') : null),
+                'status_detail' => $statusDetail,
                 'open_label' => __('notifications.open.'.($showReport ? $type.'_report' : $type)),
                 'url' => match (true) {
                     $showReport => route($type.'s.report', ['locale' => $locale], false),

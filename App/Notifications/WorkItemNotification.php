@@ -23,11 +23,13 @@ class WorkItemNotification extends Notification implements ShouldQueue
      *   subject_type:string,
      *   subject_id:int|string,
      *   subject_reference?:string|null,
-     *   mail_subject:string,
-     *   mail_intro:string,
+     *   status?:string,
+     *   previous_status?:string,
+     *   mail_subject?:string,
+     *   mail_intro?:string,
      *   mail_remark?:string|null,
      *   actor?:string|null,
-     *   details:array<string,string|null>,
+     *   details?:array<string,string|null>,
      *   related?:array<string,string|null>
      * } $payload
      */
@@ -115,6 +117,8 @@ class WorkItemNotification extends Notification implements ShouldQueue
             'subject_type' => $this->payload['subject_type'],
             'subject_id' => $this->payload['subject_id'],
             'subject_reference' => $this->payload['subject_reference'] ?? null,
+            'status' => $this->payload['status'] ?? null,
+            'previous_status' => $this->payload['previous_status'] ?? null,
             'event' => $this->event,
         ];
     }

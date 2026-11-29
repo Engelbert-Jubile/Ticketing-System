@@ -643,11 +643,6 @@ class ProjectController extends Controller
 
         $projectStatusId = WorkflowStatus::code($workflowStatus);
 
-        $currentStatus = WorkflowStatus::normalize($project->status ?? null);
-        if ($workflowStatus !== $currentStatus && ! $project->canUserSetStatus($request->user(), $workflowStatus)) {
-            return back()->withInput()->with('error', __('Anda tidak memiliki izin untuk mengubah status project ini.'));
-        }
-
         $startRaw = $validated['start_date'] ?? data_get($validated, 'timeline.start');
         $endRaw = $validated['end_date'] ?? data_get($validated, 'timeline.end');
 
@@ -663,25 +658,33 @@ class ProjectController extends Controller
             'assigned_id' => $team['assigned_id'],
         ];
 
-        if ($this->userCanSelectRequester($request->user())) {
-            $projectData['requester_id'] = $validated['requester_id'] ?? $project->requester_id;
-        }
-
         if ($planningProvided && $hasPlanningColumn) {
             $projectData['planning'] = ! empty($planningRows) ? $planningRows : null;
         }
 
-        DB::transaction(function () use ($project, $projectData, $validated, $projectStatusId) {
-            $project->update($projectData);
-            $this->syncProjectRelations($project, $validated, $projectStatusId);
+        $viewer = $request->user();
+        $update = DB::transaction(function () use ($project, $projectData, $validated, $projectStatusId, $viewer): ?array {
+            $current = Project::lockForUpdate()->findOrFail($project->id);
+            $previousStatus = WorkflowStatus::normalize($current->status);
+            if ($projectData['status'] !== $previousStatus && ! $current->canUserSetStatus($viewer, $projectData['status'])) {
+                return null;
+            }
+            if ($this->userCanSelectRequester($viewer)) {
+                $projectData['requester_id'] = $validated['requester_id'] ?? $current->requester_id;
+            }
+
+            $current->update($projectData);
+            $this->syncProjectRelations($current, $validated, $projectStatusId);
+
+            return [$current->unsetRelations(), $previousStatus];
         });
-
-        $project->refresh();
-        $this->attachments->adoptFromServerIds($request->input('attachments'), $project);
-
-        if ($currentStatus !== WorkflowStatus::CANCELLED && $workflowStatus === WorkflowStatus::CANCELLED) {
-            app(WorkItemNotifier::class)->notifyProjectCancelled($project, $request->user());
+        if ($update === null) {
+            return back()->withInput()->with('error', __('Anda tidak memiliki izin untuk mengubah status project ini.'));
         }
+
+        [$project, $previousStatus] = $update;
+        app(WorkItemNotifier::class)->notifyStatusChanged($project, $previousStatus, $viewer);
+        $this->attachments->adoptFromServerIds($request->input('attachments'), $project);
 
         return $this->redirectBackTo($request, 'projects.on-progress')
             ->with('success', __('Project berhasil diperbarui.'));

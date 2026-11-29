@@ -21,6 +21,7 @@ beforeEach(function () {
             'database/migrations/0001_01_01_000000_create_users_table.php',
             'database/migrations/2025_07_23_023014_create_permission_tables.php',
             'database/migrations/2025_08_26_000007_create_attachments_tables.php',
+            'database/migrations/2025_09_22_000000_create_notifications_table.php',
             'database/migrations/2025_11_19_000001_add_unit_to_users_table.php',
             'database/migrations/2026_07_13_000000_create_workflow_management_tables.php',
             'database/migrations/2026_07_13_000001_add_workflow_permissions.php',
@@ -340,12 +341,18 @@ test('project workflows backfill existing projects and record new status changes
     $this->actingAs($owner)->patchJson($status, ['status' => 'in_progress'])->assertOk();
     expect($project->fresh()->status)->toBe('in_progress')
         ->and($project->fresh()->status_id)->toBe(WorkflowStatus::code('in_progress'));
+    $this->getJson(route('notifications.index', ['locale' => 'en']))
+        ->assertOk()->assertJsonPath('notifications.unread_count', 1)
+        ->assertJsonPath('notifications.items.0.title', 'Project in progress')
+        ->assertJsonPath('notifications.items.0.reference', 'PRJ-RUNTIME')
+        ->assertJsonPath('notifications.items.0.status_detail', 'Status changed from New to In Progress');
+    expect($other->notifications()->count())->toBe(0);
 
     $this->withHeaders(workflowInertiaHeaders())->get($detail)
         ->assertOk()
         ->assertJsonPath('props.item.type', 'project')
         ->assertJsonPath('props.item.status', 'in_progress')
-        ->assertJsonPath('props.item.history.1.to_status', 'in_progress')
+        ->assertJsonFragment(['event' => 'status_changed', 'to_status' => 'in_progress'])
         ->assertJsonPath('props.indexUrl', '/en/projects/project-portal/workflows');
     $this->get(route('tasks.workflows.instances.show', $params))->assertNotFound();
     $this->patchJson(route('workflows.instances.status', $params), ['status' => 'done'])->assertNotFound();
@@ -788,6 +795,87 @@ test('workflow rejection sends confirmation to revision and records the requeste
         ->and($history->metadata['reason'])->toBe('Perlu menghubungi unit lain.');
     $this->withHeaders(workflowInertiaHeaders())->get(route('workflows.instances.show', $params))
         ->assertOk()->assertJsonFragment(['reason' => 'Perlu menghubungi unit lain.']);
+});
+
+test('ticket notifications record creation, confirmation and completion for the participants', function () {
+    (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
+    \Illuminate\Support\Facades\Storage::fake('public')->put('tmp/evidence.txt', 'Confirmation evidence');
+    $requester = workflowUserWithRole('user');
+    $agent = workflowUserWithRole('user');
+    $outsider = workflowUserWithRole('user');
+    $ticket = Ticket::create([
+        'ticket_no' => 'TCK-NOTICE',
+        'title' => 'Restore access',
+        'status' => 'new',
+        'requester_id' => $requester->id,
+        'assigned_id' => $agent->id,
+    ]);
+    app(\App\Services\WorkItemNotifier::class)->notifyTicketCreated($ticket, $requester);
+    $statusUrl = fn (string $status) => route('tickets.status.change', ['locale' => 'en', 'ticket' => $ticket->id, 'status' => $status]);
+    $upload = \App\Models\TmpUpload::create([
+        'id' => (string) \Illuminate\Support\Str::uuid(),
+        'original_name' => 'evidence.txt',
+        'path' => 'tmp/evidence.txt',
+        'uploaded_by' => $agent->id,
+    ]);
+
+    $this->actingAs($agent)->patch($statusUrl('in_progress'))->assertRedirect()->assertSessionHasNoErrors();
+    $this->patchJson($statusUrl('confirmation'), [])->assertUnprocessable();
+    expect($requester->notifications()->count())->toBe(2);
+    $this->patch($statusUrl('confirmation'), ['confirmation_note' => 'Access restored.', 'evidence' => [$upload->id]])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $this->patch($statusUrl('confirmation'))->assertRedirect()->assertSessionHasNoErrors();
+    expect($requester->notifications()->count())->toBe(3);
+
+    $this->actingAs($requester)->patch($statusUrl('done'))->assertRedirect()->assertSessionHasNoErrors();
+    $this->getJson(route('notifications.index', ['locale' => 'en']))
+        ->assertOk()->assertJsonPath('notifications.unread_count', 4)
+        ->assertJsonFragment(['title' => 'New Ticket', 'status_detail' => 'Initial status: New'])
+        ->assertJsonFragment(['title' => 'Ticket awaiting confirmation', 'status_detail' => 'Status changed from In Progress to Confirmation'])
+        ->assertJsonFragment(['title' => 'Ticket completed', 'status_detail' => 'Status changed from Confirmation to Done'])
+        ->assertJsonFragment(['url' => route('tickets.show', ['locale' => 'en', 'ticket' => $ticket->id], false)]);
+    expect($agent->notifications()->count())->toBe(4)
+        ->and($outsider->notifications()->count())->toBe(0);
+});
+
+test('task edits notify a new status without repeating it for unrelated edits', function () {
+    $owner = workflowUserWithRole('user');
+    $task = Task::create([
+        'task_no' => 'TSK-NOTICE',
+        'title' => 'Review access',
+        'status' => 'in_progress',
+        'created_by' => $owner->id,
+        'assignee_id' => $owner->id,
+    ]);
+    $url = route('tasks.update', ['locale' => 'en', 'task' => $task->id]);
+
+    $this->actingAs($owner)->put($url, ['status' => 'confirmation'])->assertRedirect()->assertSessionHasNoErrors();
+    $this->put($url, ['title' => 'Review account access'])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($task->fresh()->status)->toBe('confirmation');
+    $this->getJson(route('notifications.index', ['locale' => 'en']))
+        ->assertOk()->assertJsonPath('notifications.unread_count', 1)
+        ->assertJsonPath('notifications.items.0.title', 'Task awaiting confirmation')
+        ->assertJsonPath('notifications.items.0.status_detail', 'Status changed from In Progress to Confirmation');
+});
+
+test('automatic ticket completion sends a system notification once', function () {
+    $requester = workflowUserWithRole('user');
+    Ticket::create([
+        'ticket_no' => 'TCK-AUTO-NOTICE',
+        'title' => 'Close reviewed ticket',
+        'status' => 'confirmation',
+        'requester_id' => $requester->id,
+    ]);
+    $this->travel(25)->hours();
+    $lifecycle = app(\App\Services\TicketLifecycle::class);
+
+    expect($lifecycle->closeExpired())->toBe(1)
+        ->and($lifecycle->closeExpired())->toBe(0);
+    $this->actingAs($requester)->getJson(route('notifications.index', ['locale' => 'en']))
+        ->assertOk()->assertJsonPath('notifications.unread_count', 1)
+        ->assertJsonPath('notifications.items.0.actor', 'System')
+        ->assertJsonPath('notifications.items.0.title', 'Ticket completed');
 });
 
 test('admin manages stages safely while users remain forbidden', function () {

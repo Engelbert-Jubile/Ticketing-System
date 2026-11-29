@@ -550,7 +550,6 @@ final class TaskController extends Controller
     {
         $viewer = $request->user();
         UnitVisibility::ensureTaskAccess($viewer, $task);
-        $previousAssignees = $this->collectTaskAssigneeIds($task);
 
         try {
             Log::debug('tasks.update.payload_keys', array_keys($request->all()));
@@ -559,9 +558,6 @@ final class TaskController extends Controller
 
         if (! $request->filled('title')) {
             $request->merge(['title' => $task->title]);
-        }
-        if (! $request->filled('status')) {
-            $request->merge(['status' => $task->status ?? WorkflowStatus::default()]);
         }
         try {
             Log::debug('tasks.update.input_snapshot', [
@@ -636,7 +632,7 @@ final class TaskController extends Controller
         // Validasi meta & field penting
         $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'status' => ['required', 'string'],
+            'status' => ['nullable', 'string'],
             'priority' => ['nullable', 'in:low,normal,high,critical'],
             'assignees' => ['nullable', 'array'],
             'assignees.*' => ['integer', 'exists:users,id'],
@@ -655,18 +651,32 @@ final class TaskController extends Controller
         }
 
         $data = TaskData::fromRequest($request);
-
-        $currentStatus = WorkflowStatus::normalize($task->status);
-        $requestedStatus = WorkflowStatus::normalize($data->status ?? $currentStatus);
-
-        if ($requestedStatus !== $currentStatus) {
-            if (! $task->canUserSetStatus($request->user(), $requestedStatus)) {
-                return back()->with('error', __('Anda tidak memiliki izin untuk mengubah status task ini.'));
+        $requestedStatus = $request->filled('status') ? $data->status : null;
+        $payload = array_merge($this->extractMeta($request), $this->extractTimelineMeta($request));
+        $update = DB::transaction(function () use ($task, $data, $payload, $viewer, $requestedStatus): ?array {
+            $current = Task::lockForUpdate()->findOrFail($task->id);
+            $previousStatus = WorkflowStatus::normalize($current->status);
+            $status = $requestedStatus ?? $previousStatus;
+            if ($status !== $previousStatus && ! $current->canUserSetStatus($viewer, $status)) {
+                return null;
             }
-        }
-        $data->status = $requestedStatus;
 
-        $this->updateTask->execute($task, $data);
+            $previousAssignees = $this->collectTaskAssigneeIds($current);
+            $data->status = $status;
+            $this->updateTask->execute($current, $data);
+            if ($payload) {
+                $current->fill($payload)->save();
+            }
+
+            return [$current->unsetRelations(), $previousStatus, $previousAssignees];
+        });
+        if ($update === null) {
+            return back()->with('error', __('Anda tidak memiliki izin untuk mengubah status task ini.'));
+        }
+
+        [$task, $previousStatus, $previousAssignees] = $update;
+        $notifier = app(WorkItemNotifier::class);
+        $notifier->notifyStatusChanged($task, $previousStatus, $viewer);
         try {
             Log::debug('tasks.update.after_execute', [
                 'task_id' => $task->id,
@@ -676,17 +686,7 @@ final class TaskController extends Controller
         } catch (\Throwable) {
         }
 
-        // Apply META pasca update
-        $meta = $this->extractMeta($request);
-        $timeline = $this->extractTimelineMeta($request);
-        $payload = array_merge($meta, $timeline);
-
-        if (! empty($payload)) {
-            $task->fill($payload)->save();
-        }
-
         // Lampiran baru (jika ada)
-        $task->refresh();
         $this->attachments->adoptFromServerIds($request->input('attachments', []), $task);
 
         $assigneeIds = $request->input('assignees', []);
@@ -701,11 +701,7 @@ final class TaskController extends Controller
         $currentAssignees = $this->collectTaskAssigneeIds($task);
         $assignedDiff = array_values(array_diff($currentAssignees ?: $assigneeIds, $previousAssignees));
         if (! empty($assignedDiff)) {
-            app(WorkItemNotifier::class)->notifyTaskAssigned($task, $assignedDiff, Auth::user());
-        }
-
-        if ($currentStatus !== WorkflowStatus::CANCELLED && $requestedStatus === WorkflowStatus::CANCELLED) {
-            app(WorkItemNotifier::class)->notifyTaskCancelled($task, $viewer);
+            $notifier->notifyTaskAssigned($task, $assignedDiff, $viewer);
         }
 
         $locale = $request->route('locale') ?? app()->getLocale();

@@ -70,24 +70,31 @@ class TicketLifecycle
                 ->orWhere('due_date', '<=', $now->toDateString()))
             ->chunkById(200, function ($tickets) use ($now, &$closed): void {
                 foreach ($tickets as $candidate) {
-                    $closed += DB::transaction(function () use ($candidate, $now): int {
+                    $transition = DB::transaction(function () use ($candidate, $now): ?array {
                         $ticket = Ticket::lockForUpdate()->find($candidate->id);
                         if (! $ticket || in_array($ticket->status, [WorkflowStatus::DONE, WorkflowStatus::CANCELLED], true)) {
-                            return 0;
+                            return null;
                         }
                         $closeAt = $ticket->status === WorkflowStatus::CONFIRMATION
                             ? $ticket->confirmation_at?->copy()->addHours(24)
                             : $ticket->deadline()?->endOfDay()->setMicrosecond(0);
                         if (! $closeAt || $closeAt->gt($now)) {
-                            return 0;
+                            return null;
                         }
 
+                        $previousStatus = $ticket->status;
                         $ticket->completed_at = $closeAt;
                         $ticket->status = WorkflowStatus::DONE;
                         $ticket->save();
 
-                        return 1;
+                        return [$ticket, $previousStatus];
                     });
+
+                    if ($transition) {
+                        [$ticket, $previousStatus] = $transition;
+                        app(WorkItemNotifier::class)->notifyStatusChanged($ticket, $previousStatus);
+                        $closed++;
+                    }
                 }
             });
 

@@ -16,6 +16,18 @@ return [
         'deadline_due' => ':type due within 24 hours',
         'deadline_overdue' => ':type overdue',
     ],
+    'status_events' => [
+        'new' => ':type moved back to New',
+        'in_progress' => ':type in progress',
+        'confirmation' => ':type awaiting confirmation',
+        'revision' => ':type returned for revision',
+        'on_hold' => ':type on hold',
+        'done' => ':type completed',
+    ],
+    'status_transition' => 'Status changed from :from to :to',
+    'initial_status' => 'Initial status: :status',
+    'status' => 'Status: :status',
+    'system' => 'System',
     'open' => [
         'ticket' => 'Open ticket',
         'task' => 'Open task',

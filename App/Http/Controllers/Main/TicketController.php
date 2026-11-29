@@ -737,11 +737,9 @@ class TicketController extends Controller
             return [$current->load('assignedUsers'), $previousStatus, $previousAssigned];
         });
 
-        $this->attachments->adoptFromServerIds($data['attachments'] ?? $request->input('attachment_ids'), $ticket);
         $notifier = app(WorkItemNotifier::class);
-        if ($previousStatus !== WorkflowStatus::CANCELLED && $ticket->status === WorkflowStatus::CANCELLED) {
-            $notifier->notifyTicketCancelled($ticket, $actor);
-        }
+        $notifier->notifyStatusChanged($ticket, $previousStatus, $actor);
+        $this->attachments->adoptFromServerIds($data['attachments'] ?? $request->input('attachment_ids'), $ticket);
         $assignedDiff = array_values(array_diff($this->collectTicketAssignedIds($ticket), $previousAssigned));
         if ($assignedDiff) {
             $notifier->notifyTicketAssigned($ticket, $assignedDiff, $actor);
@@ -776,17 +774,15 @@ class TicketController extends Controller
             'evidence' => ['nullable', 'array', 'max:10'],
             'evidence.*' => ['uuid', 'distinct'],
         ]);
-        $cancelled = DB::transaction(function () use ($ticket, $status, $request, $input): bool {
+        [$ticket, $previousStatus] = DB::transaction(function () use ($ticket, $status, $request, $input): array {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
             $previous = $current->status;
             $this->lifecycle->changeStatus($current, $request->user(), $status, $input);
             $current->save();
 
-            return $previous !== WorkflowStatus::CANCELLED && $status === WorkflowStatus::CANCELLED;
+            return [$current, $previous];
         });
-        if ($cancelled) {
-            app(WorkItemNotifier::class)->notifyTicketCancelled($ticket->refresh(), $request->user());
-        }
+        app(WorkItemNotifier::class)->notifyStatusChanged($ticket, $previousStatus, $request->user());
 
         $backTo = $this->resolveBackUrl($request, route('tickets.index', ['locale' => app()->getLocale()]));
         $label = WorkflowStatus::label($status);

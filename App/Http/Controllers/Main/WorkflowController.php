@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowStage;
+use App\Services\WorkItemNotifier;
 use App\Services\WorkflowRuntimeService;
 use App\Support\RoleHelpers;
 use App\Support\SlaClock;
@@ -398,7 +399,7 @@ class WorkflowController extends Controller
         ]);
         $instance->load(['workflow.stages', 'subject']);
 
-        $cancelledTicket = DB::transaction(function () use ($instance, $request, $data): ?Ticket {
+        [$subject, $previousStatus] = DB::transaction(function () use ($instance, $request, $data): array {
             $subject = $instance->subject;
             abort_unless($subject instanceof Ticket || $subject instanceof Task || $subject instanceof Project, 422);
             $subject = $subject->newQuery()->lockForUpdate()->findOrFail($subject->getKey());
@@ -442,11 +443,9 @@ class WorkflowController extends Controller
                 ]);
             }
 
-            return $subject instanceof Ticket && $from !== $to && $to === WorkflowStatus::CANCELLED ? $subject : null;
+            return [$subject, $from];
         });
-        if ($cancelledTicket) {
-            app(\App\Services\WorkItemNotifier::class)->notifyTicketCancelled($cancelledTicket, $request->user());
-        }
+        app(WorkItemNotifier::class)->notifyStatusChanged($subject, $previousStatus, $request->user(), sendCancellationMail: $subject instanceof Ticket);
 
         if ($request->expectsJson()) {
             return response()->json(['message' => __('Status workflow berhasil diperbarui.')]);

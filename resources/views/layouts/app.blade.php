@@ -107,8 +107,10 @@
       position: fixed;
       inset: 0 0 auto 0;
       width: 100%;
-      background: linear-gradient(120deg, #2563eb 0%, #4338ca 45%, #1d4ed8 100%);
-      color: #f8fafc;
+      --topbar-background: linear-gradient(120deg, #2563eb 0%, #4338ca 45%, #1d4ed8 100%);
+      --topbar-foreground: #f8fafc;
+      background: var(--topbar-background);
+      color: var(--topbar-foreground);
       box-shadow: 0 20px 45px -28px rgba(30, 64, 175, .58);
       /* biarkan blur global bar tetap ada; yang kita hilangkan adalah blur pada icon/overlay */
       backdrop-filter: blur(16px);
@@ -117,7 +119,7 @@
     }
 
     .dark .topbar {
-      background: linear-gradient(120deg, rgba(15, 23, 42, .96) 0%, rgba(30, 41, 59, .92) 60%, rgba(30, 64, 175, .85) 100%);
+      --topbar-background: linear-gradient(120deg, rgba(15, 23, 42, .96) 0%, rgba(30, 41, 59, .92) 60%, rgba(30, 64, 175, .85) 100%);
       border-bottom-color: rgba(148, 163, 184, .18);
       box-shadow: 0 20px 45px -32px rgba(15, 23, 42, .9)
     }
@@ -498,16 +500,16 @@
               <div x-cloak x-transition.opacity class="dropdown-backdrop" @click="open = false"></div>
             </template>
             <section x-cloak x-show="open" x-transition.opacity id="topbar-notifications" aria-labelledby="topbar-notifications-title"
-              class="topbar-dropdown fixed right-3 top-[calc(var(--topbar-h)+8px)] flex max-h-[calc(100dvh-var(--topbar-h)-1rem)] w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden whitespace-normal rounded-2xl border border-slate-200 text-slate-800 dark:border-slate-700 dark:text-slate-100 sm:right-6">
-              <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/70">
+              class="topbar-dropdown fixed right-3 top-[calc(var(--topbar-h)+8px)] flex max-h-[calc(100dvh-var(--topbar-h)-1rem)] w-[min(27rem,calc(100vw-1.5rem))] flex-col overflow-hidden whitespace-normal rounded-2xl border border-slate-200 text-slate-800 dark:border-slate-700 dark:text-slate-100 sm:right-6">
+              <header class="notification-panel-heading flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <h2 id="topbar-notifications-title" class="text-sm font-bold">{{ __('Notifications') }}</h2>
-                  <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-100">{{ $unreadLabel }}</span>
+                  <h2 id="topbar-notifications-title" class="text-base font-bold">{{ __('Notifications') }}</h2>
+                  <span class="rounded-full bg-white/95 px-2 py-0.5 text-xs font-semibold text-slate-800">{{ $unreadLabel }}</span>
                 </div>
                 @if($notifCount > 0)
                   <form method="POST" action="{{ route('notifications.read-all', $notificationLocale) }}">
                     @csrf
-                    <button type="submit" class="inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-400/20">
+                    <button type="submit" class="inline-flex min-h-8 items-center gap-1 rounded-lg bg-white/90 px-2 text-xs font-semibold text-slate-900 hover:bg-white">
                       <span class="material-icons text-[16px]" aria-hidden="true">done_all</span>{{ __('Mark all as read') }}
                     </button>
                   </form>
@@ -519,14 +521,14 @@
                   <p>{{ __('No notifications yet.') }}</p>
                 </div>
               @else
-                <ul class="min-h-0 max-h-[26rem] space-y-1.5 overflow-y-auto overscroll-contain p-2">
+                <ul class="min-h-0 max-h-[31rem] space-y-1.5 overflow-y-auto overscroll-contain p-2">
                   @foreach($notificationFeed['items'] as $item)
                     @php($params = $notificationLocale + ['id' => $item['id']])
-                    <li @class(['grid grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-xl border', 'border-indigo-200 bg-indigo-50/60 dark:border-indigo-400/40 dark:bg-indigo-400/10' => $item['is_unread'], 'border-slate-200 dark:border-slate-700' => !$item['is_unread']])>
+                    <li @class(['grid grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-xl border transition-colors duration-150 hover:border-indigo-400 hover:bg-indigo-100 focus-within:border-indigo-400 motion-reduce:transition-none dark:hover:border-indigo-400 dark:hover:bg-indigo-400/25', 'border-indigo-200 bg-indigo-50/60 dark:border-indigo-400/40 dark:bg-indigo-400/10' => $item['is_unread'], 'border-slate-200 dark:border-slate-700' => !$item['is_unread']])>
                       @if($item['url'])
                         <form method="POST" action="{{ route('notifications.read', $params) }}" class="flex min-w-0">
                           @csrf
-                          <button type="submit" class="flex w-full items-start gap-2.5 py-2.5 pl-2.5 pr-1 text-start hover:bg-slate-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800">
+                          <button type="submit" class="flex w-full items-start gap-2.5 py-2.5 pl-2.5 pr-1 text-start focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500">
                       @else
                         <div class="flex items-start gap-2.5 py-2.5 pl-2.5 pr-1">
                       @endif
@@ -544,18 +546,12 @@
                                   </span>
                                 @endif
                               </span>
-                              <span class="flex items-start justify-between gap-1">
-                                <span class="min-w-0 text-sm font-bold leading-snug">{{ $item['title'] }}</span>
-                                @if($item['url'])
-                                  <span title="{{ $item['open_label'] }}" class="inline-flex shrink-0 text-indigo-700 dark:text-indigo-300">
-                                    <span class="material-icons text-[18px]" aria-hidden="true">chevron_right</span>
-                                    <span class="sr-only">{{ $item['open_label'] }}</span>
-                                  </span>
-                                @endif
-                              </span>
+                              <span class="block text-sm font-bold leading-snug">{{ $item['title'] }}</span>
+                              @if($item['url'])<span class="sr-only">{{ $item['open_label'] }}</span>@endif
                               @if($item['message'])<span class="block text-sm leading-snug text-slate-700 dark:text-slate-300">{{ $item['message'] }}</span>@endif
+                              @if($item['status_detail'])<span class="block text-xs font-semibold leading-snug text-indigo-800 dark:text-indigo-200">{{ $item['status_detail'] }}</span>@endif
                               <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
-                                @if($item['created_at'])<time datetime="{{ $item['created_at'] }}" title="{{ $item['date_label'] }}">{{ $item['time_ago'] }}</time>@endif
+                                @if($item['created_at'])<time datetime="{{ $item['created_at'] }}" title="{{ $item['time_ago'] }}">{{ $item['date_label'] ?? $item['time_ago'] }}</time>@endif
                                 @if($item['actor'])<span>{{ __('From :name', ['name' => $item['actor']]) }}</span>@endif
                               </span>
                             </span>

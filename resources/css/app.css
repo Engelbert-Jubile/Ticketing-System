@@ -925,6 +925,11 @@ textarea {
     box-shadow: 0 28px 60px -28px rgba(0, 0, 0, 0.85) !important;
   }
 
+  .notification-panel-heading {
+    background: var(--glassy-topbar-background, var(--topbar-background));
+    color: var(--glassy-topbar-foreground, var(--topbar-foreground));
+  }
+
   @media (min-width: 768px) {
     .topbar__right,
     .topbar__actions {

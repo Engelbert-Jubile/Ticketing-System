@@ -46,21 +46,44 @@ class WorkItemNotifier
         $this->dispatch($recipients, 'reminder', $payload, $actor);
     }
 
-    public function notifyTicketCancelled(Ticket $ticket, ?User $actor = null): void
+    public function notifyStatusChanged(Ticket|Task|Project $item, string $previousStatus, ?User $actor = null, bool $sendCancellationMail = true): void
     {
-        $ticket->loadMissing(
-            'assignedUsers:id,first_name,last_name,username,email',
-            'requester:id,first_name,last_name,username,email',
-            'agent:id,first_name,last_name,username,email',
-        );
-
-        $recipients = $this->collectTicketRecipients($ticket, $actor);
-        if ($recipients->isEmpty()) {
+        $previousStatus = WorkflowStatus::normalize($previousStatus);
+        $status = WorkflowStatus::normalize($item->status);
+        if ($previousStatus === $status) {
             return;
         }
 
-        $payload = $this->buildTicketPayload($ticket, 'cancelled', $actor);
-        $this->dispatch($recipients, 'cancelled', $payload, $actor);
+        try {
+            $recipients = match (true) {
+                $item instanceof Ticket => $this->collectTicketRecipients($item, $actor),
+                $item instanceof Task => $this->collectTaskRecipients($item, [], $actor),
+                default => $this->collectProjectRecipients($item, $actor),
+            };
+            if ($recipients->isEmpty()) {
+                return;
+            }
+
+            $event = $status === WorkflowStatus::CANCELLED ? 'cancelled' : 'status_changed';
+            $sendMail = $event === 'cancelled' && $sendCancellationMail;
+            $payload = $sendMail ? match (true) {
+                $item instanceof Ticket => $this->buildTicketPayload($item, $event, $actor),
+                $item instanceof Task => $this->buildTaskPayload($item, $event, $actor),
+                default => $this->buildProjectPayload($item, $event, $actor),
+            } : [
+                ...$this->workItemContext($item),
+                'db_title' => 'Status updated',
+            ];
+
+            $this->dispatch($recipients, $event, [
+                ...$payload,
+                'db_message' => $item->title,
+                'status' => $status,
+                'previous_status' => $previousStatus,
+            ], $actor, $sendMail);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     public function notifyTicketAssigned(Ticket $ticket, array $userIds, ?User $actor = null): void
@@ -121,21 +144,6 @@ class WorkItemNotifier
         $this->dispatch($recipients, 'reminder', $payload, $actor);
     }
 
-    public function notifyTaskCancelled(Task $task, ?User $actor = null): void
-    {
-        $task->loadMissing(
-            'requester:id,first_name,last_name,username,email',
-        );
-
-        $recipients = $this->collectTaskRecipients($task, [], $actor);
-        if ($recipients->isEmpty()) {
-            return;
-        }
-
-        $payload = $this->buildTaskPayload($task, 'cancelled', $actor);
-        $this->dispatch($recipients, 'cancelled', $payload, $actor);
-    }
-
     public function notifyProjectCreated(Project $project, ?User $actor = null, bool $sendMail = true): void
     {
         $project->loadMissing(
@@ -160,22 +168,6 @@ class WorkItemNotifier
 
         $payload = $this->buildProjectPayload($project, 'reminder', $actor);
         $this->dispatch($recipients, 'reminder', $payload, $actor);
-    }
-
-    public function notifyProjectCancelled(Project $project, ?User $actor = null): void
-    {
-        $project->loadMissing(
-            'pics.user:id,first_name,last_name,username,email',
-            'requester:id,first_name,last_name,username,email'
-        );
-
-        $recipients = $this->collectProjectRecipients($project, $actor);
-        if ($recipients->isEmpty()) {
-            return;
-        }
-
-        $payload = $this->buildProjectPayload($project, 'cancelled', $actor);
-        $this->dispatch($recipients, 'cancelled', $payload, $actor);
     }
 
     public function notifyPasswordChanged(User $user, ?User $actor = null): void
@@ -324,7 +316,7 @@ class WorkItemNotifier
 
     private function collectProjectRecipients(Project $project, ?User $actor = null): Collection
     {
-        $ids = [];
+        $ids = array_filter([$project->agent_id, $project->assigned_id]);
 
         foreach ($project->pics as $pic) {
             if ($pic instanceof ProjectPic && $pic->user_id) {
@@ -368,6 +360,29 @@ class WorkItemNotifier
         }
 
         return array_values(array_unique(array_filter(array_map('intval', $decoded), fn($v) => $v > 0)));
+    }
+
+    private function workItemContext(Ticket|Task|Project $item): array
+    {
+        $locale = app()->getLocale();
+        [$type, $parameter, $key] = match (true) {
+            $item instanceof Ticket => ['ticket', 'ticket', $item->id],
+            $item instanceof Task => ['task', 'taskSlug', $item->public_slug ?? 'task-tsk'.base_convert((string) $item->id, 10, 36)],
+            default => ['project', 'project', $item->public_slug],
+        };
+        $url = $key
+            ? route($type.'s.show', ['locale' => $locale, $parameter => $key])
+            : route($type.'s.report', ['locale' => $locale]);
+
+        return [
+            'type_label' => ucfirst($type),
+            'title' => $item->title,
+            'url' => $url,
+            'subject_type' => $type,
+            'subject_id' => $item->id,
+            'subject_reference' => $item->getAttribute($type.'_no'),
+            'status' => WorkflowStatus::normalize($item->status),
+        ];
     }
 
     /**
@@ -441,15 +456,10 @@ class WorkItemNotifier
         };
 
         return [
-            'type_label' => 'Ticket',
-            'title' => $ticket->title,
-            'url' => route('tickets.show', ['locale' => app()->getLocale(), 'ticket' => $ticket->id]),
+            ...$this->workItemContext($ticket),
             'icon' => $event === 'assigned' ? 'assignment_ind' : 'confirmation_number',
             'db_title' => $dbTitle,
             'db_message' => $dbMessage,
-            'subject_type' => 'ticket',
-            'subject_id' => $ticket->id,
-            'subject_reference' => $ticket->ticket_no,
             'mail_subject' => $mailSubject,
             'mail_intro' => $intro,
             'mail_remark' => $remark,
@@ -543,15 +553,10 @@ class WorkItemNotifier
         };
 
         return [
-            'type_label' => 'Task',
-            'title' => $task->title,
-            'url' => route('tasks.show', ['locale' => app()->getLocale(), 'taskSlug' => $task->public_slug ?? 'task-tsk'.base_convert((string) $task->id, 10, 36)]),
+            ...$this->workItemContext($task),
             'icon' => $event === 'assigned' ? 'assignment' : 'checklist',
             'db_title' => $dbTitle,
             'db_message' => $dbMessage,
-            'subject_type' => 'task',
-            'subject_id' => $task->id,
-            'subject_reference' => $task->task_no,
             'mail_subject' => $mailSubject,
             'mail_intro' => $intro,
             'mail_remark' => $remark,
@@ -628,15 +633,10 @@ class WorkItemNotifier
         };
 
         return [
-            'type_label' => 'Project',
-            'title' => $project->title,
-            'url' => route('projects.show', ['locale' => app()->getLocale(), 'project' => $project->public_slug]),
+            ...$this->workItemContext($project),
             'icon' => $event === 'assigned' ? 'work' : 'work_outline',
             'db_title' => $dbTitle,
             'db_message' => $dbMessage,
-            'subject_type' => 'project',
-            'subject_id' => $project->id,
-            'subject_reference' => $project->project_no,
             'mail_subject' => $mailSubject,
             'mail_intro' => $intro,
             'mail_remark' => $remark,

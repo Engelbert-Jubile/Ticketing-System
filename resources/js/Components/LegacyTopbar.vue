@@ -61,15 +61,15 @@
                 :aria-busy="notificationBusy"
                 class="topbar-dropdown topbar-dropdown--notifications overflow-hidden rounded-2xl"
               >
-                <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/70">
+                <header class="notification-panel-heading flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-3">
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <h2 id="topbar-notifications-title" class="text-sm font-bold text-slate-900 dark:text-slate-50">{{ t('topbar.notifications') }}</h2>
-                    <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-100" aria-live="polite">{{ unreadLabel }}</span>
+                    <h2 id="topbar-notifications-title" class="text-base font-bold">{{ t('topbar.notifications') }}</h2>
+                    <span class="rounded-full bg-white/95 px-2 py-0.5 text-xs font-semibold text-slate-800" aria-live="polite">{{ unreadLabel }}</span>
                   </div>
                   <button
                     v-if="unreadCount > 0"
                     type="button"
-                    class="inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 dark:text-indigo-200 dark:hover:bg-indigo-400/20"
+                    class="inline-flex min-h-8 items-center gap-1 rounded-lg bg-white/90 px-2 text-xs font-semibold text-slate-900 hover:bg-white disabled:opacity-50"
                     :disabled="notificationBusy"
                     @click="emit('mark-all-notifications')"
                   >
@@ -89,7 +89,7 @@
                   <li
                     v-for="item in notificationItems"
                     :key="item.id"
-                    class="grid grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-xl border"
+                    class="grid grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-xl border transition-colors duration-150 hover:border-indigo-400 hover:bg-indigo-100 focus-within:border-indigo-400 motion-reduce:transition-none dark:hover:border-indigo-400 dark:hover:bg-indigo-400/25"
                     :class="item.read_at
                       ? 'border-slate-200 dark:border-slate-700'
                       : 'border-indigo-200 bg-indigo-50/60 dark:border-indigo-400/40 dark:bg-indigo-400/10'"
@@ -98,7 +98,7 @@
                       :is="item.url ? 'a' : 'div'"
                       :href="item.url || undefined"
                       class="flex items-start gap-2.5 py-2.5 pl-2.5 pr-1"
-                      :class="{ 'hover:bg-slate-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800': item.url }"
+                      :class="{ 'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500': item.url }"
                       @click="openNotification($event, item)"
                     >
                       <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg" :class="categoryColors[item.category] || categoryColors.activity" aria-hidden="true">
@@ -113,16 +113,12 @@
                             <span class="sr-only">{{ t('Unread') }}</span>
                           </span>
                         </div>
-                        <div class="flex items-start justify-between gap-1">
-                          <p class="min-w-0 text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">{{ item.title }}</p>
-                          <span v-if="item.url" :title="item.open_label" class="inline-flex shrink-0 text-indigo-700 dark:text-indigo-300">
-                            <span class="material-icons text-[18px]" aria-hidden="true">chevron_right</span>
-                            <span class="sr-only">{{ item.open_label }}</span>
-                          </span>
-                        </div>
+                        <p class="text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">{{ item.title }}</p>
+                        <span v-if="item.url" class="sr-only">{{ item.open_label }}</span>
                         <p v-if="item.message" class="text-sm leading-snug text-slate-700 dark:text-slate-300">{{ item.message }}</p>
+                        <p v-if="item.status_detail" class="text-xs font-semibold leading-snug text-indigo-800 dark:text-indigo-200">{{ item.status_detail }}</p>
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
-                          <time v-if="item.created_at" :datetime="item.created_at" :title="item.date_label">{{ item.time_ago }}</time>
+                          <time v-if="item.created_at" :datetime="item.created_at" :title="item.time_ago">{{ item.date_label || item.time_ago }}</time>
                           <span v-if="item.actor">{{ t('From :name', { name: item.actor }) }}</span>
                         </div>
                       </div>
@@ -602,21 +598,23 @@ defineExpose({
   left: 0;
   right: 0;
   z-index: 40;
-  background: linear-gradient(120deg, #2563eb 0%, #4338ca 45%, #1d4ed8 100%);
-  color: #ffffff;
+  --topbar-background: linear-gradient(120deg, #2563eb 0%, #4338ca 45%, #1d4ed8 100%);
+  --topbar-foreground: #fff;
+  background: var(--topbar-background);
+  color: var(--topbar-foreground);
   box-shadow: 0 20px 45px -28px rgba(30, 64, 175, 0.58);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .dark .topbar {
-  background: linear-gradient(120deg, rgba(15, 23, 42, 0.96) 0%, rgba(30, 41, 59, 0.92) 60%, rgba(30, 64, 175, 0.85) 100%);
+  --topbar-background: linear-gradient(120deg, rgba(15, 23, 42, 0.96) 0%, rgba(30, 41, 59, 0.92) 60%, rgba(30, 64, 175, 0.85) 100%);
   border-bottom-color: rgba(148, 163, 184, 0.18);
   box-shadow: 0 20px 45px -32px rgba(15, 23, 42, 0.9);
 }
 
 .topbar.topbar--custom,
 .dark .topbar.topbar--custom {
-  background: linear-gradient(
+  --topbar-background: linear-gradient(
     120deg,
     color-mix(in srgb, var(--topbar-color) 88%, white) 0%,
     var(--topbar-color) 48%,
@@ -1065,7 +1063,7 @@ defineExpose({
 }
 
 .topbar-dropdown.topbar-dropdown--notifications {
-  width: min(23rem, calc(100vw - 1.5rem));
+  width: min(27rem, calc(100vw - 1.5rem));
   max-height: calc(100dvh - var(--topbar-h, 72px) - 1rem);
   display: flex;
   flex-direction: column;
@@ -1074,7 +1072,7 @@ defineExpose({
 
 .notification-list {
   min-height: 0;
-  max-height: 26rem;
+  max-height: 31rem;
 }
 
 @media (max-width: 767px) {

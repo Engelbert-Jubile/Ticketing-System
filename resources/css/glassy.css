@@ -101,8 +101,13 @@ html[data-appearance="glassy"] :is(.topbar, .sidebar) {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
+html[data-appearance="glassy"] .topbar {
+  --glassy-topbar-background: var(--glass-reflection), var(--glass-surface);
+  --glassy-topbar-foreground: var(--glass-text);
+}
 html[data-appearance="glassy"] .topbar.topbar--custom {
-  background: var(--glass-reflection), color-mix(in srgb, var(--topbar-color) 9%, var(--glass-surface)) !important;
+  --glassy-topbar-background: var(--glass-reflection), color-mix(in srgb, var(--topbar-color) 9%, var(--glass-surface));
+  background: var(--glassy-topbar-background) !important;
 }
 html[data-appearance="glassy"] .topbar :is(.topbar-icon-btn, .header-action, .topbar__brand, .topbar-search__input, .topbar-search__icon) { color: var(--glass-text) !important; }
 html[data-appearance="glassy"] .topbar-search { background: var(--glass-wash); border-color: var(--glass-border); box-shadow: inset 0 1px 0 rgb(255 255 255 / .15); }

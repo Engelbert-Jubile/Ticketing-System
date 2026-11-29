@@ -16,6 +16,18 @@ return [
         'deadline_due' => ':type jatuh tempo dalam 24 jam',
         'deadline_overdue' => ':type melewati tenggat',
     ],
+    'status_events' => [
+        'new' => ':type kembali ke status Baru',
+        'in_progress' => ':type sedang dikerjakan',
+        'confirmation' => ':type menunggu konfirmasi',
+        'revision' => ':type perlu revisi',
+        'on_hold' => ':type ditunda',
+        'done' => ':type selesai',
+    ],
+    'status_transition' => 'Status berubah dari :from ke :to',
+    'initial_status' => 'Status awal: :status',
+    'status' => 'Status: :status',
+    'system' => 'Sistem',
     'open' => [
         'ticket' => 'Buka tiket',
         'task' => 'Buka tugas',
