@@ -7,6 +7,7 @@ use App\Domains\Task\Models\Task;
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use App\Services\UsageMetrics;
+use App\Support\SlaClock;
 use App\Support\UnitVisibility;
 use App\Support\WorkflowStatus;
 use Carbon\CarbonImmutable;
@@ -52,21 +53,17 @@ class DashboardController extends Controller
             $statuses[] = ['key' => $status, 'label' => $label, 'count' => $counts[$status]];
         }
 
-        $details = match ($type) {
-            'ticket' => [
-                'activity' => $this->activity($query, $now),
-                'priorities' => $this->ticketPriorities($activeQuery),
+        $details = $type === 'ticket' ? [
+            'priorities' => $this->ticketPriorities($activeQuery),
+            'resolutionSla' => $this->ticketResolutionSla($query, $now),
+        ] : [
+            'timeline' => [
+                'overdue' => $schedule['overdue'],
+                'soon' => $schedule['soon'],
+                'later' => $schedule['scheduled'] - $schedule['overdue'] - $schedule['soon'],
+                'unscheduled' => $active - $schedule['scheduled'],
             ],
-            'task' => ['activity' => $this->activity($query, $now)],
-            'project' => [
-                'timeline' => [
-                    'overdue' => $schedule['overdue'],
-                    'soon' => $schedule['soon'],
-                    'later' => $schedule['scheduled'] - $schedule['overdue'] - $schedule['soon'],
-                    'unscheduled' => $active - $schedule['scheduled'],
-                ],
-            ],
-        };
+        ];
 
         $usage->recordDashboardVisit($request);
 
@@ -76,6 +73,7 @@ class DashboardController extends Controller
             'summary' => ['total' => $total, 'active' => $active, 'done' => $done, 'overdue' => $schedule['overdue']],
             'statuses' => $statuses,
             'deadlines' => $schedule['items'],
+            'activity' => $this->activity($query, $now, includeCompleted: $type !== 'project'),
             ...$details,
         ]);
     }
@@ -115,7 +113,15 @@ class DashboardController extends Controller
         $limit = $now->startOfDay()->addDays(7);
         $before = (clone $query)->where(fn (Builder $rows) => $this->deadlineBefore($rows, $date, $timestamp, $limit));
         $overdue = (clone $before)->where(fn (Builder $rows) => $this->deadlineBefore($rows, $date, $timestamp, $now))->count();
-        $soon = $type === 'project' ? (clone $before)->count() - $overdue : null;
+        $soon = $type !== 'ticket' ? (clone $before)->count() - $overdue : null;
+        $scheduled = $type !== 'ticket'
+            ? (clone $query)->where(function (Builder $rows) use ($date, $timestamp) {
+                $rows->whereNotNull($date);
+                if ($timestamp) {
+                    $rows->orWhereNotNull($timestamp);
+                }
+            })->count()
+            : null;
 
         // Date-only deadlines expire at the end of the day.
         if ($timestamp) {
@@ -154,7 +160,7 @@ class DashboardController extends Controller
         return [
             'overdue' => $overdue,
             'soon' => $soon,
-            'scheduled' => $type === 'project' ? (clone $query)->whereNotNull($date)->count() : null,
+            'scheduled' => $scheduled,
             'items' => $items,
         ];
     }
@@ -194,19 +200,35 @@ class DashboardController extends Controller
         return $counts;
     }
 
-    private function activity(Builder $query, CarbonImmutable $now): array
+    private function ticketResolutionSla(Builder $query, CarbonImmutable $now): array
+    {
+        $sla = SlaClock::expression($query, 'ticket');
+        $rows = WorkflowStatus::filterStatus(clone $query, WorkflowStatus::DONE)
+            ->selectRaw("CASE WHEN completed_at IS NULL THEN 'missing' ELSE ($sla) END AS sla_status, COUNT(*) AS aggregate", [$now])
+            ->groupBy('sla_status')->toBase()->pluck('aggregate', 'sla_status');
+
+        return [
+            'met' => (int) ($rows['met'] ?? 0),
+            'breached' => (int) ($rows['breached'] ?? 0),
+            'missing' => (int) ($rows['missing'] ?? 0),
+        ];
+    }
+
+    private function activity(Builder $query, CarbonImmutable $now, bool $includeCompleted): array
     {
         $start = $now->startOfMonth()->subMonths(5);
         $months = array_map(fn (int $offset) => $start->addMonths($offset), range(0, 5));
         $created = $this->monthlyCounts(clone $query, 'created_at', $months, $now);
-        $completed = $this->monthlyCounts(WorkflowStatus::filterStatus(clone $query, WorkflowStatus::DONE), 'completed_at', $months, $now);
+        $completed = $includeCompleted
+            ? $this->monthlyCounts(WorkflowStatus::filterStatus(clone $query, WorkflowStatus::DONE), 'completed_at', $months, $now)
+            : null;
 
         return array_map(fn (CarbonImmutable $month, int $index) => [
             'key' => $month->format('Y-m'),
             'month' => $month->translatedFormat('M'),
             'label' => $month->translatedFormat('F Y'),
             'created' => (int) $created->{"month_$index"},
-            'completed' => (int) $completed->{"month_$index"},
+            ...($completed ? ['completed' => (int) $completed->{"month_$index"}] : []),
         ], $months, array_keys($months));
     }
 

@@ -109,8 +109,8 @@
         <div class="panel-heading">
           <span class="panel-icon material-icons" aria-hidden="true">date_range</span>
           <div class="panel-copy">
-            <h2 id="timeline-heading">{{ label('project.timeline') }}</h2>
-            <p>{{ label('project.timelineDescription') }}</p>
+            <h2 id="timeline-heading">{{ label(workspace + '.timeline') }}</h2>
+            <p>{{ label(workspace + '.timelineDescription') }}</p>
           </div>
         </div>
         <dl class="timeline-grid">
@@ -121,7 +121,7 @@
             :class="'timeline-cell--' + bucket.key"
             :style="{ '--entry-order': index, '--scheduled-share': percent(timeline[bucket.key], summary.active) + '%' }"
           >
-            <dt><span class="material-icons" aria-hidden="true">{{ bucket.icon }}</span>{{ label('project.' + bucket.key) }}</dt>
+            <dt><span class="material-icons" aria-hidden="true">{{ bucket.icon }}</span>{{ label('schedule.' + bucket.key) }}</dt>
             <dd>
               {{ formatNumber(timeline[bucket.key]) }}
               <span class="timeline-track" aria-hidden="true"></span>
@@ -138,14 +138,12 @@
             <p>{{ label('allStatuses') }}</p>
           </div>
         </div>
-        <template v-if="summary.total">
-          <div class="status-strip" aria-hidden="true">
-            <span
-              v-for="status in visibleStatuses"
-              :key="status.key"
-              :class="'status--' + status.key"
-              :style="{ flexGrow: status.count }"
-            ></span>
+        <div v-if="summary.total" class="status-content">
+          <div class="status-donut" :style="{ '--status-segments': statusSegments }" aria-hidden="true">
+            <div>
+              <strong>{{ formatNumber(summary.total) }}</strong>
+              <span>{{ label('total') }}</span>
+            </div>
           </div>
           <dl class="status-list">
             <div v-for="status in statuses" :key="status.key" :class="['status--' + status.key, { 'status-empty': !status.count }]">
@@ -153,10 +151,33 @@
               <dd>{{ formatNumber(status.count) }}</dd>
             </div>
           </dl>
-        </template>
+        </div>
         <div v-else class="empty-panel">
           <span class="material-icons" aria-hidden="true">inbox</span>
           <p>{{ label(workspace + '.empty') }}</p>
+        </div>
+      </section>
+
+      <section v-if="resolutionSla" class="dashboard-card sla" aria-labelledby="sla-heading">
+        <div class="panel-heading">
+          <span class="panel-icon material-icons" aria-hidden="true">timer</span>
+          <div class="panel-copy">
+            <h2 id="sla-heading">{{ label('ticket.resolutionSla') }}</h2>
+            <p>{{ label('ticket.resolutionSlaDescription') }}</p>
+          </div>
+        </div>
+        <ul v-if="slaTotal" class="bar-list">
+          <li v-for="key in slaBuckets" :key="key">
+            <span>{{ label('ticket.sla.' + key) }}</span>
+            <strong>{{ formatNumber(resolutionSla[key]) }}</strong>
+            <span class="bar-track" aria-hidden="true">
+              <span :class="'sla--' + key" :style="{ width: percent(resolutionSla[key], slaTotal) + '%' }"></span>
+            </span>
+          </li>
+        </ul>
+        <div v-else class="empty-panel">
+          <span class="material-icons" aria-hidden="true">timer</span>
+          <p>{{ label('ticket.noResolved') }}</p>
         </div>
       </section>
 
@@ -200,11 +221,11 @@
             <p>{{ label('ticket.priorityDescription') }}</p>
           </div>
         </div>
-        <ul v-if="summary.active" class="priority-list">
+        <ul v-if="summary.active" class="bar-list">
           <li v-for="priority in visiblePriorities" :key="priority">
             <span>{{ label('ticket.' + priority) }}</span>
             <strong>{{ formatNumber(priorities[priority]) }}</strong>
-            <span class="priority-track" aria-hidden="true">
+            <span class="bar-track" aria-hidden="true">
               <span :class="'priority--' + priority" :style="{ width: percent(priorities[priority], summary.active) + '%' }"></span>
             </span>
           </li>
@@ -231,6 +252,7 @@ const props = defineProps({
   deadlines: { type: Array, required: true },
   activity: { type: Array, default: null },
   priorities: { type: Object, default: null },
+  resolutionSla: { type: Object, default: null },
   timeline: { type: Object, default: null },
 })
 
@@ -260,15 +282,15 @@ const timelineBuckets = [
   { key: 'later', icon: 'date_range' },
   { key: 'unscheduled', icon: 'event_busy' },
 ]
-const activitySeries = ['created', 'completed']
+const activitySeries = computed(() => props.workspace === 'project' ? ['created'] : ['created', 'completed'])
 const activityRanges = [3, 6]
 const activityRange = ref(6)
 const selectedMonthKey = ref(null)
-const hasRecordedActivity = computed(() => props.activity?.some(month => month.created || month.completed))
+const hasRecordedActivity = computed(() => props.activity?.some(month => activitySeries.value.some(series => month[series])))
 const chartMonths = computed(() => props.activity?.slice(-activityRange.value) ?? [])
 const selectedMonth = computed(() => chartMonths.value.find(month => month.key === selectedMonthKey.value)
   ?? chartMonths.value.at(-1))
-const activityPeak = computed(() => Math.max(0, ...chartMonths.value.flatMap(month => [month.created, month.completed])))
+const activityPeak = computed(() => Math.max(0, ...chartMonths.value.flatMap(month => activitySeries.value.map(series => month[series]))))
 const chartTicks = computed(() => {
   const rawStep = Math.max(1, activityPeak.value / 4)
   const magnitude = 10 ** Math.floor(Math.log10(rawStep))
@@ -277,9 +299,19 @@ const chartTicks = computed(() => {
 })
 const monthSummary = month => [
   month.label,
-  ...activitySeries.map(series => label(props.workspace + '.' + series) + ' ' + formatNumber(month[series])),
+  ...activitySeries.value.map(series => label(props.workspace + '.' + series) + ' ' + formatNumber(month[series])),
 ].join(', ')
-const visibleStatuses = computed(() => props.statuses.filter(status => status.count))
+const statusSegments = computed(() => {
+  let offset = 0
+  const segments = props.statuses.filter(status => status.count > 0).map(status => {
+    const start = percent(offset, props.summary.total)
+    offset += status.count
+    return `var(--status-${status.key}) ${start}% ${percent(offset, props.summary.total)}%`
+  })
+  return ['var(--track) 0%', ...segments].join(', ')
+})
+const slaBuckets = ['met', 'breached', 'missing']
+const slaTotal = computed(() => slaBuckets.reduce((total, key) => total + (props.resolutionSla?.[key] ?? 0), 0))
 const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   .filter(key => key !== 'other' || props.priorities?.other))
 </script>
@@ -300,6 +332,13 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   --completed: #187665;
   --warning: #a34822;
   --warning-bg: #fff1e8;
+  --status-new: #5e82e6;
+  --status-in_progress: #bd7a20;
+  --status-confirmation: #a457bd;
+  --status-revision: #7e6ad8;
+  --status-done: #299681;
+  --status-on_hold: #7b8ca9;
+  --status-cancelled: #cf5c67;
   display: grid;
   gap: clamp(.85rem, 1.6vw, 1.25rem);
   max-width: 80rem;
@@ -471,13 +510,14 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 
 .dashboard-grid {
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  grid-template-areas: 'activity statuses' 'deadlines priorities';
+  grid-template-areas: 'activity statuses' 'sla priorities' 'deadlines deadlines';
 }
-.workspace-dashboard--task .dashboard-grid { grid-template-areas: 'deadlines statuses' 'activity activity'; }
-.workspace-dashboard--project .dashboard-grid { grid-template-areas: 'timeline statuses' 'deadlines deadlines'; }
+.workspace-dashboard--task .dashboard-grid { grid-template-areas: 'activity statuses' 'timeline deadlines'; }
+.workspace-dashboard--project .dashboard-grid { grid-template-areas: 'timeline statuses' 'activity deadlines'; }
 .activity { grid-area: activity; }
 .timeline { grid-area: timeline; }
 .statuses { grid-area: statuses; }
+.sla { grid-area: sla; }
 .deadlines { grid-area: deadlines; }
 .priorities { grid-area: priorities; }
 .panel-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .75rem; margin-bottom: 1.2rem; }
@@ -515,9 +555,43 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .empty-panel .material-icons { padding: .5rem; border-radius: .75rem; background: var(--header); color: var(--accent); font-size: 1.3rem; }
 .activity .empty-panel { min-height: 14rem; }
 
-.status-strip { display: flex; gap: 3px; height: .72rem; overflow: hidden; border-radius: 1rem; background: var(--track); }
-.status-strip span { flex-basis: 0; min-width: 2px; background: var(--status-color); }
-.status-list { display: grid; margin: .7rem 0 0; }
+.status-content { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .8rem 1.1rem; }
+.status-donut {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: clamp(6.6rem, 8.65vw, 9.4rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.status-donut::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--track) conic-gradient(var(--status-segments));
+  content: '';
+}
+.status-donut > div {
+  position: absolute;
+  inset: 14%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.status-donut strong {
+  color: var(--text);
+  font-size: clamp(1rem, 1.65vw, 1.65rem);
+  font-weight: 750;
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.status-donut span { color: var(--muted); font-size: .7rem; }
+.status-list { display: grid; flex: 1 1 9.25rem; margin: 0; }
 .status-list > div { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding: .48rem .15rem; }
 .status-list > div + div { border-top: 1px solid color-mix(in srgb, var(--line) 68%, transparent); }
 .status-list dt, .status-list dd { margin: 0; font-size: .83rem; }
@@ -532,13 +606,13 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 }
 .status-empty dd { background: var(--track); color: var(--muted); }
 .status-dot { flex-shrink: 0; width: .57rem; height: .57rem; border-radius: 50%; background: var(--status-color); }
-.status--new { --status-color: #5e82e6; }
-.status--in_progress { --status-color: #bd7a20; }
-.status--confirmation { --status-color: #a457bd; }
-.status--revision { --status-color: #7e6ad8; }
-.status--done { --status-color: #299681; }
-.status--on_hold { --status-color: #7b8ca9; }
-.status--cancelled { --status-color: #cf5c67; }
+.status--new { --status-color: var(--status-new); }
+.status--in_progress { --status-color: var(--status-in_progress); }
+.status--confirmation { --status-color: var(--status-confirmation); }
+.status--revision { --status-color: var(--status-revision); }
+.status--done { --status-color: var(--status-done); }
+.status--on_hold { --status-color: var(--status-on_hold); }
+.status--cancelled { --status-color: var(--status-cancelled); }
 
 .range-switch {
   display: flex;
@@ -702,15 +776,16 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .deadline-flag { display: table; margin: 0 0 .18rem auto; padding: .08rem .35rem; border-radius: .35rem; background: var(--warning-bg); font-weight: 700; }
 .deadline-arrow { font-size: 1.05rem; }
 
-.priority-list { display: grid; gap: .85rem; margin: 0; padding: 0; list-style: none; }
-.priority-list li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .3rem .5rem; color: var(--muted); font-size: .83rem; }
-.priority-list strong { color: var(--text); font-weight: 700; }
-.priority-track { grid-column: 1 / -1; height: .32rem; overflow: hidden; border-radius: 1rem; background: var(--track); }
-.priority-track span { display: block; height: 100%; border-radius: inherit; background: var(--priority); }
-.priority--high { --priority: #cf5c67; }
-.priority--medium { --priority: #bd7a20; }
-.priority--low { --priority: #5e82e6; }
-.priority--other { --priority: #7b8ca9; }
+.bar-list { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.bar-list li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .4rem .5rem; color: var(--muted); font-size: .86rem; }
+.bar-list strong { color: var(--text); font-weight: 700; }
+.bar-track { grid-column: 1 / -1; height: .55rem; overflow: hidden; border-radius: 1rem; background: var(--track); }
+.bar-track span { display: block; height: 100%; border-radius: inherit; background: var(--bar-color); }
+.priority--high, .sla--breached { --bar-color: var(--status-cancelled); }
+.priority--medium { --bar-color: var(--status-in_progress); }
+.priority--low { --bar-color: var(--status-new); }
+.priority--other, .sla--missing { --bar-color: var(--status-on_hold); }
+.sla--met { --bar-color: var(--status-done); }
 
 @media (prefers-reduced-motion: no-preference) {
   .workspace-dashboard { --motion-ease: cubic-bezier(.22, 1, .36, 1); }
@@ -722,8 +797,7 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   .stat { animation-delay: calc(55ms + var(--entry-order) * 35ms); }
   .dashboard-grid > section { animation-delay: var(--panel-delay, 170ms); }
   .statuses { --panel-delay: 210ms; }
-  .priorities, .deadlines, .workspace-dashboard--task .activity { --panel-delay: 250ms; }
-  .workspace-dashboard--task .deadlines { --panel-delay: 170ms; }
+  .sla, .priorities, .deadlines, .workspace-dashboard--task .timeline, .workspace-dashboard--project .activity { --panel-delay: 250ms; }
   .timeline-cell { animation-delay: calc(225ms + var(--entry-order) * 35ms); }
 
   .chart-months li { --bar-delay: calc(var(--panel-delay, 170ms) + 85ms + var(--entry-order) * 24ms); }
@@ -731,10 +805,10 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
     transform-origin: center bottom;
     animation: dashboard-grow-up 540ms var(--motion-ease) var(--bar-delay) backwards;
   }
-  .status-strip {
-    animation: dashboard-reveal 540ms var(--motion-ease) calc(var(--panel-delay) + 85ms) backwards;
+  .status-donut::before {
+    animation: dashboard-donut-in 560ms var(--motion-ease) calc(var(--panel-delay) + 85ms) backwards;
   }
-  .priority-track > span, .timeline-track::before {
+  .bar-track > span, .timeline-track::before {
     transform-origin: left center;
     animation: dashboard-grow-across 480ms var(--motion-ease) calc(var(--panel-delay, 170ms) + 110ms) backwards;
   }
@@ -753,19 +827,18 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 }
 @keyframes dashboard-grow-up { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes dashboard-grow-across { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes dashboard-reveal {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
+@keyframes dashboard-donut-in {
+  from { opacity: 0; transform: scale(.9) rotate(-18deg); }
+  to { opacity: 1; transform: scale(1) rotate(0); }
 }
 
 @media (max-width: 820px) {
   .dashboard-grid, .workspace-dashboard--task .dashboard-grid, .workspace-dashboard--project .dashboard-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: none;
   }
-  .dashboard-grid > section { grid-area: auto; }
-  .workspace-dashboard--task .deadlines { grid-row: 1; }
-  .workspace-dashboard--task .activity { grid-row: 3; }
+  .dashboard-grid { grid-template-areas: 'activity' 'statuses' 'sla' 'priorities' 'deadlines'; }
+  .workspace-dashboard--task .dashboard-grid { grid-template-areas: 'activity' 'statuses' 'timeline' 'deadlines'; }
+  .workspace-dashboard--project .dashboard-grid { grid-template-areas: 'timeline' 'statuses' 'activity' 'deadlines'; }
   .dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
 }
 
