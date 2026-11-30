@@ -53,7 +53,7 @@
       <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
         <slot :users="visibleUsers" />
         <p v-if="!visibleUsers.length && (visibleUnits.length || !hasTabs)" role="status" class="text-sm text-slate-400">
-          {{ $t(hasTabs ? 'No matching users.' : emptyText) }}
+          {{ $t(emptyResultText) }}
         </p>
       </div>
     </div>
@@ -108,8 +108,12 @@ const units = computed(() => {
 });
 
 const activeUnits = computed(() => activeTab.value === 'plant' ? plants.value : units.value);
-const activeUnit = computed(() => activeUnits.value.get(unitKey(selectedUnit.value))
-  ?? (hasTabs.value ? activeUnits.value.values().next().value : undefined));
+const activeUnit = computed(() => activeUnits.value.get(unitKey(selectedUnit.value)));
+const emptyResultText = computed(() => {
+  if (!hasTabs.value) return props.emptyText;
+  if (activeUnit.value || keyword.value) return 'No matching users.';
+  return 'Select a Unit/Plant to see its members.';
+});
 
 const searchResults = computed(() => {
   const query = keyword.value;

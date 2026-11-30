@@ -1153,6 +1153,7 @@ const selectedPicDetails = computed(() => picMembers.value
 function toggleAgentDropdown() {
   agentDropdownOpen.value = !agentDropdownOpen.value;
   if (agentDropdownOpen.value) {
+    if (isCreate.value) activeAgentUnit.value = '';
     picDropdownOpen.value = false;
   }
 }
@@ -1160,6 +1161,7 @@ function toggleAgentDropdown() {
 function togglePicDropdown() {
   picDropdownOpen.value = !picDropdownOpen.value;
   if (picDropdownOpen.value) {
+    if (isCreate.value) activePicUnit.value = '';
     agentDropdownOpen.value = false;
   }
 }
