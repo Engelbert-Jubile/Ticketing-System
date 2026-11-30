@@ -643,6 +643,7 @@ class TicketController extends Controller
                 'minTicketDate' => now()->toDateString(),
                 'allowedStatuses' => $allowedStatuses,
                 'unitOptions' => $unitOptions,
+                'plantOptions' => UserUnitOptions::groups()['plant'],
             ],
         ]);
     }

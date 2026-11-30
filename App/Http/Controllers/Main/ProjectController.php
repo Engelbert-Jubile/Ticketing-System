@@ -592,6 +592,7 @@ class ProjectController extends Controller
                 'lockStatus' => $statusLock,
                 'allowedStatuses' => $allowedStatuses,
                 'unitOptions' => $unitOptions,
+                'plantOptions' => UserUnitOptions::groups()['plant'],
             ],
         ]);
     }
@@ -616,10 +617,17 @@ class ProjectController extends Controller
         $workflowStatuses = WorkflowStatus::all();
         $statusIds = Status::pluck('id')->all();
 
-        $validated = $request->validate($this->projectFormRules($workflowStatuses, $statusIds, true));
-
-        $this->ensurePicPresence($validated['project_pics'] ?? []);
-        $team = $this->resolveProjectTeam($validated['project_pics'] ?? []);
+        $validated = $request->validate([
+            ...$this->projectFormRules($workflowStatuses, $statusIds, true),
+            'update_pic_only' => ['sometimes', 'boolean'],
+        ]);
+        $updatePicOnly = (bool) ($validated['update_pic_only'] ?? false);
+        $members = $validated['project_pics'] ?? [];
+        if ($updatePicOnly) {
+            $members = array_filter($members, fn ($member) => ($member['role_type'] ?? 'pic') !== 'agent');
+        }
+        $this->ensurePicPresence($members);
+        $team = $this->resolveProjectTeam($members);
         $validated['project_pics'] = $team['entries'];
 
         if (! empty($validated['description'])) {
@@ -654,16 +662,18 @@ class ProjectController extends Controller
             'project_no' => $validated['project_no'],
             'start_date' => $this->parseDate($startRaw),
             'end_date' => $this->parseDate($endRaw),
-            'agent_id' => $team['agent_id'],
             'assigned_id' => $team['assigned_id'],
         ];
+        if (! $updatePicOnly) {
+            $projectData['agent_id'] = $team['agent_id'];
+        }
 
         if ($planningProvided && $hasPlanningColumn) {
             $projectData['planning'] = ! empty($planningRows) ? $planningRows : null;
         }
 
         $viewer = $request->user();
-        $update = DB::transaction(function () use ($project, $projectData, $validated, $projectStatusId, $viewer): ?array {
+        $update = DB::transaction(function () use ($project, $projectData, $validated, $projectStatusId, $viewer, $updatePicOnly): ?array {
             $current = Project::lockForUpdate()->findOrFail($project->id);
             $previousStatus = WorkflowStatus::normalize($current->status);
             if ($projectData['status'] !== $previousStatus && ! $current->canUserSetStatus($viewer, $projectData['status'])) {
@@ -674,7 +684,7 @@ class ProjectController extends Controller
             }
 
             $current->update($projectData);
-            $this->syncProjectRelations($current, $validated, $projectStatusId);
+            $this->syncProjectRelations($current, $validated, $projectStatusId, $updatePicOnly);
 
             return [$current->unsetRelations(), $previousStatus];
         });
@@ -794,7 +804,7 @@ class ProjectController extends Controller
         ];
     }
 
-    private function syncProjectRelations(Project $project, array $validated, string $projectStatusId): void
+    private function syncProjectRelations(Project $project, array $validated, string $projectStatusId, bool $updatePicOnly = false): void
     {
         $picMap = $project->pics()
             ->where('role_type', 'pic')
@@ -803,7 +813,11 @@ class ProjectController extends Controller
             ->all();
 
         if (array_key_exists('project_pics', $validated)) {
-            $project->pics()->delete();
+            $members = $project->pics();
+            if ($updatePicOnly) {
+                $members->where(fn ($query) => $query->whereNull('role_type')->orWhere('role_type', '!=', 'agent'));
+            }
+            $members->delete();
             $picMap = [];
 
             foreach ($validated['project_pics'] ?? [] as $picData) {

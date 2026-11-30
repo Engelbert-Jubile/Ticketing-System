@@ -139,45 +139,32 @@
                   class="absolute left-0 right-0 top-full mt-2 z-[9999] w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
                   style="width:100%;min-width:100%;max-width:100%;box-sizing:border-box;"
                 >
-                  <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+                  <AssignmentUnitFilter
+                    v-slot="{ users: visibleUsers }"
+                    :unit-options="meta.unitOptions"
+                    :plant-options="meta.plantOptions"
+                    :users="userOptions"
+                  >
                     <button
-                      v-for="unit in allUnits"
-                      :key="`requester-unit-${unit}`"
+                      v-for="option in visibleUsers"
+                      :key="`requester-option-${option.id}`"
                       type="button"
-                      class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                      :class="activeRequesterUnit === unit
-                        ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-500/10 dark:text-blue-200'
-                        : 'border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600 dark:border-slate-700 dark:text-slate-300'"
-                      @click="activeRequesterUnit = unit"
+                      class="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm text-left shadow-sm transition hover:border-blue-400 dark:border-slate-700"
+                      :class="form.requester_id === option.id ? 'border-blue-400 dark:border-blue-500' : ''"
+                      @click="setRequesterSelection(option.id)"
                     >
-                      {{ unit }}
-                    </button>
-                  </div>
-                  <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
-                    <template v-if="activeRequesterUnit">
-                      <button
-                        v-for="option in activeRequesterList"
-                        :key="`req-option-${option.id}`"
-                        type="button"
-                        class="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm text-left shadow-sm transition hover:border-blue-400 dark:border-slate-700"
-                        :class="form.requester_id === option.id ? 'border-blue-400 dark:border-blue-500' : ''"
-                        @click="setRequesterSelection(option.id)"
+                      <div class="space-y-0.5">
+                        <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
+                        <p class="text-xs text-slate-400">{{ option.email || '-' }}</p>
+                      </div>
+                      <span
+                        class="material-icons text-base"
+                        :class="form.requester_id === option.id ? 'text-blue-500' : 'text-transparent'"
                       >
-                        <div class="space-y-0.5">
-                          <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
-                          <p class="text-xs text-slate-400">{{ option.email || '—' }}</p>
-                        </div>
-                        <span
-                          class="material-icons text-base"
-                          :class="form.requester_id === option.id ? 'text-blue-500' : 'text-transparent'"
-                        >
-                          check
-                        </span>
-                      </button>
-                      <p v-if="!activeRequesterList.length" class="text-sm text-slate-400">{{ $t("Belum ada requester pada unit ini.") }}</p>
-                    </template>
-                    <p v-else class="text-sm text-slate-400">{{ $t("Pilih unit untuk melihat requester.") }}</p>
-                  </div>
+                        check
+                      </span>
+                    </button>
+                  </AssignmentUnitFilter>
                 </div>
               </transition>
             </div>
@@ -190,98 +177,12 @@
           <p v-if="form.errors.requester_id" class="mt-1 text-xs text-red-500">{{ form.errors.requester_id }}</p>
         </div>
         <div class="md:col-span-2">
-          <div class="grid gap-6 lg:grid-cols-2">
-            <div ref="agentCardRef" class="relative overflow-visible rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Agent") }}</p>
-                  <p class="text-xs text-slate-400">{{ $t("Pilih beberapa agent lalu tandai yang utama.") }}</p>
-                </div>
-                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  {{ agentSelections.length ? $t(':count agent dipilih', { count: agentSelections.length }) : $t("Belum ada pilihan") }}
-                </span>
-              </div>
-              <div class="relative mt-3 w-full">
-                <button
-                  type="button"
-                  class="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  :class="agentDropdownOpen ? 'border-blue-400 dark:border-blue-500' : ''"
-                  @click="toggleAgentDropdown"
-                >
-                  <div class="flex flex-1 flex-wrap gap-1.5">
-                    <span
-                      v-for="person in selectedAgentDetails"
-                      :key="`chip-agent-${person.id}`"
-                      class="inline-flex items-center gap-1 rounded-lg border border-blue-200/70 bg-white px-2 py-1 text-xs font-medium text-blue-700 dark:border-blue-500/40 dark:bg-slate-900/70 dark:text-blue-200"
-                    >
-                      {{ person.label }}
-                      <button type="button" class="text-slate-400 transition hover:text-rose-500" @click.stop="removeAgentSelection(person.id)">
-                        <span class="material-icons text-[13px]">close</span>
-                      </button>
-                    </span>
-                    <span v-if="!selectedAgentDetails.length" class="text-xs font-normal text-slate-400">{{ $t("Belum ada agent dipilih") }}</span>
-                  </div>
-                  <span class="material-icons text-base text-slate-400 transition duration-200" :class="agentDropdownOpen ? 'rotate-180 text-blue-500' : ''">expand_more</span>
-                </button>
-                <transition name="fade-scale">
-                  <div
-                    v-if="agentDropdownOpen"
-                    class="absolute left-0 right-0 top-full mt-2 z-[9999] w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
-                    :class="agentDropdownOpen ? 'border-blue-400 dark:border-blue-500' : ''"
-                  >
-                    <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-                      <button
-                        v-for="unit in allUnits"
-                        :key="`agent-unit-${unit}`"
-                        type="button"
-                      class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                      :class="activeAgentUnit === unit ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-500/10 dark:text-blue-200' : 'border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600 dark:border-slate-700 dark:text-slate-300'"
-                      @click="activeAgentUnit = unit"
-                    >
-                      {{ unit }}
-                    </button>
-                  </div>
-                  <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
-                    <label
-                      v-for="option in activeAgentList"
-                      :key="`agent-option-${option.id}`"
-                      class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-blue-400 dark:border-slate-700"
-                    >
-                      <div class="flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          class="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                          :checked="isAgentSelected(option.id)"
-                          @change="toggleAgentSelection(option.id)"
-                        />
-                        <div>
-                          <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
-                          <p class="text-xs text-slate-400">{{ option.email || '—' }} · {{ option.unit || unitPlaceholderLabel }}</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        class="rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition"
-                        :class="agentPrimary === normalizeSelectionId(option.id) ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-100' : 'text-slate-400 hover:text-blue-500'"
-                        @click.stop="setAgentPrimary(option.id)"
-                      >
-                        {{ agentPrimary === normalizeSelectionId(option.id) ? $t("Utama") : $t("Jadikan Utama") }}
-                      </button>
-                    </label>
-                    <p v-if="!activeAgentList.length" class="text-sm text-slate-400">{{ $t("Belum ada agent pada unit ini.") }}</p>
-                    </div>
-                  </div>
-                </transition>
-              </div>
-              <p class="mt-2 text-xs text-slate-400">{{ agentSelections.length ? $t(':count agent terhubung', { count: agentSelections.length }) : $t("Belum ada agent terpilih") }}</p>
-              <p v-if="form.errors.agent_id" class="mt-2 text-xs text-red-500">{{ form.errors.agent_id }}</p>
-            </div>
-
+          <div class="grid w-full gap-6 items-stretch">
             <div ref="picCardRef" class="relative overflow-visible rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Penanggung Jawab Utama") }}</p>
-                  <p class="text-xs text-slate-400">{{ $t("Pilih PIC utama dari berbagai unit.") }}</p>
+                  <p class="text-xs text-slate-400">{{ $t('Select the primary assignee from any Unit/Plant.') }}</p>
                 </div>
                 <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {{ picSelections.length ? $t(':count PIC dipilih', { count: picSelections.length }) : $t("Belum ada pilihan") }}
@@ -289,9 +190,9 @@
               </div>
               <div class="relative mt-3 w-full">
                 <button
+                  ref="picTriggerRef"
                   type="button"
                   class="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 shadow-sm transition hover:border-emerald-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  :class="picDropdownOpen ? 'border-emerald-400 dark:border-emerald-500' : ''"
                   @click="togglePicDropdown"
                 >
                   <div class="flex flex-1 flex-wrap gap-1.5">
@@ -311,51 +212,48 @@
                 </button>
                 <transition name="fade-scale">
                   <div
+                    ref="picDropdownRef"
                     v-if="picDropdownOpen"
-                    class="absolute left-0 right-0 top-full mt-2 z-[9999] w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
-                    :class="picDropdownOpen ? 'border-emerald-400 dark:border-emerald-500' : ''"
+                    class="absolute left-0 right-0 z-[9999] w-full min-w-full max-w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl box-border dark:border-slate-700 dark:bg-slate-900"
+                    :class="picDropdownPlacement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'"
+                    :style="picDropdownStyle"
                   >
-                    <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-                      <button
-                        v-for="unit in allUnits"
-                        :key="`pic-unit-${unit}`"
-                        type="button"
-                      class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                      :class="activePicUnit === unit ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-500/10 dark:text-emerald-200' : 'border-slate-200 text-slate-500 hover:border-emerald-300 hover:text-emerald-600 dark:border-slate-700 dark:text-slate-300'"
-                      @click="activePicUnit = unit"
+                    <AssignmentUnitFilter
+                      v-slot="{ users: visibleUsers }"
+                      :unit-options="meta.unitOptions"
+                      :plant-options="meta.plantOptions"
+                      :users="userOptions"
+                      emerald
+                      autofocus
+                      :style="{ maxHeight: `${picDropdownMaxHeight}px` }"
                     >
-                      {{ unit }}
-                    </button>
-                  </div>
-                  <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
-                    <label
-                      v-for="option in activePicList"
-                      :key="`pic-option-${option.id}`"
-                      class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-emerald-400 dark:border-slate-700"
-                    >
-                      <div class="flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          class="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                          :checked="isPicSelected(option.id)"
-                          @change="togglePicSelection(option.id)"
-                        />
-                        <div>
-                          <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
-                          <p class="text-xs text-slate-400">{{ option.email || '—' }} · {{ option.unit || unitPlaceholderLabel }}</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        class="rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition"
-                        :class="picPrimary === normalizeSelectionId(option.id) ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-100' : 'text-slate-400 hover:text-emerald-500'"
-                        @click.stop="setPicPrimary(option.id)"
+                      <label
+                        v-for="option in visibleUsers"
+                        :key="`pic-option-${option.id}`"
+                        class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-emerald-400 dark:border-slate-700"
                       >
-                        {{ picPrimary === normalizeSelectionId(option.id) ? $t("Utama") : $t("Jadikan Utama") }}
-                      </button>
-                    </label>
-                    <p v-if="!activePicList.length" class="text-sm text-slate-400">{{ $t("Belum ada PIC pada unit ini.") }}</p>
-                    </div>
+                        <div class="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            class="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            :checked="isPicSelected(option.id)"
+                            @change="togglePicSelection(option.id)"
+                          />
+                          <div>
+                            <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
+                            <p class="text-xs text-slate-400">{{ option.email || '-' }} | {{ option.unit || unitPlaceholderLabel }}</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          class="rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition"
+                          :class="picPrimary === normalizeSelectionId(option.id) ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-100' : 'text-slate-400 hover:text-emerald-500'"
+                          @click.stop="setPicPrimary(option.id)"
+                        >
+                          {{ picPrimary === normalizeSelectionId(option.id) ? $t("Utama") : $t("Jadikan Utama") }}
+                        </button>
+                      </label>
+                    </AssignmentUnitFilter>
                   </div>
                 </transition>
               </div>
@@ -367,23 +265,7 @@
 
         <div class="md:col-span-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-900/60">
           <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Ringkasan Pilihan") }}</h3>
-          <div class="mt-3 grid gap-3 sm:grid-cols-2">
-            <div class="rounded-xl border border-blue-200/60 bg-white p-3 dark:border-blue-500/30 dark:bg-slate-900">
-              <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-blue-700 dark:text-blue-200">
-                <span class="material-icons text-base">groups</span>
-                <span>{{ $t("Agent (") }}{{ selectedAgentDetails.length }})</span>
-              </div>
-              <div class="flex flex-wrap gap-1">
-                <span
-                  v-for="person in selectedAgentDetails"
-                  :key="`summary-agent-${person.id}`"
-                  class="text-xs rounded-md border border-blue-200 bg-white px-2 py-0.5 text-blue-600 dark:border-blue-400/40 dark:bg-slate-900 dark:text-blue-100"
-                >
-                  {{ person.label }}
-                </span>
-                <span v-if="!selectedAgentDetails.length" class="text-xs text-slate-400">{{ $t("Belum ada data") }}</span>
-              </div>
-            </div>
+          <div class="mt-3 grid gap-3">
             <div class="rounded-xl border border-emerald-200/60 bg-white p-3 dark:border-emerald-500/30 dark:bg-slate-900">
               <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-200">
                 <span class="material-icons text-base">verified_user</span>
@@ -400,8 +282,8 @@
                 <span v-if="!selectedPicDetails.length" class="text-xs text-slate-400">{{ $t("Belum ada data") }}</span>
               </div>
             </div>
+            <p v-if="form.errors.assigned_user_ids" class="mt-2 text-xs text-red-500">{{ form.errors.assigned_user_ids }}</p>
           </div>
-          <p v-if="form.errors.assigned_user_ids" class="mt-2 text-xs text-red-500">{{ form.errors.assigned_user_ids }}</p>
         </div>
       </section>
 
@@ -497,12 +379,13 @@ import TicketConfirmationFields from "../../Components/TicketConfirmationFields.
 import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import { Link, useForm } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import route from '@/utils/resolveRoute';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
 import FileUploaderPond from '@/Components/FileUploaderPond.vue';
 import RichTextQuill from '@/Components/RichTextQuill.vue';
 import FancySelect from '@/Components/FancySelect.vue';
+import AssignmentUnitFilter from '@/Components/AssignmentUnitFilter.vue';
 import { localizedAttachmentFilterOptions } from '@/utils/attachmentFilters';
 
 const props = defineProps({
@@ -542,7 +425,6 @@ const form = useForm({
   status: props.ticket.status ?? 'new',
   due_at: toInputDateTime(props.ticket.due_at),
   requester_id: props.ticket.requester_id ?? null,
-  agent_id: props.ticket.agent_id ?? null,
   assigned_id: props.ticket.assigned_id ?? null,
   assigned_user_ids: props.ticket.assigned_user_ids ?? [],
   attachments: [],
@@ -630,77 +512,25 @@ const userLookup = computed(() => {
 });
 
 const unitPlaceholderLabel = uiText("Unit Tidak Tercatat");
-const metaUnitOptions = computed(() => {
-  const raw = props.meta?.unitOptions;
-  if (Array.isArray(raw)) {
-    return raw.filter(unit => typeof unit === 'string' && unit.trim() !== '');
-  }
-  return [];
-});
-
-const allUnits = computed(() => {
-  const set = new Set(metaUnitOptions.value);
-  userOptions.value.forEach(option => {
-    const unit = typeof option.unit === 'string' && option.unit.trim() !== '' ? option.unit.trim() : unitPlaceholderLabel;
-    set.add(unit);
-  });
-  if (!set.size) {
-    set.add(unitPlaceholderLabel);
-  }
-  return Array.from(set);
-});
-
-const agentsByUnit = computed(() => {
-  const map = {};
-  allUnits.value.forEach(unit => {
-    map[unit] = [];
-  });
-  userOptions.value.forEach(option => {
-    const key = typeof option.unit === 'string' && option.unit.trim() !== '' ? option.unit.trim() : unitPlaceholderLabel;
-    if (!map[key]) {
-      map[key] = [];
-    }
-    map[key].push(option);
-  });
-  return map;
-});
-const requestersByUnit = computed(() => {
-  const map = {};
-  allUnits.value.forEach(unit => {
-    map[unit] = [];
-  });
-  userOptions.value.forEach(option => {
-    const key = typeof option.unit === 'string' && option.unit.trim() !== '' ? option.unit.trim() : unitPlaceholderLabel;
-    if (!map[key]) {
-      map[key] = [];
-    }
-    map[key].push(option);
-  });
-  return map;
-});
-
-const agentCardRef = ref(null);
 const picCardRef = ref(null);
+const picTriggerRef = ref(null);
+const picDropdownRef = ref(null);
+const picDropdownPlacement = ref('bottom');
+const picDropdownStyle = ref({});
+const picDropdownMaxHeight = ref(320);
 const requesterCardRef = ref(null);
 const requesterTriggerRef = ref(null);
 const requesterDropdownRef = ref(null);
-const agentDropdownOpen = ref(false);
 const picDropdownOpen = ref(false);
 const requesterDropdownOpen = ref(false);
-const activeAgentUnit = ref('');
-const activePicUnit = ref('');
-const activeRequesterUnit = ref(null);
 
-const agentSelections = ref([]);
 const picSelections = ref([]);
-const agentPrimary = ref(form.agent_id ?? null);
 const picPrimary = ref(form.assigned_id ?? null);
 const requesterOptions = computed(() => userOptions.value.map(option => ({
   ...option,
   label: formatUserOptionLabel(option),
 })));
 const selectedRequester = computed(() => requesterOptions.value.find(option => option.id === form.requester_id) || null);
-const activeRequesterList = computed(() => requestersByUnit.value[activeRequesterUnit.value] ?? []);
 const scrollToTop = () => {
   if (typeof window === 'undefined' || typeof window.scrollTo !== 'function') {
     return;
@@ -729,16 +559,6 @@ const normalizeSelectionId = value => {
   return null;
 };
 
-const activeAgentList = computed(() => agentsByUnit.value[activeAgentUnit.value] ?? []);
-const activePicList = computed(() => agentsByUnit.value[activePicUnit.value] ?? []);
-
-const selectedAgentDetails = computed(() => {
-  const lookup = userLookup.value;
-  return agentSelections.value
-    .map(id => lookup.get(String(normalizeSelectionId(id))))
-    .filter(Boolean);
-});
-
 const selectedPicDetails = computed(() => {
   const lookup = userLookup.value;
   return picSelections.value
@@ -746,52 +566,22 @@ const selectedPicDetails = computed(() => {
     .filter(Boolean);
 });
 
-const isAgentSelected = id => agentSelections.value
-  .map(normalizeSelectionId)
-  .includes(normalizeSelectionId(id));
 const isPicSelected = id => picSelections.value
   .map(normalizeSelectionId)
   .includes(normalizeSelectionId(id));
 
 const syncAssignedUsers = () => {
-  const merged = Array.from(new Set([
-    ...agentSelections.value.map(normalizeSelectionId),
-    ...picSelections.value.map(normalizeSelectionId),
-  ])).filter(value => value !== null && value !== '');
-  form.assigned_user_ids = merged;
+  form.assigned_user_ids = Array.from(new Set(picSelections.value.map(normalizeSelectionId)))
+    .filter(value => value !== null && value !== '');
 };
 
-watch(allUnits, units => {
-  if (!units.length) {
-    activeAgentUnit.value = '';
-    activePicUnit.value = '';
-    activeRequesterUnit.value = null;
-    return;
-  }
-  if (!units.includes(activeAgentUnit.value)) {
-    activeAgentUnit.value = units[0];
-  }
-  if (!units.includes(activePicUnit.value)) {
-    activePicUnit.value = units[0];
-  }
-  if (activeRequesterUnit.value && !units.includes(activeRequesterUnit.value)) {
-    activeRequesterUnit.value = null;
-  }
-}, { immediate: true });
+watch(picDropdownOpen, open => {
+  if (open) nextTick(positionPicDropdown);
+});
 
-watch(agentSelections, value => {
-  const normalized = value.map(normalizeSelectionId).filter(val => val !== null && val !== '');
-  if (normalized.length !== value.length) {
-    agentSelections.value = normalized;
-    return;
-  }
-  if (!normalized.length) {
-    agentPrimary.value = null;
-  } else if (!normalized.includes(normalizeSelectionId(agentPrimary.value))) {
-    agentPrimary.value = normalized[0];
-  }
-  syncAssignedUsers();
-}, { deep: true });
+watch(requesterDropdownOpen, open => {
+  if (open) nextTick(() => syncDropdownWidth(requesterTriggerRef, requesterDropdownRef));
+});
 
 watch(picSelections, value => {
   const normalized = value.map(normalizeSelectionId).filter(val => val !== null && val !== '');
@@ -806,14 +596,6 @@ watch(picSelections, value => {
   }
   syncAssignedUsers();
 }, { deep: true });
-
-watch(agentPrimary, value => {
-  const normalized = normalizeSelectionId(value);
-  if (normalized && !agentSelections.value.map(normalizeSelectionId).includes(normalized)) {
-    return;
-  }
-  form.agent_id = normalized ?? null;
-}, { immediate: true });
 
 watch(picPrimary, value => {
   const normalized = normalizeSelectionId(value);
@@ -830,18 +612,6 @@ watch(selectedAttachmentFilter, () => {
   uploaderRef.value?.reset();
 });
 
-function toggleAgentSelection(rawId) {
-  const id = normalizeSelectionId(rawId);
-  if (id === null || id === '') return;
-  const set = new Set(agentSelections.value.map(normalizeSelectionId));
-  if (set.has(id)) {
-    set.delete(id);
-  } else {
-    set.add(id);
-  }
-  agentSelections.value = Array.from(set);
-}
-
 function togglePicSelection(rawId) {
   const id = normalizeSelectionId(rawId);
   if (id === null || id === '') return;
@@ -854,15 +624,6 @@ function togglePicSelection(rawId) {
   picSelections.value = Array.from(set);
 }
 
-function removeAgentSelection(rawId) {
-  const id = normalizeSelectionId(rawId);
-  if (id === null) return;
-  agentSelections.value = agentSelections.value.filter(value => normalizeSelectionId(value) !== id);
-  if (normalizeSelectionId(agentPrimary.value) === id) {
-    agentPrimary.value = agentSelections.value[0] ?? null;
-  }
-}
-
 function removePicSelection(rawId) {
   const id = normalizeSelectionId(rawId);
   if (id === null) return;
@@ -870,16 +631,6 @@ function removePicSelection(rawId) {
   if (normalizeSelectionId(picPrimary.value) === id) {
     picPrimary.value = picSelections.value[0] ?? null;
   }
-}
-
-function setAgentPrimary(rawId) {
-  const id = normalizeSelectionId(rawId);
-  if (id === null) return;
-  if (!isAgentSelected(id)) {
-    toggleAgentSelection(id);
-  }
-  agentPrimary.value = id;
-  form.agent_id = id;
 }
 
 function setPicPrimary(rawId) {
@@ -898,41 +649,51 @@ function setRequesterSelection(rawId) {
   requesterDropdownOpen.value = false;
 }
 
-function toggleAgentDropdown() {
-  agentDropdownOpen.value = !agentDropdownOpen.value;
-  if (agentDropdownOpen.value) {
-    picDropdownOpen.value = false;
-    requesterDropdownOpen.value = false;
-    if (!activeAgentUnit.value && allUnits.value.length) {
-      activeAgentUnit.value = allUnits.value[0];
-    }
-  }
+const syncDropdownWidth = (triggerRef, dropdownRef) => {
+  const trigger = triggerRef?.value;
+  const dropdown = dropdownRef?.value;
+  if (!trigger || !dropdown) return;
+  const { width } = trigger.getBoundingClientRect();
+  dropdown.style.width = `${width}px`;
+  dropdown.style.minWidth = `${width}px`;
+  dropdown.style.maxWidth = `${width}px`;
+};
+
+function positionPicDropdown() {
+  syncDropdownWidth(picTriggerRef, picDropdownRef);
+  const trigger = picTriggerRef?.value;
+  if (!trigger) return;
+  const rect = trigger.getBoundingClientRect();
+  const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+  const spaceBelow = Math.max(viewportHeight - rect.bottom - 16, 160);
+  const spaceAbove = Math.max(rect.top - 16, 160);
+  const openUpward = spaceBelow < 340 && spaceAbove > spaceBelow;
+  picDropdownPlacement.value = openUpward ? 'top' : 'bottom';
+  picDropdownStyle.value = {
+    width: `${rect.width}px`,
+    minWidth: `${rect.width}px`,
+    maxWidth: `${rect.width}px`,
+  };
+  const availableSpace = openUpward ? spaceAbove : spaceBelow;
+  picDropdownMaxHeight.value = Math.min(availableSpace - 34, 448);
 }
 
 function togglePicDropdown() {
   picDropdownOpen.value = !picDropdownOpen.value;
   if (picDropdownOpen.value) {
-    agentDropdownOpen.value = false;
     requesterDropdownOpen.value = false;
-    if (!activePicUnit.value && allUnits.value.length) {
-      activePicUnit.value = allUnits.value[0];
-    }
   }
 }
 
 function toggleRequesterDropdown() {
   requesterDropdownOpen.value = !requesterDropdownOpen.value;
   if (requesterDropdownOpen.value) {
-    agentDropdownOpen.value = false;
     picDropdownOpen.value = false;
   }
 }
 
 function handleOutsideClick(event) {
   const target = event.target;
-  if (agentDropdownOpen.value && agentCardRef.value && !agentCardRef.value.contains(target)) {
-    agentDropdownOpen.value = false;
-  }
   if (picDropdownOpen.value && picCardRef.value && !picCardRef.value.contains(target)) {
     picDropdownOpen.value = false;
   }
@@ -941,17 +702,19 @@ function handleOutsideClick(event) {
   }
 }
 
+const handleResize = () => {
+  if (picDropdownOpen.value) {
+    positionPicDropdown();
+  }
+  if (requesterDropdownOpen.value) {
+    syncDropdownWidth(requesterTriggerRef, requesterDropdownRef);
+  }
+};
+
 function initializeAssignmentSelections() {
   const baseAssigned = Array.isArray(form.assigned_user_ids)
     ? form.assigned_user_ids.map(normalizeSelectionId).filter(val => val !== null && val !== '')
     : [];
-
-  const agentSeed = new Set(baseAssigned);
-  const agentId = normalizeSelectionId(form.agent_id);
-  if (agentId !== null && agentId !== '') {
-    agentSeed.add(agentId);
-  }
-  agentSelections.value = Array.from(agentSeed);
 
   const picSeed = new Set(baseAssigned);
   const assignedId = normalizeSelectionId(form.assigned_id);
@@ -960,7 +723,6 @@ function initializeAssignmentSelections() {
   }
   picSelections.value = Array.from(picSeed);
 
-  agentPrimary.value = agentId ?? (agentSelections.value[0] ?? null);
   picPrimary.value = assignedId ?? (picSelections.value[0] ?? null);
 
   syncAssignedUsers();
@@ -969,11 +731,15 @@ function initializeAssignmentSelections() {
 onMounted(() => {
   scrollToTop();
   window.addEventListener('click', handleOutsideClick, true);
+  window.addEventListener('resize', handleResize);
+  window.addEventListener('scroll', handleResize, true);
   initializeAssignmentSelections();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('click', handleOutsideClick, true);
+  window.removeEventListener('resize', handleResize);
+  window.removeEventListener('scroll', handleResize, true);
 });
 
 const formatUserOptionLabel = option => {
@@ -1044,7 +810,7 @@ const sanitizeDateTime = value => {
 };
 
 function prepareSubmission() {
-  ['requester_id', 'agent_id', 'assigned_id'].forEach(field => {
+  ['requester_id', 'assigned_id'].forEach(field => {
     form[field] = normalizeNumber(form[field]);
   });
 

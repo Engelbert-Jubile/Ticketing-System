@@ -109,11 +109,11 @@
             </div>
             <div>
               <h2>{{ $t("Tim Project") }}</h2>
-              <p>{{ $t("Kelola agent dan PIC yang terlibat.") }}</p>
+              <p>{{ $t(isCreate ? 'Kelola agent dan PIC yang terlibat.' : 'Manage project assignees.') }}</p>
             </div>
           </div>
-          <div class="grid gap-6 lg:grid-cols-2">
-            <div ref="agentCardRef" class="relative z-20 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <div class="grid gap-6" :class="{ 'lg:grid-cols-2': isCreate }">
+            <div v-if="isCreate" ref="agentCardRef" class="relative z-20 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Agent") }}</p>
@@ -123,7 +123,7 @@
                   {{ agentMembers.length ? $t(':count agent dipilih', { count: agentMembers.length }) : $t("Belum ada pilihan") }}
                 </span>
               </div>
-              <p class="mt-2 text-xs text-slate-400">{{ $t(isCreate ? 'Select a Unit/Plant to see its members.' : 'Pilih unit untuk melihat daftar anggota.') }}</p>
+              <p class="mt-2 text-xs text-slate-400">{{ $t('Select a Unit/Plant to see its members.') }}</p>
               <div class="relative mt-3 w-full">
                 <button
                   type="button"
@@ -238,13 +238,13 @@
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Penanggung Jawab Utama") }}</p>
-                  <p class="text-xs text-slate-400">{{ $t(isCreate ? 'Select the primary assignee from any Unit/Plant.' : 'Pilih PIC utama dari berbagai unit.') }}</p>
+                  <p class="text-xs text-slate-400">{{ $t('Select the primary assignee from any Unit/Plant.') }}</p>
                 </div>
                 <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {{ picMembers.length ? $t(':count PIC dipilih', { count: picMembers.length }) : $t("Belum ada pilihan") }}
                 </span>
               </div>
-              <p class="mt-2 text-xs text-slate-400">{{ $t(isCreate ? 'Select a Unit/Plant to see its members.' : 'Pilih unit untuk melihat daftar anggota.') }}</p>
+              <p class="mt-2 text-xs text-slate-400">{{ $t('Select a Unit/Plant to see its members.') }}</p>
               <div class="relative mt-3 w-full">
                 <button
                   type="button"
@@ -359,8 +359,8 @@
           </div>
           <div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-900/60">
             <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Ringkasan Pilihan") }}</h3>
-            <div class="mt-3 grid gap-3 sm:grid-cols-2">
-              <div class="rounded-xl border border-blue-200/60 bg-white p-3 dark:border-blue-500/30 dark:bg-slate-900">
+            <div class="mt-3 grid gap-3" :class="{ 'sm:grid-cols-2': isCreate }">
+              <div v-if="isCreate" class="rounded-xl border border-blue-200/60 bg-white p-3 dark:border-blue-500/30 dark:bg-slate-900">
                 <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-blue-700 dark:text-blue-200">
                   <span class="material-icons text-base">shield_person</span>
                   <span>{{ $t("Agent (") }}{{ selectedAgentDetails.length }})</span>
@@ -397,7 +397,7 @@
             </div>
           </div>
           <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            {{ $t("Minimal satu PIC wajib ditetapkan. Agent bertindak sebagai penanggung jawab utama project.") }}
+            {{ $t(isCreate ? 'Minimal satu PIC wajib ditetapkan. Agent bertindak sebagai penanggung jawab utama project.' : 'Minimal satu PIC wajib dipilih untuk project.') }}
           </p>
         </section>
 
@@ -962,13 +962,14 @@ function enforcePrimary(list, role) {
 }
 
 const initialTeamMembers = props.project.pics?.length
-  ? props.project.pics.map(item => normalizeMember(item))
+  ? props.project.pics.map(normalizeMember).filter(member => isCreate.value || member.role_type === ROLE_PIC)
   : [];
 
 enforcePrimary(initialTeamMembers, ROLE_AGENT);
 enforcePrimary(initialTeamMembers, ROLE_PIC);
 
 const form = useForm({
+  ...(isCreate.value ? {} : { update_pic_only: true }),
   title: props.project.title ?? '',
   project_no: props.project.project_no ?? '',
   status: props.project.status ?? workflowStatusOptions.value[0]?.id ?? 'new',
@@ -1161,7 +1162,7 @@ function toggleAgentDropdown() {
 function togglePicDropdown() {
   picDropdownOpen.value = !picDropdownOpen.value;
   if (picDropdownOpen.value) {
-    if (isCreate.value) activePicUnit.value = '';
+    activePicUnit.value = '';
     agentDropdownOpen.value = false;
   }
 }
