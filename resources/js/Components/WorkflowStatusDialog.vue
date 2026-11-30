@@ -16,7 +16,7 @@
             :aria-label="$t('Status tujuan')" :placeholder="$t('Pilih transisi yang tersedia')"
             required :disabled="busy" class="mt-2" />
           <TicketConfirmationFields v-if="needsEvidence" v-model:note="note" v-model:evidence="evidence"
-            class="mt-4" :disabled="busy" />
+            class="mt-4" :disabled="busy" @update:ready="evidenceReady = $event" @image-processing="imageProcessing = $event" />
         </template>
         <p v-if="error" role="alert" class="mt-3 text-sm text-rose-600">{{ error }}</p>
         <div class="mt-6 flex justify-end gap-3"><button type="button" :disabled="busy" class="rounded-lg border px-4 py-2" @click="close">{{ $t('Batal') }}</button><SaveButton :disabled="busy || !canSave" :processing="busy">{{ rejecting ? $t('Tolak') : $t('Simpan Perubahan') }}</SaveButton></div>
@@ -38,14 +38,16 @@ const status = ref(''), busy = ref(false), error = ref(''), panel = ref(null)
 const reason = ref('')
 const note = ref('')
 const evidence = ref([])
+const evidenceReady = ref(false)
+const imageProcessing = ref(false)
 const needsEvidence = computed(() => !props.rejecting && props.item.type === 'ticket' && status.value === 'confirmation')
 const canSave = computed(() => props.rejecting
   ? Boolean(reason.value.trim())
-  : Boolean(status.value && (!needsEvidence.value || (note.value.trim() && evidence.value.length))))
+  : Boolean(status.value && (!needsEvidence.value || (evidenceReady.value && !imageProcessing.value))))
 let previousFocus, previousOverflow
 const close = () => { if (!busy.value) emit('close') }
 const trapFocus = event => {
-  const items = [...panel.value.querySelectorAll('button:not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled)')]
+  const items = [...panel.value.querySelectorAll('button:not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled), [contenteditable="true"]')]
   const first = items[0], last = items.at(-1)
   if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.value)) { event.preventDefault(); last?.focus() }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }

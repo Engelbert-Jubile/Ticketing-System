@@ -40,6 +40,9 @@
         <div>
           <dt class="font-semibold text-slate-500 dark:text-slate-400">{{ $t("Deadline") }}</dt>
           <dd>{{ formatDate(ticket.timeline?.due_at, true) }}</dd>
+          <dd v-if="meta.canEditDeadline">
+            <a :href="`${ticket.links.edit}#ticket-deadline`" class="text-xs text-blue-600 hover:underline dark:text-blue-400">{{ $t('Ubah deadline') }}</a>
+          </dd>
         </div>
         <div>
           <dt class="font-semibold text-slate-500 dark:text-slate-400">{{ $t("Mulai dikerjakan") }}</dt>
@@ -121,21 +124,7 @@
         </li>
       </ul>
     </article>
-    <section v-if="ticket.confirmations?.length" class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
-      <h2 class="font-semibold">{{ $t("Bukti konfirmasi") }}</h2>
-      <article v-for="entry in ticket.confirmations" :key="entry.id" class="mt-3 space-y-2 border-t pt-3 dark:border-slate-700">
-        <time class="text-xs text-slate-500">{{ formatDate(entry.created_at, true) }}</time>
-        <p class="whitespace-pre-wrap break-words text-sm">{{ entry.note }}</p>
-        <ul class="space-y-2 text-sm text-slate-600 dark:text-slate-400">
-          <li v-for="file in entry.evidence" :key="file.id" class="flex flex-wrap items-center gap-2">
-            <a :href="file.view_url" target="_blank" rel="noopener" class="text-blue-600 hover:underline dark:text-blue-400">{{ $t("Lihat") }}</a>
-            <span class="text-slate-400">·</span>
-            <a :href="file.download_url" class="text-blue-600 hover:underline dark:text-blue-400">{{ $t("Unduh") }}</a>
-            <span>{{ file.name }}</span>
-          </li>
-        </ul>
-      </article>
-    </section>
+    <TicketProgressHistory :confirmations="ticket.confirmations" :deadline-changes="ticket.deadline_changes" />
 
     <TicketCollaboration :key="ticket.id" :ticket-id="ticket.id" />
   </div>
@@ -146,6 +135,7 @@ import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import StatusPill from '@/Components/StatusPill.vue';
 import TicketCollaboration from '@/Components/TicketCollaboration.vue';
+import TicketProgressHistory from '@/Components/TicketProgressHistory.vue';
 
 
 const props = defineProps({

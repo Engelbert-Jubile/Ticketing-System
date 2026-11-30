@@ -14,6 +14,8 @@ const props = defineProps({
   modelValue: { type: String, default: '' },
   placeholder: { type: String, default: () => uiText("Tulis deskripsi di sini…") },
   inlineImages: { type: Boolean, default: false },
+  disabled: Boolean,
+  ariaLabel: String,
   toolbar: {
     type: Array,
     default: () => [
@@ -33,8 +35,8 @@ const container = ref(null);
 const imageError = ref('');
 const imageTagPattern = /<img(?=[\s/>])/i;
 const imageFormats = ['image/png', 'image/jpeg'];
-const imageLimit = 'Maksimal 5 gambar dengan total ukuran 4 MB di deskripsi.';
-const imageFormatError = 'Tempel gambar JPG atau PNG yang valid ke deskripsi.';
+const imageLimit = 'Maksimal 5 gambar dengan total ukuran 4 MB.';
+const imageFormatError = 'Tempel gambar JPG atau PNG yang valid.';
 let quillInstance = null;
 let Delta;
 let readingImages = false;
@@ -53,7 +55,7 @@ function readImage(file) {
 
 async function handlePaste(event) {
   const editor = quillInstance;
-  if (!props.inlineImages || !editor?.root.contains(event.target) || !event.clipboardData) return;
+  if (props.disabled || !props.inlineImages || !editor?.root.contains(event.target) || !event.clipboardData) return;
 
   const { clipboardData } = event;
   const files = Array.from(clipboardData.files).filter(file => file.type.startsWith('image/'));
@@ -97,7 +99,7 @@ async function handlePaste(event) {
       }
 
       const src = sources.shift() ?? insert.image;
-      if (/^data:image\/(png|jpeg);base64,|^\/ticket-description-images\//i.test(src)) {
+      if (/^data:image\/(png|jpeg);base64,/i.test(src)) {
         pasted.insert({ image: src }, attributes);
       } else {
         imageError.value = imageFormatError;
@@ -135,10 +137,12 @@ onMounted(async () => {
   quillInstance = new Quill(container.value, {
     theme: 'snow',
     placeholder: props.placeholder,
+    readOnly: props.disabled,
     modules: {
       toolbar: props.toolbar,
     },
   });
+  if (props.ariaLabel) quillInstance.root.setAttribute('aria-label', props.ariaLabel);
 
   if (props.modelValue) {
     quillInstance.clipboard.dangerouslyPasteHTML(props.modelValue);
@@ -169,12 +173,15 @@ watch(
   }
 );
 
+watch(() => props.disabled, disabled => quillInstance?.enable(!disabled));
+
 onBeforeUnmount(() => {
   if (quillInstance) {
     quillInstance.off('text-change');
     quillInstance.off('selection-change');
     quillInstance = null;
   }
+  if (readingImages) emit('image-processing', false);
 });
 </script>
 

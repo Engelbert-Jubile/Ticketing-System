@@ -551,12 +551,16 @@ class TicketController extends Controller
         $this->loadTicketDetailRelations($ticket);
 
         $backUrl = $this->resolveBackUrl($request, routeLocale('tickets.report'));
-        $detail = $this->transformTicketDetail($ticket, $backUrl);
+        $detail = [
+            ...$this->transformTicketDetail($ticket, $backUrl),
+            ...$this->lifecycle->history($ticket),
+        ];
 
         return Inertia::render('Tickets/Show', [
             'ticket' => $detail,
             'meta' => [
                 'backUrl' => $backUrl,
+                'canEditDeadline' => $this->lifecycle->canEditDeadline($ticket, $request->user()),
             ],
         ]);
     }
@@ -640,6 +644,7 @@ class TicketController extends Controller
                 'lockStatus' => empty($allowedStatuses),
                 'lockCoreFields' => $lockCoreFields,
                 'canEditDeadline' => $this->lifecycle->canEditDeadline($ticket, $viewer),
+                'requiresDeadlineReason' => ! $ticket->isRequester($viewer),
                 'minTicketDate' => now()->toDateString(),
                 'allowedStatuses' => $allowedStatuses,
                 'unitOptions' => $unitOptions,
@@ -691,7 +696,6 @@ class TicketController extends Controller
         $backTo = $this->resolveBackUrl($request, routeLocale('tickets.report'));
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:100'],
-            'description' => ['nullable', 'string', 'max:'.TicketDescriptionImages::MAX_REQUEST_LENGTH],
             'reason' => ['nullable', 'string', 'max:255'],
             'letter_no' => ['nullable', 'string', 'max:255'],
             'priority' => ['sometimes', 'required', Rule::in($this->priorities())],
@@ -702,32 +706,27 @@ class TicketController extends Controller
             'assigned_user_ids' => ['nullable', 'array'],
             'assigned_user_ids.*' => ['integer', 'exists:users,id'],
             'due_at' => ['sometimes', 'required', 'date'],
-            'confirmation_note' => ['nullable', 'string', 'max:4000'],
-            'evidence' => ['nullable', 'array', 'max:10'],
-            'evidence.*' => ['uuid', 'distinct'],
+            'deadline_reason' => ['nullable', 'string', 'max:1000'],
+            ...TicketLifecycle::confirmationRules(),
             'attachments' => ['nullable', 'array'],
             'attachments.*' => ['string'],
         ]);
 
-        [$ticket, $previousStatus, $previousAssigned] = $this->descriptionImages->transaction(function ($trackWrite) use ($ticket, $data, $actor) {
+        [$ticket, $previousStatus, $previousAssigned, $deadlineChange] = DB::transaction(function () use ($ticket, $data, $actor) {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
             $current->load('assignedUsers');
             $previousStatus = $current->status;
             $previousAssigned = $this->collectTicketAssignedIds($current);
-            $fields = \Illuminate\Support\Arr::only($data, ['title', 'description', 'reason', 'letter_no', 'priority', 'requester_id', 'agent_id', 'assigned_id']);
+            $fields = \Illuminate\Support\Arr::only($data, ['title', 'reason', 'letter_no', 'priority', 'requester_id', 'agent_id', 'assigned_id']);
             if (! $this->userCanSelectRequester($actor)) {
                 unset($fields['requester_id']);
                 if ($current->isRequester($actor) || $current->isAgent($actor)) {
                     unset($fields['title'], $fields['priority']);
                 }
             }
-            if (array_key_exists('description', $fields)) {
-                $description = $this->descriptionImages->save($this->sanitizeDescription((string) $fields['description']), $current, $trackWrite);
-                $fields['description'] = $fields['description'] === null ? null : $description;
-            }
-            if (isset($data['due_at'])) {
-                $this->lifecycle->changeDeadline($current, $actor, $this->parseDeadline($data['due_at']));
-            }
+            $deadlineChange = isset($data['due_at'])
+                ? $this->lifecycle->changeDeadline($current, $actor, $this->parseDeadline($data['due_at']), $data['deadline_reason'] ?? null)
+                : null;
             if (isset($data['status'])) {
                 $this->lifecycle->changeStatus($current, $actor, $data['status'], $data);
             }
@@ -739,11 +738,14 @@ class TicketController extends Controller
             }
             $current->fill($fields)->save();
 
-            return [$current->load('assignedUsers'), $previousStatus, $previousAssigned];
+            return [$current->load('assignedUsers'), $previousStatus, $previousAssigned, $deadlineChange];
         });
 
         $notifier = app(WorkItemNotifier::class);
         $notifier->notifyStatusChanged($ticket, $previousStatus, $actor);
+        if ($deadlineChange?->reason !== null) {
+            $notifier->notifyTicketDeadlineChanged($ticket, $deadlineChange->reason, $actor);
+        }
         $this->attachments->adoptFromServerIds($data['attachments'] ?? $request->input('attachment_ids'), $ticket);
         $assignedDiff = array_values(array_diff($this->collectTicketAssignedIds($ticket), $previousAssigned));
         if ($assignedDiff) {
@@ -775,11 +777,7 @@ class TicketController extends Controller
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
         abort_unless(in_array($status, WorkflowStatus::all(), true), 422, __('Status tidak valid.'));
-        $input = $request->validate([
-            'confirmation_note' => ['nullable', 'string', 'max:4000'],
-            'evidence' => ['nullable', 'array', 'max:10'],
-            'evidence.*' => ['uuid', 'distinct'],
-        ]);
+        $input = $request->validate(TicketLifecycle::confirmationRules());
         [$ticket, $previousStatus] = DB::transaction(function () use ($ticket, $status, $request, $input): array {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
             $previous = $current->status;
@@ -1176,12 +1174,6 @@ class TicketController extends Controller
     private function loadTicketDetailRelations(Ticket $ticket): void
     {
         $ticket->load(['attachments', 'requester', 'agent', 'assignedUsers']);
-
-        if (! $ticket->relationLoaded('confirmations')
-            && Schema::hasTable('ticket_confirmations')
-            && Schema::hasColumn('attachments', 'ticket_confirmation_id')) {
-            $ticket->load(['confirmations' => fn ($query) => $query->with('evidence')->latest('id')]);
-        }
     }
 
     private function reportValueLabel(?string $value): string
@@ -1349,17 +1341,6 @@ class TicketController extends Controller
                 'view_url' => $this->attachmentRoute('attachments.view', $attachment),
                 'download_url' => $this->attachmentRoute('attachments.download', $attachment),
             ])->values()->all(),
-            'confirmations' => ($ticket->relationLoaded('confirmations') ? $ticket->confirmations : collect())->map(fn ($confirmation) => [
-                'id' => $confirmation->id,
-                'note' => $confirmation->note,
-                'created_at' => $this->toIsoString($confirmation->created_at),
-                'evidence' => $confirmation->evidence->map(fn ($attachment) => [
-                    'id' => $attachment->id,
-                    'name' => $attachment->original_name,
-                    'view_url' => $this->attachmentRoute('attachments.view', $attachment),
-                    'download_url' => $this->attachmentRoute('attachments.download', $attachment),
-                ])->all(),
-            ])->all(),
             'links' => [
                 'index' => $this->normalizeInternalUrl(route('tickets.report', ['locale' => app()->getLocale()])),
                 'edit' => route('tickets.edit', [

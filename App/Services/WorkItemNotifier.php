@@ -102,6 +102,25 @@ class WorkItemNotifier
         $this->dispatch($users, 'assigned', $payload, $actor);
     }
 
+    public function notifyTicketDeadlineChanged(Ticket $ticket, string $reason, User $actor): void
+    {
+        $requester = User::find($ticket->requester_id ?: $ticket->created_by);
+        if (! $requester || (int) $requester->id === (int) $actor->id) {
+            return;
+        }
+
+        $this->dispatch(collect([$requester]), 'deadline_changed', [
+            ...$this->workItemContext($ticket),
+            'icon' => 'schedule',
+            'db_title' => __('Deadline tiket diubah'),
+            'db_message' => __(':title · :deadline · :reason', [
+                'title' => $ticket->title,
+                'deadline' => $this->formatDateTime($ticket->deadline()),
+                'reason' => $reason,
+            ]),
+        ], $actor, false);
+    }
+
     public function notifyTaskCreated(Task $task, array $assigneeIds = [], ?User $actor = null, bool $sendMail = true): void
     {
         $task->loadMissing(

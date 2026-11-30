@@ -92,9 +92,9 @@
 
 
         <div class="md:col-span-2 grid gap-4 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60 sm:grid-cols-3">
-          <div>
-            <label for="ticket-deadline" class="block text-sm font-semibold">{{ $t("Deadline") }}</label>
-            <DatePickerFlatpickr v-if="meta.canEditDeadline" id="ticket-deadline" v-model="form.due_at"
+          <div id="ticket-deadline" class="scroll-mt-24">
+            <label for="ticket-due-at" class="block text-sm font-semibold">{{ $t("Deadline") }}</label>
+            <DatePickerFlatpickr v-if="meta.canEditDeadline" id="ticket-due-at" v-model="form.due_at"
               :config="dateConfig" :placeholder="$t('Pilih tanggal & waktu')" />
             <p v-else class="mt-1 text-sm">{{ formatDate(ticket.deadline_at) }}</p>
             <p v-if="meta.canEditDeadline" class="mt-1 text-xs text-slate-500">{{ $t('Deadline dapat diubah dalam 48 jam sejak tiket dibuat dan sebelum tenggat.') }}</p>
@@ -108,11 +108,19 @@
             <p class="text-sm font-semibold">{{ $t("Mulai dikerjakan") }}</p>
             <p class="mt-1 text-sm">{{ formatDate(ticket.worked_on_at) }}</p>
           </div>
+          <div v-if="deadlineChanged && meta.requiresDeadlineReason" class="sm:col-span-3">
+            <label for="ticket-deadline-reason" class="block text-sm font-semibold">{{ $t('Alasan perubahan deadline') }}</label>
+            <textarea id="ticket-deadline-reason" v-model="form.deadline_reason" required maxlength="1000" rows="2"
+              class="mt-1 w-full rounded-lg border-slate-300 bg-white text-sm dark:border-slate-600 dark:bg-slate-900" />
+            <p class="mt-1 text-xs text-slate-500">{{ $t('Alasan ini akan disampaikan kepada requester.') }}</p>
+            <p v-if="form.errors.deadline_reason" role="alert" class="mt-1 text-xs text-red-500">{{ form.errors.deadline_reason }}</p>
+          </div>
         </div>
 
         <TicketConfirmationFields v-if="needsEvidence" class="md:col-span-2"
           v-model:note="form.confirmation_note" v-model:evidence="form.evidence"
-          :errors="form.errors" :disabled="form.processing" />
+          :errors="form.errors" :disabled="form.processing"
+          @update:ready="evidenceReady = $event" @image-processing="evidenceImageProcessing = $event" />
       </section>
 
       <section class="grid gap-4 border-t pt-5 dark:border-slate-700 md:grid-cols-2">
@@ -289,13 +297,11 @@
 
       <section>
         <div class="flex items-center justify-between">
-          <label class="text-sm font-semibold text-slate-600 dark:text-slate-300">{{ $t("Deskripsi") }}</label>
-          <span class="text-xs text-slate-400">{{ $t("Maksimal 20.000 karakter.") }}</span>
+          <h2 class="text-sm font-semibold text-slate-600 dark:text-slate-300">{{ $t("Deskripsi") }}</h2>
+          <span class="text-xs text-slate-500">{{ $t('Deskripsi terkunci setelah tiket dibuat.') }}</span>
         </div>
-        <div class="mt-2 overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-          <RichTextQuill v-model="form.description" inline-images @image-processing="descriptionImageProcessing = $event" />
-        </div>
-        <p v-if="form.errors.description" class="mt-1 text-xs text-red-500">{{ form.errors.description }}</p>
+        <div class="prose prose-sm mt-2 max-w-none break-words rounded-2xl border border-slate-200/80 p-4 dark:prose-invert dark:border-slate-700/60 [&_img]:max-w-full"
+          v-html="ticket.description || '<p>—</p>'"></div>
       </section>
 
       <section class="space-y-3">
@@ -366,7 +372,7 @@
         >
           {{ $t("Batal") }}
         </Link>
-        <SaveButton type="submit" :processing="form.processing" :disabled="descriptionImageProcessing || (needsEvidence && !form.evidence.length)">
+        <SaveButton type="submit" :processing="form.processing" :disabled="needsEvidence && (!evidenceReady || evidenceImageProcessing)">
           {{ $t("Simpan Perubahan") }}
         </SaveButton>
       </div>
@@ -383,7 +389,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect
 import route from '@/utils/resolveRoute';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
 import FileUploaderPond from '@/Components/FileUploaderPond.vue';
-import RichTextQuill from '@/Components/RichTextQuill.vue';
 import FancySelect from '@/Components/FancySelect.vue';
 import AssignmentUnitFilter from '@/Components/AssignmentUnitFilter.vue';
 import { localizedAttachmentFilterOptions } from '@/utils/attachmentFilters';
@@ -418,12 +423,12 @@ const toInputDateTime = value => {
 
 const form = useForm({
   title: props.ticket.title ?? '',
-  description: props.ticket.description ?? '',
   reason: props.ticket.reason ?? '',
   letter_no: props.ticket.letter_no ?? '',
   priority: props.ticket.priority ?? 'medium',
   status: props.ticket.status ?? 'new',
   due_at: toInputDateTime(props.ticket.due_at),
+  deadline_reason: '',
   requester_id: props.ticket.requester_id ?? null,
   assigned_id: props.ticket.assigned_id ?? null,
   assigned_user_ids: props.ticket.assigned_user_ids ?? [],
@@ -433,10 +438,12 @@ const form = useForm({
 });
 
 const needsEvidence = computed(() => form.status === 'confirmation' && props.ticket.status !== 'confirmation');
+const deadlineChanged = computed(() => props.meta.canEditDeadline && form.due_at !== toInputDateTime(props.ticket.due_at));
 const formatDate = value => value ? new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
 const attachmentIds = ref([]);
 const uploadError = ref('');
-const descriptionImageProcessing = ref(false);
+const evidenceReady = ref(false);
+const evidenceImageProcessing = ref(false);
 const attachmentFilterChoices = localizedAttachmentFilterOptions;
 const selectedAttachmentFilter = ref('');
 const activeAttachmentFilter = computed(
@@ -729,7 +736,11 @@ function initializeAssignmentSelections() {
 }
 
 onMounted(() => {
-  scrollToTop();
+  if (window.location.hash === '#ticket-deadline') {
+    nextTick(() => document.getElementById('ticket-deadline')?.scrollIntoView());
+  } else {
+    scrollToTop();
+  }
   window.addEventListener('click', handleOutsideClick, true);
   window.addEventListener('resize', handleResize);
   window.addEventListener('scroll', handleResize, true);
@@ -833,7 +844,7 @@ function prepareSubmission() {
 }
 
 function submit() {
-  if (form.processing || descriptionImageProcessing.value) return;
+  if (form.processing || (needsEvidence.value && (!evidenceReady.value || evidenceImageProcessing.value))) return;
   uploadError.value = '';
   form.clearErrors();
   prepareSubmission();
@@ -849,9 +860,8 @@ function submit() {
     .transform(data => ({
       ...data,
       status: currentStatus !== fallbackStatus ? currentStatus : undefined,
-      due_at: props.meta.canEditDeadline && form.due_at !== toInputDateTime(props.ticket.due_at)
-        ? sanitizeDateTime(form.due_at)
-        : undefined,
+      due_at: deadlineChanged.value ? sanitizeDateTime(form.due_at) : undefined,
+      deadline_reason: deadlineChanged.value && props.meta.requiresDeadlineReason ? data.deadline_reason : undefined,
       confirmation_note: needsEvidence.value ? data.confirmation_note : undefined,
       evidence: needsEvidence.value ? data.evidence : undefined,
     }))

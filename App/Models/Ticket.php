@@ -210,6 +210,11 @@ class Ticket extends Model
         return $this->hasMany(TicketConfirmation::class);
     }
 
+    public function deadlineChanges(): HasMany
+    {
+        return $this->hasMany(TicketDeadlineChange::class);
+    }
+
     public function attachments(): MorphMany
     {
         return $this->morphMany(Attachment::class, 'attachable');

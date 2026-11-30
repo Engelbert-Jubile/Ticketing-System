@@ -103,6 +103,7 @@ resources/js/Components/*
 !resources/js/Components/DraftNotice.vue
 !resources/js/Components/TicketCollaboration.vue
 !resources/js/Components/TicketConfirmationFields.vue
+!resources/js/Components/TicketProgressHistory.vue
 !resources/js/Components/AttachmentPreview.vue
 !resources/js/Components/BrandLogo.vue
 !resources/js/Components/SaveButton.vue

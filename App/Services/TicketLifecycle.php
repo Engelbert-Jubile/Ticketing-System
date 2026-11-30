@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Ticket;
+use App\Models\TicketDeadlineChange;
 use App\Models\TmpUpload;
 use App\Models\User;
 use App\Support\WorkflowStatus;
@@ -14,6 +15,17 @@ use Illuminate\Validation\ValidationException;
 
 class TicketLifecycle
 {
+    public function __construct(private TicketDescriptionImages $images) {}
+
+    public static function confirmationRules(): array
+    {
+        return [
+            'confirmation_note' => ['nullable', 'string', 'max:'.TicketDescriptionImages::MAX_REQUEST_LENGTH],
+            'evidence' => ['nullable', 'array', 'max:10'],
+            'evidence.*' => ['uuid', 'distinct'],
+        ];
+    }
+
     public function changeStatus(Ticket $ticket, User $actor, string $status, array $input = [], bool $rejecting = false): void
     {
         if ($ticket->status === $status) {
@@ -30,6 +42,12 @@ class TicketLifecycle
 
         if ($status === WorkflowStatus::CONFIRMATION) {
             $this->recordConfirmation($ticket, $actor, $input);
+        } elseif ($status === WorkflowStatus::REVISION) {
+            $ticket->confirmations()->create([
+                'status' => WorkflowStatus::REVISION,
+                'user_id' => $actor->id,
+                'note' => trim($input['rejection_reason'] ?? ''),
+            ]);
         }
 
         $ticket->status = $status;
@@ -37,26 +55,71 @@ class TicketLifecycle
 
     public function canEditDeadline(Ticket $ticket, User $actor): bool
     {
-        return $ticket->isRequester($actor)
+        return ($ticket->isRequester($actor) || $ticket->isAgent($actor))
             && ! in_array($ticket->status, [WorkflowStatus::DONE, WorkflowStatus::CANCELLED], true)
             && $ticket->created_at && now()->lte($ticket->created_at->copy()->addHours(48))
             && (! $ticket->deadline() || now()->lt($ticket->deadline()));
     }
 
-    public function changeDeadline(Ticket $ticket, User $actor, Carbon $deadline): void
+    public function changeDeadline(Ticket $ticket, User $actor, Carbon $deadline, ?string $reason = null): ?TicketDeadlineChange
     {
-        if ($ticket->deadline()?->eq($deadline)) {
-            return;
+        $previousDeadline = $ticket->deadline();
+        if ($previousDeadline?->eq($deadline)) {
+            return null;
         }
         if (! $this->canEditDeadline($ticket, $actor)) {
-            throw ValidationException::withMessages(['due_at' => __('Deadline hanya dapat diubah oleh requester dalam 48 jam sejak tiket dibuat dan sebelum tenggat.')]);
+            throw ValidationException::withMessages(['due_at' => __('Deadline dapat diubah oleh requester atau penerima dalam 48 jam sejak tiket dibuat dan sebelum tenggat.')]);
         }
         if ($deadline->lt(now())) {
             throw ValidationException::withMessages(['due_at' => __('Deadline harus berada di masa mendatang.')]);
         }
 
+        $reason = $ticket->isRequester($actor) ? null : trim($reason ?? '');
+        if ($reason === '') {
+            throw ValidationException::withMessages(['deadline_reason' => __('Alasan perubahan deadline wajib diisi.')]);
+        }
+
         $ticket->due_at = $deadline;
         $ticket->due_date = $deadline->toDateString();
+
+        return $ticket->deadlineChanges()->create([
+            'user_id' => $actor->id,
+            'previous_due_at' => $previousDeadline,
+            'due_at' => $deadline,
+            'reason' => $reason,
+        ]);
+    }
+
+    public function history(Ticket $ticket): array
+    {
+        $confirmations = $ticket->confirmations()->with('actor', 'evidence')->oldest('created_at')->oldest('id')->get();
+        $deadlineChanges = $ticket->deadlineChanges()->with('actor')->latest('id')->get();
+        $locale = app()->getLocale();
+
+        return [
+            'confirmations' => $confirmations->map(fn ($entry) => [
+                'id' => $entry->id,
+                'status' => $entry->status,
+                'actor' => $entry->actor?->display_name,
+                'note' => $entry->note,
+                'note_html' => $entry->note_html ? $this->images->forWeb($entry->note_html, $ticket) : null,
+                'created_at' => $entry->created_at?->toIso8601String(),
+                'evidence' => $entry->evidence->map(fn ($file) => [
+                    'id' => $file->id,
+                    'name' => $file->original_name,
+                    'view_url' => route('attachments.view', ['locale' => $locale, 'attachment' => $file]),
+                    'download_url' => route('attachments.download', ['locale' => $locale, 'attachment' => $file]),
+                ])->all(),
+            ])->all(),
+            'deadline_changes' => $deadlineChanges->map(fn ($entry) => [
+                'id' => $entry->id,
+                'actor' => $entry->actor?->display_name,
+                'reason' => $entry->reason,
+                'previous_due_at' => $entry->previous_due_at?->toIso8601String(),
+                'due_at' => $entry->due_at?->toIso8601String(),
+                'created_at' => $entry->created_at?->toIso8601String(),
+            ])->all(),
+        ];
     }
 
     public function closeExpired(): int
@@ -103,18 +166,7 @@ class TicketLifecycle
 
     private function recordConfirmation(Ticket $ticket, User $actor, array $input): void
     {
-        $note = trim($input['confirmation_note'] ?? '');
         $ids = array_values(array_unique($input['evidence'] ?? []));
-        $errors = [];
-        if ($note === '') {
-            $errors['confirmation_note'] = __('Keterangan wajib diisi.');
-        }
-        if ($ids === []) {
-            $errors['evidence'] = __('Lampiran bukti wajib diunggah.');
-        }
-        if ($errors !== []) {
-            throw ValidationException::withMessages($errors);
-        }
 
         $uploads = TmpUpload::query()->whereIn('id', $ids)
             ->where('uploaded_by', $actor->id)->lockForUpdate()->get();
@@ -123,7 +175,17 @@ class TicketLifecycle
             throw ValidationException::withMessages(['evidence' => __('Unggah ulang lampiran bukti yang tidak tersedia.')]);
         }
 
-        $confirmation = $ticket->confirmations()->create(['note' => $note]);
+        $note = $this->images->saveConfirmationNote($input['confirmation_note'] ?? '', $ticket);
+        if ($ids === [] && ! $note['has_images']) {
+            throw ValidationException::withMessages(['evidence' => __('Unggah file bukti atau tempel tangkapan layar di keterangan.')]);
+        }
+
+        $confirmation = $ticket->confirmations()->create([
+            'status' => WorkflowStatus::CONFIRMATION,
+            'user_id' => $actor->id,
+            'note' => $note['text'],
+            'note_html' => $note['html'],
+        ]);
         foreach ($uploads as $upload) {
             // Retain the temporary upload until the transaction commits.
             $extension = pathinfo($upload->path, PATHINFO_EXTENSION);

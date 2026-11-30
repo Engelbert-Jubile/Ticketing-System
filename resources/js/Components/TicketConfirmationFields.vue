@@ -1,12 +1,13 @@
 <template>
   <fieldset class="space-y-3 rounded-xl border border-indigo-200 p-4 dark:border-indigo-800">
     <legend class="px-2 text-sm font-semibold">{{ $t('Bukti konfirmasi') }}</legend>
-    <label class="block text-sm font-medium">
-      {{ $t('Keterangan') }}
-      <textarea :value="note" :disabled="disabled" required maxlength="4000" rows="3"
-        class="mt-1 block w-full rounded-lg border-slate-300 bg-transparent dark:border-slate-600"
-        @input="$emit('update:note', $event.target.value)" />
-    </label>
+    <div>
+      <p class="mb-1 text-sm font-medium">{{ $t('Keterangan') }}</p>
+      <RichTextQuill :model-value="note" :aria-label="$t('Keterangan')" :placeholder="$t('Tulis keterangan atau tempel tangkapan layar…')"
+        :disabled="disabled" inline-images @update:model-value="$emit('update:note', $event)"
+        @image-processing="$emit('image-processing', $event)" />
+    </div>
+    <p class="text-xs text-slate-500">{{ $t('Unggah file bukti atau tempel tangkapan layar di keterangan.') }}</p>
     <p v-if="errors.confirmation_note" role="alert" class="text-sm text-rose-600">{{ errors.confirmation_note }}</p>
     <FileUploaderPond multiple :disabled="disabled"
       :allowed-extensions="['pdf', 'png', 'jpg', 'jpeg', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'rar', 'txt', 'csv']"
@@ -18,8 +19,9 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import FileUploaderPond from './FileUploaderPond.vue'
+import RichTextQuill from './RichTextQuill.vue'
 
 const props = defineProps({
   note: { type: String, default: '' },
@@ -27,8 +29,10 @@ const props = defineProps({
   disabled: Boolean,
   errors: { type: Object, default: () => ({}) },
 })
-const emit = defineEmits(['update:note', 'update:evidence'])
+const emit = defineEmits(['update:note', 'update:evidence', 'update:ready', 'image-processing'])
 const uploadError = ref(false)
+const inlineImage = /<img\s[^>]*\bsrc=["']data:image\/(?:png|jpeg);base64,/i
+watch(() => props.evidence.length > 0 || inlineImage.test(props.note), ready => emit('update:ready', ready), { immediate: true })
 
 function uploaded({ id }) {
   if (id) {

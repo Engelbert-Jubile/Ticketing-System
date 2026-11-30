@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowStage;
+use App\Services\TicketLifecycle;
 use App\Services\WorkItemNotifier;
 use App\Services\WorkflowRuntimeService;
 use App\Support\RoleHelpers;
@@ -194,6 +195,11 @@ class WorkflowController extends Controller
         $subject = $instance->subject;
         $item = $this->itemPayload($subject, $instance, $locale, $request->user(), $taskAssignees);
         $isTicket = $subject instanceof Ticket;
+        if ($isTicket) {
+            $lifecycle = app(TicketLifecycle::class);
+            $item['ticket_history'] = $lifecycle->history($subject);
+            $item['can_edit_deadline'] = $lifecycle->canEditDeadline($subject, $request->user());
+        }
         $targetDate = $item['target_date'] ? Carbon::parse($item['target_date']) : null;
         $finishedAt = $type === 'project'
             ? SlaClock::dates($subject, $type)[1]
@@ -393,9 +399,7 @@ class WorkflowController extends Controller
         $data = $request->validate([
             'status' => ['required_without:rejection_reason', 'nullable', Rule::in(WorkflowStatus::all())],
             'rejection_reason' => ['nullable', 'string', 'max:4000', 'prohibits:status'],
-            'confirmation_note' => ['nullable', 'string', 'max:4000'],
-            'evidence' => ['nullable', 'array', 'max:10'],
-            'evidence.*' => ['uuid', 'distinct'],
+            ...TicketLifecycle::confirmationRules(),
         ]);
         $instance->load(['workflow.stages', 'subject']);
 
@@ -421,7 +425,7 @@ class WorkflowController extends Controller
             }
             $previousStageName = $instance->currentStage?->name;
             if ($subject instanceof Ticket) {
-                app(\App\Services\TicketLifecycle::class)->changeStatus($subject, $actor, $to, $data, $rejecting);
+                app(TicketLifecycle::class)->changeStatus($subject, $actor, $to, $data, $rejecting);
             } else {
                 $subject->status = $to;
                 if ($subject instanceof Project) {
