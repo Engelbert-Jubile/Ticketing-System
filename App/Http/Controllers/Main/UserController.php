@@ -99,7 +99,7 @@ class UserController extends Controller
 
         return Inertia::render('Users/Create', [
             'roles' => $this->formatRoleOptions($allowed),
-            'units' => UserUnitOptions::options(),
+            'unitGroups' => UserUnitOptions::groupedOptions(),
             'meta' => [
                 'canAssignSuperadmin' => in_array('superadmin', $allowed, true),
                 'unitRequired' => ! $viewerIsSuper,
@@ -127,8 +127,8 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', SecurityPolicy::passwordRule()],
             'role' => ['required', 'string', Rule::in(['user', 'admin', 'superadmin'])],
-            'unit' => ['nullable', 'string', 'max:120', Rule::in(UserUnitOptions::values())],
-        ]);
+            'unit' => ['nullable', 'string', 'max:120', Rule::in(UserUnitOptions::assignableValues())],
+        ], [], ['unit' => __('Unit/Plant')]);
 
         // Batas kewenangan pemilih role
         $actor = $request->user();
@@ -146,7 +146,7 @@ class UserController extends Controller
         }
 
         if (! $actorIsSuper && empty($validated['unit'])) {
-            return back()->withErrors(['unit' => __('Unit wajib diisi untuk akun yang dibuat oleh Admin/User.')])->withInput();
+            return back()->withErrors(['unit' => __('A Unit/Plant is required when an Admin/User creates an account.')])->withInput();
         }
 
         // (Opsional) Pastikan hanya satu superadmin
@@ -217,7 +217,7 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => ['nullable', SecurityPolicy::passwordRule()],
             'role' => ['required', 'string', Rule::in(['user', 'admin', 'superadmin'])],
-            'unit' => ['nullable', 'string', 'max:120', Rule::in(UserUnitOptions::values())],
+            'unit' => ['nullable', 'string', 'max:120', Rule::in(UserUnitOptions::assignableValues())],
         ]);
 
         $actor = $request->user();

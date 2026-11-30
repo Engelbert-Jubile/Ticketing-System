@@ -1,6 +1,6 @@
 ﻿@php
 $recaptcha = app(\App\Services\Security\RecaptchaVerifier::class);
-$unitOptions = $units ?? \App\Support\UserUnitOptions::values();
+$unitGroups = $unitGroups ?? \App\Support\UserUnitOptions::groups();
 $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 @endphp
 <!DOCTYPE html>
@@ -281,7 +281,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
             </div>
 
             <div class="space-y-1">
-              <label for="unitButton" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Unit') }}</label>
+              <label for="unitButton" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Unit/Plant') }}</label>
               <div class="unit-select relative" id="unitSelect" data-open="false" data-side="bottom">
                 <input id="unit" type="hidden" name="unit" value="{{ old('unit') }}" />
                 <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-zinc-600 dark:text-zinc-300">
@@ -294,8 +294,8 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 
                 <button id="unitButton" type="button"
                   class="w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 pr-10 text-left text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition hover:bg-white focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none dark:hover:bg-slate-950/55"
-                  aria-haspopup="listbox" aria-expanded="false" aria-controls="unitListbox">
-                  <span id="unitButtonLabel" class="{{ old('unit') ? '' : 'text-slate-500 dark:text-slate-400' }}">{{ old('unit') ?: __('Select unit') }}</span>
+                  aria-expanded="false" aria-controls="unitMenu">
+                  <span id="unitButtonLabel" class="{{ old('unit') ? '' : 'text-slate-500 dark:text-slate-400' }}">{{ old('unit') ?: __('Select Unit/Plant') }}</span>
                 </button>
 
                 <span class="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center pr-3 text-zinc-600 dark:text-zinc-300">
@@ -304,11 +304,24 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                   </svg>
                 </span>
 
-                <div
+                <div id="unitMenu" inert
                   class="unit-menu unit-menu-panel absolute left-0 right-0 z-30 rounded-2xl border border-slate-200 bg-white/95 shadow-xl shadow-slate-200/60 ring-1 ring-slate-200/60 backdrop-blur dark:border-slate-800 dark:bg-slate-950/85 dark:shadow-none">
                   <div class="unit-menu-head rounded-t-2xl border-b border-slate-200/80 px-4 py-3 dark:border-slate-800/80">
-                    <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Select unit') }}</p>
-                    <div class="relative mt-3">
+                    <p id="unitMenuLabel" class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Select Unit/Plant') }}</p>
+                    <div role="tablist" aria-labelledby="unitMenuLabel" class="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
+                      @foreach(['unit' => __('Unit'), 'plant' => __('Plant')] as $group => $label)
+                      <button id="unitTab-{{ $group }}" type="button" role="tab" aria-controls="unitTabPanel"
+                        aria-selected="{{ $group === 'unit' ? 'true' : 'false' }}" tabindex="{{ $group === 'unit' ? '0' : '-1' }}"
+                        class="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 aria-selected:bg-white aria-selected:text-slate-900 aria-selected:shadow-sm dark:text-slate-300 dark:hover:text-slate-100 dark:aria-selected:bg-slate-700 dark:aria-selected:text-white"
+                        data-unit-tab="{{ $group }}"
+                        data-search-placeholder="{{ $group === 'unit' ? __('Search units...') : __('Search plants...') }}"
+                        data-search-label="{{ $group === 'unit' ? __('Search units') : __('Search plants') }}"
+                        data-empty-text="{{ $group === 'unit' ? __('No units found') : __('No plants found') }}">
+                        {{ $label }}
+                      </button>
+                      @endforeach
+                    </div>
+                    <div class="relative mt-2">
                       <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-zinc-600 dark:text-zinc-300">
                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                           <path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
@@ -321,19 +334,24 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                         autocomplete="off"
                         spellcheck="false"
                         aria-label="{{ __('Search units') }}"
+                        aria-controls="unitListbox"
                         placeholder="{{ __('Search units...') }}"
                         class="unit-search-input w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 pl-9 text-sm text-slate-900 shadow-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100"
                       />
                     </div>
                   </div>
-                  <div id="unitListbox" role="listbox" tabindex="-1" class="unit-options py-1">
-                    @foreach($unitOptions as $unit)
-                    <button type="button" class="unit-option w-full px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none dark:text-slate-200 dark:hover:bg-slate-900/50 dark:focus:bg-slate-900/50"
-                      data-unit-option data-value="{{ $unit }}" data-label="{{ $unit }}" role="option" aria-selected="{{ old('unit') === $unit ? 'true' : 'false' }}">
-                      {{ $unit }}
-                    </button>
-                    @endforeach
-                    <div id="unitEmptyState" class="hidden px-4 py-4 text-sm text-slate-500 dark:text-slate-400">
+                  <div id="unitTabPanel" role="tabpanel" aria-labelledby="unitTab-unit">
+                    <div id="unitListbox" role="listbox" aria-labelledby="unitTab-unit" aria-required="true" class="unit-options py-1">
+                      @foreach($unitGroups as $group => $options)
+                        @foreach($options as $unit)
+                        <button type="button" tabindex="-1" class="unit-option w-full px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none dark:text-slate-200 dark:hover:bg-slate-900/50 dark:focus:bg-slate-900/50 {{ $group === 'unit' ? '' : 'hidden' }}"
+                          data-unit-option="{{ $group }}" data-value="{{ $unit }}" role="option" aria-selected="{{ old('unit') === $unit ? 'true' : 'false' }}">
+                          {{ $unit }}
+                        </button>
+                        @endforeach
+                      @endforeach
+                    </div>
+                    <div id="unitEmptyState" role="status" class="hidden px-4 py-4 text-sm text-slate-500 dark:text-slate-400">
                       {{ __('No units found') }}
                     </div>
                   </div>
@@ -543,15 +561,18 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
       var input = document.getElementById("unit");
       var button = document.getElementById("unitButton");
       var buttonLabel = document.getElementById("unitButtonLabel");
+      var tabPanel = document.getElementById("unitTabPanel");
       var listbox = document.getElementById("unitListbox");
       var searchInput = document.getElementById("unitSearch");
       var emptyState = document.getElementById("unitEmptyState");
       var clientError = document.getElementById("unitClientError");
       var menuPanel = selectRoot ? selectRoot.querySelector(".unit-menu") : null;
       var menuHead = selectRoot ? selectRoot.querySelector(".unit-menu-head") : null;
-      if (!selectRoot || !input || !button || !buttonLabel || !listbox || !searchInput || !emptyState || !menuPanel || !menuHead) return;
+      if (!selectRoot || !input || !button || !buttonLabel || !tabPanel || !listbox || !searchInput || !emptyState || !menuPanel || !menuHead) return;
 
       var options = Array.prototype.slice.call(selectRoot.querySelectorAll("[data-unit-option]"));
+      var tabs = Array.prototype.slice.call(selectRoot.querySelectorAll("[data-unit-tab]"));
+      var activeGroup = "unit";
       var MENU_VIEWPORT_MARGIN = 16;
       var MENU_MIN_HEIGHT = 180;
       var LIST_MIN_HEIGHT = 96;
@@ -562,8 +583,8 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
         var viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
         var spaceBelow = Math.max(0, viewportHeight - triggerRect.bottom - MENU_VIEWPORT_MARGIN);
         var spaceAbove = Math.max(0, triggerRect.top - MENU_VIEWPORT_MARGIN);
-        var preferTop = spaceBelow < 220 && spaceAbove > spaceBelow;
-        var headHeight = menuHead.offsetHeight || 88;
+        var headHeight = menuHead.offsetHeight;
+        var preferTop = spaceBelow < headHeight + LIST_MIN_HEIGHT && spaceAbove > spaceBelow;
         var availableSpace = preferTop ? spaceAbove : spaceBelow;
         var listHeight = Math.min(LIST_MAX_HEIGHT, Math.max(LIST_MIN_HEIGHT, availableSpace - headHeight - 8));
         var menuHeight = Math.max(MENU_MIN_HEIGHT, listHeight + headHeight);
@@ -576,8 +597,8 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
       function setOpen(nextOpen) {
         selectRoot.setAttribute("data-open", nextOpen ? "true" : "false");
         button.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+        menuPanel.inert = !nextOpen;
         if (!nextOpen) {
-          listbox.setAttribute("tabindex", "-1");
           selectRoot.setAttribute("data-side", "bottom");
         }
       }
@@ -605,8 +626,8 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
         var keyword = normalizeKeyword(searchInput.value);
 
         options.forEach(function(optionButton) {
-          var label = normalizeKeyword(optionButton.getAttribute("data-label") || optionButton.textContent);
-          var matches = !keyword || label.indexOf(keyword) !== -1;
+          var label = normalizeKeyword(optionButton.dataset.value);
+          var matches = optionButton.dataset.unitOption === activeGroup && label.includes(keyword);
           optionButton.classList.toggle("hidden", !matches);
         });
 
@@ -622,10 +643,34 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
         applyFilter();
       }
 
+      function activateTab(tab) {
+        activeGroup = tab.dataset.unitTab;
+        tabs.forEach(function(item) {
+          item.setAttribute("aria-selected", String(item === tab));
+          item.tabIndex = item === tab ? 0 : -1;
+        });
+        tabPanel.setAttribute("aria-labelledby", tab.id);
+        listbox.setAttribute("aria-labelledby", tab.id);
+        searchInput.placeholder = tab.dataset.searchPlaceholder;
+        searchInput.setAttribute("aria-label", tab.dataset.searchLabel);
+        emptyState.textContent = tab.dataset.emptyText;
+        resetSearch();
+      }
+
+      function showSelectedGroup() {
+        var selected = options.find(function(optionButton) {
+          return optionButton.dataset.value === input.value;
+        });
+        var group = selected ? selected.dataset.unitOption : "unit";
+        activateTab(tabs.find(function(tab) {
+          return tab.dataset.unitTab === group;
+        }));
+      }
+
       function setSelectedValue(value) {
         input.value = value || "";
         var hasValue = Boolean(value);
-        buttonLabel.textContent = hasValue ? value : @json(__('Select unit'));
+        buttonLabel.textContent = hasValue ? value : @json(__('Select Unit/Plant'));
         buttonLabel.classList.toggle("text-slate-500", !hasValue);
         buttonLabel.classList.toggle("dark:text-slate-400", !hasValue);
         options.forEach(function(optionButton) {
@@ -650,9 +695,10 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 
       function openMenu() {
         if (isOpen()) return;
+        showSelectedGroup();
         setOpen(true);
         requestAnimationFrame(function() {
-          resetSearch();
+          if (!isOpen()) return;
           updateMenuLayout();
           searchInput.focus();
         });
@@ -684,6 +730,24 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
         }
       });
 
+      tabs.forEach(function(tab, index) {
+        tab.addEventListener("click", function() {
+          activateTab(tab);
+        });
+        tab.addEventListener("keydown", function(e) {
+          var nextIndex = {
+            ArrowLeft: (index + tabs.length - 1) % tabs.length,
+            ArrowRight: (index + 1) % tabs.length,
+            Home: 0,
+            End: tabs.length - 1
+          }[e.key];
+          if (nextIndex === undefined) return;
+          e.preventDefault();
+          activateTab(tabs[nextIndex]);
+          tabs[nextIndex].focus();
+        });
+      });
+
       searchInput.addEventListener("input", function() {
         applyFilter();
       });
@@ -698,6 +762,12 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
         if (e.key === "ArrowDown") {
           e.preventDefault();
           focusSelectedOption();
+          return;
+        }
+        if (e.key === "Enter") {
+          e.preventDefault();
+          var firstVisible = getVisibleOptions()[0];
+          if (firstVisible) firstVisible.click();
           return;
         }
         if (e.key === "ArrowUp") {
@@ -764,6 +834,10 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
         closeMenu();
       });
 
+      selectRoot.addEventListener("focusout", function(e) {
+        if (e.relatedTarget && !selectRoot.contains(e.relatedTarget)) closeMenu();
+      });
+
       document.addEventListener("keydown", function(e) {
         if (!isOpen()) return;
         if (e.key === "Escape") {
@@ -783,12 +857,8 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
         updateMenuLayout();
       }, true);
 
-      if (input.value) {
-        setSelectedValue(input.value);
-      } else {
-        setSelectedValue("");
-      }
-      applyFilter();
+      setSelectedValue(input.value);
+      showSelectedGroup();
     })();
   </script>
 
@@ -838,7 +908,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
         if (unitInput && !unitInput.value) {
           e.preventDefault();
           if (unitClientError) {
-            unitClientError.textContent = @json(__('Please select a unit.'));
+            unitClientError.textContent = @json(__('Please select a Unit/Plant.'));
             unitClientError.classList.remove('hidden');
           }
           if (unitButton) unitButton.focus();

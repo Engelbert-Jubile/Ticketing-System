@@ -108,22 +108,20 @@
       </div>
 
       <div>
-        <label for="unit" class="block text-sm font-medium text-slate-700 dark:text-slate-200">Unit</label>
+        <label for="unit" class="block text-sm font-medium text-slate-700 dark:text-slate-200">{{ $t('Unit/Plant') }}</label>
         <WorkflowSelect
           id="unit"
           v-model="form.unit"
-          :options="unitOptions"
-          aria-label="Unit"
-          :placeholder="$t('Pilih Unit')"
-          :search-placeholder="$t('Search units...')"
-          :empty-text="$t('No units found')"
+          :option-groups="unitGroups"
+          :aria-label="$t('Unit/Plant')"
+          :placeholder="$t('Select Unit/Plant')"
           :required="unitRequired"
           class="mt-1"
           searchable
         />
         <input type="hidden" name="unit" :value="form.unit" />
         <p v-if="form.errors.unit" class="mt-1 text-xs text-rose-500">{{ form.errors.unit }}</p>
-        <p v-else-if="unitRequired" class="mt-1 text-xs text-slate-500">{{ $t("Unit wajib diisi bila akun dibuat oleh Admin/User.") }}</p>
+        <p v-else-if="unitRequired" class="mt-1 text-xs text-slate-500">{{ $t('A Unit/Plant is required when an Admin/User creates an account.') }}</p>
       </div>
 
       <div class="flex justify-end gap-2">
@@ -142,10 +140,11 @@
 import { computed, ref } from 'vue';
 import { Link, useForm, usePage } from '@inertiajs/vue3';
 import WorkflowSelect from '../../Components/WorkflowSelect.vue';
+import { translateUi } from '../../i18n';
 
 const props = defineProps({
   roles: { type: Array, default: () => [] },
-  units: { type: Array, default: () => [] },
+  unitGroups: { type: Object, default: () => ({}) },
   meta: { type: Object, default: () => ({}) },
 });
 
@@ -172,6 +171,23 @@ form.setError(page.props.errors || {});
 const flash = computed(() => page.props.flash || {});
 
 const roles = computed(() => props.roles ?? []);
-const unitOptions = computed(() => unitRequired.value ? props.units : [{ value: '', label: '—' }, ...props.units]);
 const unitRequired = computed(() => props.meta?.unitRequired ?? true);
+const unitGroups = computed(() => {
+  const units = props.unitGroups.unit ?? [];
+
+  return [
+    {
+      label: translateUi('Unit'),
+      options: unitRequired.value ? units : [{ value: '', label: '—' }, ...units],
+      searchPlaceholder: translateUi('Search units...'),
+      emptyText: translateUi('No units found'),
+    },
+    {
+      label: translateUi('Plant'),
+      options: props.unitGroups.plant ?? [],
+      searchPlaceholder: translateUi('Search plants...'),
+      emptyText: translateUi('No plants found'),
+    },
+  ];
+});
 </script>

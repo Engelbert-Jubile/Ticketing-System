@@ -36,7 +36,7 @@ class RegisterUser extends Component
             'last_name' => 'nullable|string|max:255',
             'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|min:8|same:password_confirmation',
-            'unit' => ['required', 'string', 'max:120', Rule::in(UserUnitOptions::values())],
+            'unit' => ['required', 'string', 'max:120', Rule::in(UserUnitOptions::assignableValues())],
         ]);
 
         $user = User::create([

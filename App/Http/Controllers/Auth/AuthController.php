@@ -32,14 +32,14 @@ class AuthController extends Controller
             'last_name' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', SecurityPolicy::emailDomainRule(), 'unique:users,email'],
             'password' => ['required', 'confirmed', SecurityPolicy::passwordRule()],
-            'unit' => ['required', 'string', 'max:120', Rule::in(UserUnitOptions::values())],
+            'unit' => ['required', 'string', 'max:120', Rule::in(UserUnitOptions::assignableValues())],
         ];
 
         if ($this->recaptcha->isEnabled()) {
             $rules['g-recaptcha-response'] = ['required', 'string'];
         }
 
-        $data = $request->validate($rules);
+        $data = $request->validate($rules, [], ['unit' => __('Unit/Plant')]);
 
         $this->ensureRecaptcha($request);
 
