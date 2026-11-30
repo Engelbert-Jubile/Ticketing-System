@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <title>{{ $title }}</title>
     <style>
-        @page { margin: 22pt 36pt 68pt; }
-        body { margin: 0; font-family: DejaVu Sans, sans-serif; font-size: 9pt; line-height: 1.42; color: #17263a; }
+        @page { margin: 30pt 36pt 86pt; }
+        body { margin: 0; font-family: DejaVu Sans, sans-serif; font-size: 9pt; line-height: 1.5; color: #17263a; }
         table { width: 100%; border-collapse: collapse; }
         td, th { vertical-align: top; text-align: left; overflow-wrap: break-word; }
         h1 { margin: 13pt 0 3pt; color: #103260; font-size: 21pt; line-height: 1.2; }
         h1.heading-spaced { margin-bottom: 12pt; }
         h2 { margin: 16pt 0 6pt; color: #103260; font-size: 11pt; page-break-after: avoid; }
         h3 { margin: 10pt 0 2pt; color: #103260; font-size: 9pt; page-break-after: avoid; }
-        p { margin: 0; }
+        p { margin: 0; orphans: 2; }
         .masthead { border-bottom: 1.5pt solid #17447b; }
         .masthead td { vertical-align: middle; }
         .logo { height: 44pt; }
@@ -47,12 +47,17 @@
         .fields-pair td { width: 50%; }
         .fields .label { margin-bottom: 3pt; }
         .description { border-top: 0.75pt solid #dce5ef; padding-top: 6pt; overflow-wrap: break-word; }
-        .description p, .description ul, .description ol { margin: 0 0 6pt; }
+        .description p, .description ul, .description ol { margin: 0 0 7pt; }
         .description ul, .description ol, .detail-list { padding-left: 16pt; }
         .detail-list { margin: 3pt 0 6pt; }
         .detail-list li { margin-bottom: 3pt; }
-        .description img { max-width: 100%; max-height: 510pt; height: auto; }
-        .footer { position: fixed; left: 0; right: 0; bottom: -48pt; height: 38pt; border-top: 0.75pt solid #b6c4d5; padding-top: 6pt; color: #445671; font-size: 7.5pt; line-height: 1.4; }
+        .description img { display: block; margin: 5pt 0 8pt; max-width: 100%; max-height: 510pt; height: auto; }
+        .history-entry { margin: 0 0 12pt; page-break-inside: avoid; }
+        .history-entry > h3 { margin: 0 0 3pt; }
+        .history-meta { margin: 0 0 5pt; page-break-after: avoid; }
+        .history-entry .description { border: 0; padding: 0; }
+        .history-note { white-space: pre-wrap; overflow-wrap: break-word; }
+        .footer { position: fixed; left: 0; right: 0; bottom: -62pt; height: 37pt; border-top: 0.75pt solid #b6c4d5; padding-top: 8pt; color: #445671; font-size: 7.5pt; line-height: 1.4; }
         .footer strong { color: #103260; }
     </style>
     @yield('styles')

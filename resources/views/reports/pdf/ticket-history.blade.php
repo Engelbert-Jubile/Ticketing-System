@@ -29,19 +29,21 @@
 @if(!empty($history['confirmations']))
     <h2>{{ __('Bukti konfirmasi') }}</h2>
     @foreach($history['confirmations'] as $entry)
-        <h3>{{ __($entry['status'] === 'revision' ? 'Revisi :number' : 'Konfirmasi :number', ['number' => $entry['number']]) }}</h3>
-        <div class="secondary">{{ $historyDate($entry['created_at']) }} @if($entry['actor']) · {{ $entry['actor'] }} @endif</div>
-        @if($entry['note_html'])
-            <div class="description">{!! $entry['note_html'] !!}</div>
-        @elseif($entry['note'])
-            <p style="white-space: pre-wrap;">{{ $entry['note'] }}</p>
-        @endif
-        @if($entry['evidence'])
-            <ul class="detail-list">
-                @foreach($entry['evidence'] as $file)
-                    <li><a href="{{ $file['download_url'] }}">{{ $file['name'] }}</a></li>
-                @endforeach
-            </ul>
-        @endif
+        <div class="history-entry">
+            <h3>{{ __($entry['status'] === 'revision' ? 'Revisi :number' : 'Konfirmasi :number', ['number' => $entry['number']]) }}</h3>
+            <div class="secondary history-meta">{{ $historyDate($entry['created_at']) }} @if($entry['actor']) · {{ $entry['actor'] }} @endif</div>
+            @if($entry['note_html'])
+                <div class="description">{!! $entry['note_html'] !!}</div>
+            @elseif($entry['note'])
+                <p class="history-note">{{ $entry['note'] }}</p>
+            @endif
+            @if($entry['evidence'])
+                <ul class="detail-list">
+                    @foreach($entry['evidence'] as $file)
+                        <li><a href="{{ $file['download_url'] }}">{{ $file['name'] }}</a></li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
     @endforeach
 @endif
