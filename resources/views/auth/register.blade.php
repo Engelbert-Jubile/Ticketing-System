@@ -174,7 +174,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 </head>
 
 <body class="font-sans antialiased">
-  <div class="public-page relative min-h-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+  <div class="public-page relative min-h-screen overflow-hidden bg-slate-50 pb-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
     <div aria-hidden="true" class="public-ambient pointer-events-none absolute inset-0">
       <div class="absolute -top-24 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-blue-200/70 blur-3xl dark:bg-blue-900/30"></div>
       <div class="absolute -bottom-28 -left-28 h-80 w-80 rounded-full bg-amber-200/70 blur-3xl dark:bg-amber-900/25"></div>
