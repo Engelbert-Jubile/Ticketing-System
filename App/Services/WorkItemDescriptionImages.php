@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Project;
+use App\Models\Task;
 use App\Models\Ticket;
 use Closure;
 use DOMDocument;
@@ -11,7 +13,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
-class TicketDescriptionImages
+class WorkItemDescriptionImages
 {
     public const MAX_DESCRIPTION_LENGTH = 20000;
     public const MAX_CONFIRMATION_NOTE_LENGTH = 4000;
@@ -39,7 +41,7 @@ class TicketDescriptionImages
         }
     }
 
-    public function save(string $html, Ticket $ticket, Closure $trackWrite): string
+    public function save(?string $html, Ticket|Task|Project $ticket, Closure $trackWrite): ?string
     {
         $previous = $this->imagePaths($ticket);
         $kept = [];
@@ -47,7 +49,8 @@ class TicketDescriptionImages
         $bytes = 0;
         $count = 0;
         $disk = Storage::disk('local');
-        $result = $this->rewriteImages($html, function (string $src) use ($ticket, $previous, $disk, &$kept, &$uploads, &$bytes, &$count): string {
+        [$document, $body] = $this->safeRichText($html ?? '');
+        $result = $this->rewriteImages($this->innerHtml($document, $body), function (string $src) use ($ticket, $previous, $disk, &$kept, &$uploads, &$bytes, &$count): string {
             if (++$count > 5) {
                 $this->imageLimitExceeded();
             }
@@ -59,7 +62,7 @@ class TicketDescriptionImages
             } else {
                 $data = $this->decodeImage($src);
                 $bytes += strlen($data['contents']);
-                if (! $ticket->uuid) {
+                if ($ticket instanceof Ticket && ! $ticket->uuid) {
                     $ticket->uuid = (string) Str::uuid();
                 }
                 $name = Str::uuid().'.'.$data['extension'];
@@ -73,7 +76,9 @@ class TicketDescriptionImages
             return $this->imageUrl($ticket, $name);
         });
 
-        validator(['description' => $result], ['description' => 'string|max:'.self::MAX_DESCRIPTION_LENGTH])->validate();
+        if ($ticket instanceof Ticket) {
+            validator(['description' => $result], ['description' => 'string|max:'.self::MAX_DESCRIPTION_LENGTH])->validate();
+        }
 
         foreach ($uploads as $path => $contents) {
             $trackWrite($path);
@@ -87,10 +92,10 @@ class TicketDescriptionImages
             DB::afterCommit(fn () => $this->deleteFiles($removed));
         }
 
-        return $result;
+        return $html === null ? null : $result;
     }
 
-    public function forWeb(string $html, Ticket $ticket): string
+    public function forWeb(string $html, Ticket|Task|Project $ticket): string
     {
         [$document, $body] = $this->safeRichText($html);
 
@@ -139,22 +144,68 @@ class TicketDescriptionImages
         return ['html' => $text !== '' || $uploads ? $result : null, 'text' => $text, 'has_images' => $uploads !== []];
     }
 
-    public function forPdf(string $html, Ticket $ticket): string
+    public function forPdf(string $html, Ticket|Task|Project $ticket): string
     {
-        $paths = $this->imagePaths($ticket);
+        $disk = Storage::disk('local');
+        [$document, $body] = $this->safeRichText($html);
+        return $this->rewriteImages($this->innerHtml($document, $body), function (string $src) use ($ticket, $disk): ?string {
+            $name = $this->imageName($src, $ticket);
+            $path = $name === null ? null : $this->directory($ticket).'/'.$name;
+            if ($path === null || ! $disk->exists($path)) {
+                return null;
+            }
+            $data = $disk->get($path);
+            if ($data === null) {
+                return null;
+            }
 
-        return $this->rewriteImages($html, function (string $src) use ($ticket, $paths): ?string {
-            $path = $paths[$this->imageName($src, $ticket)] ?? null;
-            $data = $path === null ? null : Storage::disk('local')->get($path);
+            if (str_ends_with($path, '.png')) {
+                $data = $this->pdfScreenshot($data);
+            }
 
-            return $data === null ? null : 'data:'.$this->mimeType($path).';base64,'.base64_encode($data);
-        });
+            return $data === null ? $src : 'data:image/jpeg;base64,'.base64_encode($data);
+        }, linkStoredImages: true);
     }
 
-    public function response(Ticket $ticket, string $name)
+    private function pdfScreenshot(string $png): ?string
+    {
+        if (! function_exists('imagejpeg')) {
+            return null;
+        }
+
+        $size = @getimagesizefromstring($png);
+        if (! $size || $size[0] * $size[1] > 12_000_000) {
+            return null;
+        }
+
+        $image = @imagecreatefromstring($png);
+        if ($image === false) {
+            return null;
+        }
+
+        [$width, $height] = $size;
+        $scale = min(1, 1800 / max($width, $height));
+        $targetWidth = max(1, (int) round($width * $scale));
+        $targetHeight = max(1, (int) round($height * $scale));
+        $canvas = imagecreatetruecolor($targetWidth, $targetHeight);
+        if ($canvas === false) {
+            return null;
+        }
+        imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
+        imagecopyresampled($canvas, $image, 0, 0, 0, 0, $targetWidth, $targetHeight, $width, $height);
+
+        ob_start();
+        try {
+            return imagejpeg($canvas, null, 90) ? ob_get_contents() : null;
+        } finally {
+            ob_end_clean();
+        }
+    }
+
+    public function response(Ticket|Task|Project $ticket, string $name)
     {
         $path = $this->imagePaths($ticket)[$name] ?? null;
-        if ($path === null && preg_match('/\A'.self::FILE_PATTERN.'\z/', $name)
+        if ($path === null && $ticket instanceof Ticket && preg_match('/\A'.self::FILE_PATTERN.'\z/', $name)
             && $ticket->confirmations()->where('note_html', 'like', '%<img src="'.$this->imageUrl($ticket, $name).'"%')->exists()) {
             $path = $this->directory($ticket).'/'.$name;
         }
@@ -168,14 +219,14 @@ class TicketDescriptionImages
         ]);
     }
 
-    public function deleteForTicket(Ticket $ticket): void
+    public function deleteFor(Ticket|Task|Project $ticket): void
     {
-        if ($ticket->uuid) {
+        if (! ($ticket instanceof Ticket) || $ticket->uuid) {
             Storage::disk('local')->deleteDirectory($this->directory($ticket));
         }
     }
 
-    private function imagePaths(Ticket $ticket): array
+    private function imagePaths(Ticket|Task|Project $ticket): array
     {
         $paths = [];
         $this->rewriteImages((string) $ticket->getRawOriginal('description'), function (string $src) use ($ticket, &$paths): ?string {
@@ -190,7 +241,7 @@ class TicketDescriptionImages
         return $paths;
     }
 
-    private function rewriteImages(string $html, Closure $resolve): string
+    private function rewriteImages(string $html, Closure $resolve, bool $linkStoredImages = false): string
     {
         if (! preg_match('/<img(?=[\s\/>])/i', $html)) {
             return $html;
@@ -204,9 +255,15 @@ class TicketDescriptionImages
 
                 continue;
             }
-            $replacement = $document->createElement('img');
-            $replacement->setAttribute('src', $src);
-            $replacement->setAttribute('alt', $image->getAttribute('alt'));
+            if ($linkStoredImages && str_starts_with($src, '/')) {
+                $replacement = $document->createElement('a');
+                $replacement->setAttribute('href', url($src));
+                $replacement->textContent = $image->getAttribute('alt') ?: __('Lihat gambar');
+            } else {
+                $replacement = $document->createElement('img');
+                $replacement->setAttribute('src', $src);
+                $replacement->setAttribute('alt', $image->getAttribute('alt'));
+            }
             $image->replaceWith($replacement);
         }
 
@@ -274,14 +331,16 @@ class TicketDescriptionImages
         return ['contents' => $contents, 'extension' => $mime === 'image/png' ? 'png' : 'jpg'];
     }
 
-    private function imageUrl(Ticket $ticket, string $name): string
+    private function imageUrl(Ticket|Task|Project $ticket, string $name): string
     {
-        return route('tickets.description-image', ['ticket' => $ticket->uuid, 'image' => $name], false);
+        return $ticket instanceof Ticket
+            ? route('tickets.description-image', ['ticket' => $ticket->uuid, 'image' => $name], false)
+            : route('work-items.description-image', ['type' => $ticket instanceof Task ? 'task' : 'project', 'id' => $ticket->getKey(), 'image' => $name], false);
     }
 
-    private function imageName(string $src, Ticket $ticket): ?string
+    private function imageName(string $src, Ticket|Task|Project $ticket): ?string
     {
-        if (! $ticket->uuid || ! str_starts_with($src, '/')) {
+        if (($ticket instanceof Ticket && ! $ticket->uuid) || ! str_starts_with($src, '/')) {
             return null;
         }
 
@@ -290,9 +349,13 @@ class TicketDescriptionImages
         return preg_match('/\A'.self::FILE_PATTERN.'\z/', $name) && $src === $this->imageUrl($ticket, $name) ? $name : null;
     }
 
-    private function directory(Ticket $ticket): string
+    private function directory(Ticket|Task|Project $ticket): string
     {
-        return 'ticket-description-images/'.$ticket->uuid;
+        return match (true) {
+            $ticket instanceof Ticket => 'ticket-description-images/'.$ticket->uuid,
+            $ticket instanceof Task => 'work-item-description-images/task/'.$ticket->getKey(),
+            default => 'work-item-description-images/project/'.$ticket->getKey(),
+        };
     }
 
     private function mimeType(string $path): string

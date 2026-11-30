@@ -82,7 +82,7 @@
             <div class="panel-field panel-field--full">
               <label>{{ $t("Deskripsi Project") }}</label>
               <div class="rich-editor rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-                <RichTextQuill v-model="form.description" />
+                <RichTextQuill v-model="form.description" inline-images @image-processing="descriptionImageProcessing = $event" />
               </div>
               <p v-if="form.errors.description" class="field-error">{{ form.errors.description }}</p>
             </div>
@@ -718,10 +718,10 @@
             <span class="material-icons">close</span>
             {{ $t("Batal") }}
           </Link>
-          <SaveButton v-if="isLastStep" type="submit" :processing="form.processing">
+          <SaveButton v-if="isLastStep" type="submit" :processing="form.processing" :disabled="descriptionImageProcessing">
             {{ primaryButtonLabel }}
           </SaveButton>
-          <button v-else type="submit" class="btn-primary" :disabled="form.processing">
+          <button v-else type="submit" class="btn-primary" :disabled="form.processing || descriptionImageProcessing">
             <span class="material-icons" v-if="form.processing">hourglass_top</span>
             <span class="material-icons" v-else>{{ primaryButtonIcon }}</span>
             {{ primaryButtonLabel }}
@@ -1305,6 +1305,7 @@ const dateTimeConfig = {
 
 const attachmentIds = ref([]);
 const uploadError = ref('');
+const descriptionImageProcessing = ref(false);
 const showUploader = ref(true);
 const existingAttachments = ref(props.project.attachments ? [...props.project.attachments] : []);
 const attachmentFilterChoices = localizedAttachmentFilterOptions;
@@ -1536,6 +1537,7 @@ function focusFirstError(errors) {
 }
 
 function handleSubmit() {
+  if (descriptionImageProcessing.value) return;
   if (!isLastStep.value) {
     nextStep();
     return;

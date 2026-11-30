@@ -10,8 +10,12 @@
         <tr>
             <td>
                 <div class="label">{{ __('report_pdf.total') }}</div>
-                <strong>{{ number_format(count($rows), 0, '.', $thousandsSeparator) }}</strong>
+                <strong>{{ number_format($meta['summary']['total'] ?? count($rows), 0, '.', $thousandsSeparator) }}</strong>
             </td>
+            @isset($meta['summary'])
+                <td><div class="label">{{ __('In Progress') }}</div><strong>{{ number_format($meta['summary']['in_progress'], 0, '.', $thousandsSeparator) }}</strong></td>
+                <td><div class="label">{{ __('Done') }}</div><strong>{{ number_format($meta['summary']['done'], 0, '.', $thousandsSeparator) }}</strong></td>
+            @endisset
         </tr>
     </table>
 

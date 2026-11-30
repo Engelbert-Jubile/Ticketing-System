@@ -9,7 +9,16 @@
         </thead>
         <tbody>
             @foreach($attachments as $attachment)
-                <tr><td>{{ $attachment['name'] ?? '—' }}</td><td>{{ $attachment['size'] ?? '—' }}</td></tr>
+                <tr>
+                    <td>
+                        @if(!empty($attachment['download_url']))
+                            <a href="{{ $attachment['download_url'] }}">{{ $attachment['name'] ?? '—' }}</a>
+                        @else
+                            {{ $attachment['name'] ?? '—' }}
+                        @endif
+                    </td>
+                    <td>{{ $attachment['size'] ?? '—' }}</td>
+                </tr>
             @endforeach
         </tbody>
     </table>

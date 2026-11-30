@@ -63,7 +63,7 @@ class SLAReportController extends Controller
                 'type' => $filters['type'],
                 'typeLabel' => $this->types()[$filters['type']],
                 'records' => $records,
-                'counts' => $records->countBy('sla.status'),
+                'stats' => $result['stats'],
                 'filters' => [
                     __('report_pdf.period') => $this->formatRangeFilter($filters['from'], $filters['to']),
                     __('report_pdf.sla_result') => $this->resolveSlaStatusLabel($filters['sla_status']),
@@ -112,11 +112,8 @@ class SLAReportController extends Controller
         );
 
         $description = $detail['description'] ?? null;
-        if (is_string($description)) {
-            $description = strip_tags($description, '<p><br><strong><em><ul><ol><li><b><i><u>');
-            if (trim(strip_tags($description)) === '') {
-                $description = null;
-            }
+        if (trim(strip_tags((string) $description)) === '' && ! str_contains((string) $description, '<img ')) {
+            $description = null;
         }
 
         return $this->reportExport->downloadViewPdf('reports.pdf.sla-detail', [

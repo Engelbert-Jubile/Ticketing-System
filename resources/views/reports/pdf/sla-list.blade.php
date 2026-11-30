@@ -8,9 +8,9 @@
 
     <table role="presentation" class="stats">
         <tr>
-            <td><div class="label">{{ __('report_pdf.total') }}</div><strong>{{ number_format($records->count(), 0, '.', $thousandsSeparator) }}</strong></td>
+            <td><div class="label">{{ __('report_pdf.total') }}</div><strong>{{ number_format($stats['total'], 0, '.', $thousandsSeparator) }}</strong></td>
             @foreach(['met', 'pending', 'breached', 'missing'] as $result)
-                <td><div class="label">{{ __('report_pdf.result.'.$result) }}</div><strong class="{{ $result }}">{{ number_format($counts->get($result, 0), 0, '.', $thousandsSeparator) }}</strong></td>
+                <td><div class="label">{{ __('report_pdf.result.'.$result) }}</div><strong class="{{ $result }}">{{ number_format($stats[$result], 0, '.', $thousandsSeparator) }}</strong></td>
             @endforeach
         </tr>
     </table>

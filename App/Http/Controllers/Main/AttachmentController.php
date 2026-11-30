@@ -7,7 +7,9 @@ use App\Models\Attachment;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
+use App\Services\WorkItemDescriptionImages;
 use App\Support\RoleHelpers;
+use App\Support\UnitVisibility;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
@@ -17,6 +19,20 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 class AttachmentController extends BaseController
 {
+    public function descriptionImage(Request $request, string $type, int $id, string $image, WorkItemDescriptionImages $images)
+    {
+        if ($type === 'task') {
+            $item = Task::findOrFail($id);
+            UnitVisibility::ensureTaskAccess($request->user(), $item);
+        } else {
+            abort_unless($type === 'project', 404);
+            $item = Project::findOrFail($id);
+            UnitVisibility::ensureProjectAccess($request->user(), $item);
+        }
+
+        return $images->response($item, $image);
+    }
+
     private function normalizePath(string $path): string
     {
         $path = trim($path);

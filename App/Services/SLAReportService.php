@@ -65,13 +65,17 @@ class SLAReportService
         if (! $item) {
             return null;
         }
-        $detail = ['type' => $entity, 'summary' => $this->mapItem($item, $entity), 'description' => $item->description];
+        $detail = [
+            'type' => $entity,
+            'summary' => $this->mapItem($item, $entity),
+            'description' => app(WorkItemDescriptionImages::class)->forPdf((string) $item->description, $item),
+        ];
         if ($entity === 'ticket') {
             return $detail + [
                 'requester' => $this->displayUserName($item->requester),
                 'assignee' => $detail['summary']['assignee'],
                 'assigned' => $item->assignedUsers->map(fn ($user) => $this->displayUserName($user))->all(),
-            ];
+            ] + app(TicketLifecycle::class)->history($item, forPdf: true);
         }
         return $detail;
     }

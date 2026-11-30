@@ -8,9 +8,18 @@
     <h2>{{ __('report_pdf.timeline') }}</h2>
     <table role="presentation" class="fields">
         <tr>
-            <td><div class="label">{{ __('ticket_report.status') }}</div>{{ $ticket['status_label'] ?? '—' }}</td>
+            <td>
+                <div class="label">{{ __('ticket_report.status') }}</div>{{ $ticket['status_label'] ?? '—' }}
+                @if(!empty($ticket['status_id']))
+                    <span class="secondary">{{ $ticket['status_id'] }}</span>
+                @endif
+            </td>
             <td><div class="label">{{ __('ticket_report.priority') }}</div>{{ $labels['priority'] ?? '—' }}</td>
             <td><div class="label">SLA</div>{{ $labels['sla'] ?? '—' }}</td>
+        </tr>
+        <tr>
+            <td colspan="2"><div class="label">{{ __('Reason') }}</div>{{ $ticket['reason'] ?: '—' }}</td>
+            <td><div class="label">{{ __('Nomor Surat') }}</div>{{ $ticket['letter_no'] ?: '—' }}</td>
         </tr>
         <tr>
             <td><div class="label">{{ __('ticket_report.created') }}</div>{{ $timeline['created_at'] ?? '—' }}</td>
@@ -53,19 +62,26 @@
         </ul>
     @endif
 
-    @if(!empty($ticket['confirmations']))
-        <h2>{{ __('Bukti konfirmasi') }}</h2>
-        @foreach($ticket['confirmations'] as $confirmation)
-            <div class="description">
-                <p style="white-space: pre-wrap;">{{ $confirmation['note'] }}</p>
-                <ul>
-                    @foreach($confirmation['evidence'] as $file)
-                        <li><a href="{{ url($file['download_url']) }}">{{ $file['name'] }}</a></li>
-                    @endforeach
-                </ul>
-            </div>
-        @endforeach
+    @include('reports.pdf.attachments')
+    @include('reports.pdf.ticket-history', ['history' => $ticket])
+
+    @if($checklist->isNotEmpty())
+        <h2>{{ __('Checklist penyelesaian') }}</h2>
+        <ul class="detail-list">
+            @foreach($checklist as $item)
+                <li>{{ $item->title }} <span class="muted">({{ __($item->done ? 'Selesai' : 'Belum selesai') }})</span></li>
+            @endforeach
+        </ul>
     @endif
 
-    @include('reports.pdf.attachments')
+    @if($feedback)
+        <h2>{{ __('Penilaian') }}</h2>
+        <p>{{ $feedback->rating }} / 5</p>
+        @if($feedback->comment)
+            <p style="white-space: pre-wrap;">{{ $feedback->comment }}</p>
+        @endif
+        @if($feedback->reopen_requested)
+            <p>{{ __('Minta tiket dibuka kembali') }}</p>
+        @endif
+    @endif
 @endsection

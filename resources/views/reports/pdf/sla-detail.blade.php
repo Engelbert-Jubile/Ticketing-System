@@ -53,11 +53,19 @@
                     {{ ($detail['assignee'] ?? $summary['assignee'] ?? null) ?: '—' }}
                 </td>
             </tr>
+            @if(!empty($detail['assigned']))
+                <tr>
+                    <td colspan="3"><div class="label">{{ __('ticket_report.assigned_team') }}</div>{{ implode(', ', $detail['assigned']) }}</td>
+                </tr>
+            @endif
         </table>
     @endif
 
     @if(filled($description))
         <h2>{{ __('report_pdf.description') }}</h2>
         <div class="description">{!! $description !!}</div>
+    @endif
+    @if($type === 'ticket')
+        @include('reports.pdf.ticket-history', ['history' => $detail])
     @endif
 @endsection

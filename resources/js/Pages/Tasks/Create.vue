@@ -61,7 +61,7 @@
         <div class="mt-4 relative z-0">
           <label class="field-label">{{ $t("Deskripsi") }}</label>
           <div class="rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-            <RichTextQuill v-model="form.description" />
+            <RichTextQuill v-model="form.description" inline-images @image-processing="descriptionImageProcessing = $event" />
           </div>
           <p v-if="form.errors.description" class="field-error">{{ form.errors.description }}</p>
         </div>
@@ -391,13 +391,13 @@
         >
           {{ $t("Reset") }}
         </button>
-        <SaveButton v-if="isLastStep" type="submit" :processing="form.processing">
+        <SaveButton v-if="isLastStep" type="submit" :processing="form.processing" :disabled="descriptionImageProcessing">
           {{ primaryButtonLabel }}
         </SaveButton>
         <button v-else
           type="submit"
           class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/30 transition hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-70"
-          :disabled="form.processing"
+          :disabled="form.processing || descriptionImageProcessing"
         >
           <span class="material-icons text-base" v-if="form.processing">hourglass_top</span>
           <span class="material-icons text-base" v-else>{{ primaryButtonIcon }}</span>
@@ -565,6 +565,7 @@ const isAdditionalSelected = id => additionalSelections.value
   .includes(normalizeSelectionId(id));
 
 const uploadError = ref('');
+const descriptionImageProcessing = ref(false);
 const attachmentIds = ref([]);
 const attachmentFilterChoices = localizedAttachmentFilterOptions;
 const selectedAttachmentFilter = ref('');
@@ -902,6 +903,7 @@ function resetForm() {
 }
 
 function handleSubmit() {
+  if (descriptionImageProcessing.value) return;
   if (!isLastStep.value) {
     nextStep();
     return;

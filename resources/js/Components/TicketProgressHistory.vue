@@ -20,7 +20,7 @@
   <section v-if="confirmations.length" class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
     <h2 class="font-semibold">{{ $t('Bukti konfirmasi') }}</h2>
     <ol class="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
-      <li v-for="entry in timeline" :key="entry.id" class="space-y-2 py-3">
+      <li v-for="entry in confirmations" :key="entry.id" class="space-y-2 py-3">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h3 class="text-sm font-semibold">
             {{ $t(entry.status === 'revision' ? 'Revisi :number' : 'Konfirmasi :number', { number: entry.number }) }}
@@ -48,19 +48,11 @@
 import { computed } from 'vue'
 import { uiLocale } from '../i18n'
 
-const props = defineProps({
+defineProps({
   confirmations: { type: Array, default: () => [] },
   deadlineChanges: { type: Array, default: () => [] },
 })
 
-const timeline = computed(() => {
-  let revision = 0
-  let confirmation = 0
-  return props.confirmations.map(entry => ({
-    ...entry,
-    number: entry.status === 'revision' ? ++revision : ++confirmation,
-  }))
-})
 const dateFormatter = computed(() => new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeStyle: 'short' }))
 const formatDate = value => value ? dateFormatter.value.format(new Date(value)) : '—'
 </script>

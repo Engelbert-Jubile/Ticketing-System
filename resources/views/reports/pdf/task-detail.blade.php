@@ -17,6 +17,10 @@
             </td>
         </tr>
         <tr>
+            <td><div class="label">{{ __('report_pdf.created') }}</div>{{ $timeline['created'] }}</td>
+            <td colspan="2"><div class="label">{{ __('report_pdf.updated') }}</div>{{ $timeline['updated'] }}</td>
+        </tr>
+        <tr>
             <td><div class="label">{{ __('report_pdf.start') }}</div>{{ $timeline['start'] ?? '—' }}</td>
             <td><div class="label">{{ __('Batas Waktu') }}</div>{{ $timeline['due'] ?? '—' }}</td>
             <td><div class="label">{{ __('report_pdf.end') }}</div>{{ $timeline['end'] ?? '—' }}</td>
@@ -49,6 +53,9 @@
                     {{ $member['name'] ?? '—' }}
                     @if(!empty($member['email']))
                         <span class="muted">({{ $member['email'] }})</span>
+                    @endif
+                    @if(!empty($member['role']))
+                        <span class="muted">· {{ __($member['role']) }}</span>
                     @endif
                 </li>
             @endforeach

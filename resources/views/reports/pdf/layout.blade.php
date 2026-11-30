@@ -11,6 +11,7 @@
         h1 { margin: 13pt 0 3pt; color: #103260; font-size: 21pt; line-height: 1.2; }
         h1.heading-spaced { margin-bottom: 12pt; }
         h2 { margin: 16pt 0 6pt; color: #103260; font-size: 11pt; page-break-after: avoid; }
+        h3 { margin: 10pt 0 2pt; color: #103260; font-size: 9pt; page-break-after: avoid; }
         p { margin: 0; }
         .masthead { border-bottom: 1.5pt solid #17447b; }
         .masthead td { vertical-align: middle; }

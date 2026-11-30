@@ -14,6 +14,7 @@ use App\Models\ProjectSubAction;
 use App\Models\User;
 use App\Services\AttachmentService;
 use App\Services\ReportExportService;
+use App\Services\WorkItemDescriptionImages;
 use App\Services\WorkItemNotifier;
 use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
@@ -37,7 +38,8 @@ class ProjectController extends Controller
 {
     public function __construct(
         private AttachmentService $attachments,
-        private ReportExportService $reportExport
+        private ReportExportService $reportExport,
+        private WorkItemDescriptionImages $descriptionImages
     ) {}
 
     /** Semua project */
@@ -153,14 +155,16 @@ class ProjectController extends Controller
 
         $columns = [
             ['label' => __('report_pdf.number'), 'width' => 15, 'reference' => true],
-            ['label' => __('Judul'), 'width' => 31],
-            ['label' => __('report_pdf.status'), 'width' => 12],
-            ['label' => __('report_pdf.start'), 'width' => 13],
-            ['label' => __('report_pdf.end'), 'width' => 13],
-            ['label' => __('report_pdf.updated'), 'width' => 16],
+            ['label' => __('Judul'), 'width' => 26],
+            ['label' => __('report_pdf.status'), 'width' => 10],
+            ['label' => __('report_pdf.start'), 'width' => 11],
+            ['label' => __('report_pdf.deadline'), 'width' => 12],
+            ['label' => __('report_pdf.created'), 'width' => 13],
+            ['label' => __('report_pdf.updated'), 'width' => 13],
         ];
 
         $meta = [
+            'summary' => $this->projectReportSummary($queryFilters, $actor),
             'filters' => [
                 __('report_pdf.period') => $this->reportExport->periodLabel($fromDate, $toDate),
                 __('report_pdf.status') => $normalizedStatus ? WorkflowStatus::label($normalizedStatus) : __('report_pdf.all'),
@@ -187,27 +191,10 @@ class ProjectController extends Controller
 
         $detail = $this->transformProjectDetail($project);
 
-        $description = strip_tags((string) ($detail['description'] ?? ''), '<p><br><strong><em><ul><ol><li><b><i><u>');
-        if (trim(strip_tags($description)) === '') {
+        $description = $this->descriptionImages->forPdf((string) $detail['description'], $project);
+        if (trim(strip_tags($description)) === '' && ! str_contains($description, '<img ')) {
             $description = '<p>'.e(__('ticket_report.no_description')).'</p>';
         }
-
-        $actions = collect($detail['actions'] ?? [])->map(function (array $action) {
-            return [
-                'title' => $action['title'] ?? '—',
-                'status_id' => $action['status_id'] ?? null,
-                'progress' => $action['progress'] ?? null,
-                'start' => $action['start'] ?? '—',
-                'end' => $action['end'] ?? '—',
-                'subactions' => collect($action['subactions'] ?? [])->map(fn (array $sub) => [
-                    'title' => $sub['title'] ?? '—',
-                    'status_id' => $sub['status_id'] ?? null,
-                    'progress' => $sub['progress'] ?? null,
-                    'start' => $sub['start'] ?? '—',
-                    'end' => $sub['end'] ?? '—',
-                ])->values()->all(),
-            ];
-        })->values()->all();
 
         $costs = collect($detail['costs'] ?? [])->map(function (array $cost) {
             return [
@@ -218,19 +205,11 @@ class ProjectController extends Controller
             ];
         })->values()->all();
 
-        $deliverables = collect($detail['deliverables'] ?? [])->map(function (array $deliverable) {
-            return [
-                'title' => $deliverable['name'] ?? '—',
-                'status_id' => $deliverable['status_id'] ?? null,
-                'due' => $deliverable['due'] ?? '—',
-                'description' => $deliverable['description'] ?? null,
-            ];
-        })->values()->all();
-
         $attachments = collect($detail['attachments'] ?? [])->map(function (array $attachment) {
             return [
                 'name' => $attachment['name'] ?? '—',
                 'size' => $this->formatFileSize($attachment['size'] ?? null),
+                'download_url' => $attachment['download_url'] ?? null,
             ];
         })->values()->all();
 
@@ -245,10 +224,10 @@ class ProjectController extends Controller
             'description' => $description,
             'timeline' => $detail['timeline'] ?? [],
             'pics' => $detail['pics'] ?? [],
-            'actions' => $actions,
+            'actions' => $detail['actions'],
             'costs' => $costs,
             'risks' => $detail['risks'] ?? [],
-            'deliverables' => $deliverables,
+            'deliverables' => $detail['deliverables'],
             'attachments' => $attachments,
         ], $filename);
     }
@@ -386,10 +365,6 @@ class ProjectController extends Controller
         $team = $this->resolveProjectTeam($validated['project_pics'] ?? []);
         $validated['project_pics'] = $team['entries'];
 
-        if (! empty($validated['description'])) {
-            $validated['description'] = $this->sanitizeDescription($validated['description']);
-        }
-
         $viewer = $request->user();
 
         $workflowStatus = WorkflowStatus::normalize($validated['status']);
@@ -411,7 +386,6 @@ class ProjectController extends Controller
 
         $projectData = [
             'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
             'status' => $workflowStatus,
             'status_id' => $projectStatusId,
             'project_no' => $validated['project_no'] ?: $this->generateProjectNo(),
@@ -431,8 +405,12 @@ class ProjectController extends Controller
             $projectData['planning'] = ! empty($planningRows) ? $planningRows : null;
         }
 
-        $project = DB::transaction(function () use ($projectData, $validated, $projectStatusId) {
+        $project = $this->descriptionImages->transaction(function ($trackWrite) use ($projectData, $validated, $projectStatusId) {
             $project = Project::create($projectData);
+            if (isset($validated['description'])) {
+                $project->description = $this->descriptionImages->save($validated['description'], $project, $trackWrite);
+                $project->save();
+            }
             $this->syncProjectRelations($project, $validated, $projectStatusId);
 
             return $project;
@@ -489,7 +467,7 @@ class ProjectController extends Controller
             'status_label' => WorkflowStatus::label($status),
             'status_id' => $project->status_id,
             'status_badge' => WorkflowStatus::badgeClass($status),
-            'description' => $project->description,
+            'description' => $this->descriptionImages->forWeb((string) $project->description, $project),
             'start_date' => $project->start_date ? $this->formatDate($project->start_date, 'd/m/Y', $tz) : null,
             'end_date' => $project->end_date ? $this->formatDate($project->end_date, 'd/m/Y', $tz) : null,
             'public_slug' => $project->public_slug,
@@ -630,10 +608,6 @@ class ProjectController extends Controller
         $team = $this->resolveProjectTeam($members);
         $validated['project_pics'] = $team['entries'];
 
-        if (! empty($validated['description'])) {
-            $validated['description'] = $this->sanitizeDescription($validated['description']);
-        }
-
         $planningPayload = $request->input('planning', $request->input('planning_json'));
         $planningProvided = $request->has('planning') || $request->has('planning_json');
         $hasPlanningColumn = Schema::hasColumn($project->getTable(), 'planning');
@@ -656,7 +630,6 @@ class ProjectController extends Controller
 
         $projectData = [
             'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
             'status' => $workflowStatus,
             'status_id' => $projectStatusId,
             'project_no' => $validated['project_no'],
@@ -673,7 +646,7 @@ class ProjectController extends Controller
         }
 
         $viewer = $request->user();
-        $update = DB::transaction(function () use ($project, $projectData, $validated, $projectStatusId, $viewer, $updatePicOnly): ?array {
+        $update = $this->descriptionImages->transaction(function ($trackWrite) use ($project, $projectData, $validated, $projectStatusId, $viewer, $updatePicOnly): ?array {
             $current = Project::lockForUpdate()->findOrFail($project->id);
             $previousStatus = WorkflowStatus::normalize($current->status);
             if ($projectData['status'] !== $previousStatus && ! $current->canUserSetStatus($viewer, $projectData['status'])) {
@@ -681,6 +654,9 @@ class ProjectController extends Controller
             }
             if ($this->userCanSelectRequester($viewer)) {
                 $projectData['requester_id'] = $validated['requester_id'] ?? $current->requester_id;
+            }
+            if (array_key_exists('description', $validated)) {
+                $projectData['description'] = $this->descriptionImages->save($validated['description'], $current, $trackWrite);
             }
 
             $current->update($projectData);
@@ -707,6 +683,7 @@ class ProjectController extends Controller
         DB::transaction(function () use ($project) {
             $project->delete();
         });
+        $this->descriptionImages->deleteFor($project);
 
         return $this->redirectBackTo($request, 'projects.on-progress')
             ->with('success', __('Project berhasil dihapus.'));
@@ -742,7 +719,7 @@ class ProjectController extends Controller
 
         return [
             'title' => ['required', 'string', 'max:150'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:'.WorkItemDescriptionImages::MAX_REQUEST_LENGTH],
             'status' => ['required', Rule::in($workflowStatuses)],
             'project_no' => $projectNoRule,
             'start_date' => ['nullable', 'date'],
@@ -1192,7 +1169,7 @@ class ProjectController extends Controller
             'status' => $status,
             'status_label' => WorkflowStatus::label($status),
             'status_id' => $project->status_id,
-            'description' => $project->description,
+            'description' => $this->descriptionImages->forWeb((string) $project->description, $project),
             'timeline' => [
                 'start' => $this->formatDate($project->start_date, 'd/m/Y', $tz),
                 'end' => $this->formatDate($project->end_date, 'd/m/Y', $tz),
@@ -1415,6 +1392,7 @@ class ProjectController extends Controller
             WorkflowStatus::label($status),
             $startDate,
             $this->formatDate($endSource, 'd M Y', $tz),
+            $this->formatDate($project->created_at, 'd M Y H:i', $tz),
             $this->formatDate($project->updated_at, 'd M Y H:i', $tz),
         ];
     }
@@ -1764,33 +1742,4 @@ class ProjectController extends Controller
         return array_values($clean);
     }
 
-    /** Sanitasi HTML dari editor */
-    private function sanitizeDescription(string $html): string
-    {
-        $allowed = '<p><br><div><span><strong><b><em><i><u><s><mark>'
-            .'<ul><ol><li><blockquote><code><pre><hr>'
-            .'<h1><h2><h3><h4>'
-            .'<a><table><thead><tbody><tr><th><td><figure><figcaption>';
-
-        $clean = strip_tags($html, $allowed);
-
-        // Hapus event handler JS
-        $clean = preg_replace('/\s+on\w+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean);
-
-        // Batasi href ke http(s), mailto, atau #
-        $clean = preg_replace_callback(
-            '/<a\b[^>]*href\s*=\s*("|\')(.*?)\1[^>]*>/i',
-            function ($m) {
-                $url = trim($m[2]);
-                if (preg_match('~^(https?://|mailto:|#)~i', $url)) {
-                    return $m[0];
-                }
-
-                return preg_replace('/href\s*=\s*("|\')(.*?)\1/i', 'href="#"', $m[0]);
-            },
-            $clean
-        );
-
-        return $clean;
-    }
 }

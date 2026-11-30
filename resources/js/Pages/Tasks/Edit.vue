@@ -44,7 +44,7 @@
         <div class="mt-4 relative z-0">
           <label class="field-label">{{ $t("Deskripsi") }}</label>
           <div class="rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-            <RichTextQuill v-model="form.description" />
+            <RichTextQuill v-model="form.description" inline-images @image-processing="descriptionImageProcessing = $event" />
           </div>
           <p v-if="form.errors.description" class="field-error">{{ form.errors.description }}</p>
         </div>
@@ -277,7 +277,7 @@
         >
           {{ $t("Batal") }}
         </Link>
-        <SaveButton type="submit" :processing="form.processing">
+        <SaveButton type="submit" :processing="form.processing" :disabled="descriptionImageProcessing">
           {{ $t("Simpan Perubahan") }}
         </SaveButton>
       </div>
@@ -358,6 +358,7 @@ const canSelectRequester = computed(() => Boolean(props.meta?.canSelectRequester
 const requesterLabel = computed(() => props.meta?.requesterLabel ?? '');
 
 const uploadError = ref('');
+const descriptionImageProcessing = ref(false);
 const attachmentIds = ref([]);
 const deletingId = ref(null);
 const attachmentFilterChoices = localizedAttachmentFilterOptions;
@@ -639,6 +640,7 @@ function removeExisting(attachment) {
 }
 
 function submit() {
+  if (descriptionImageProcessing.value) return;
   uploadError.value = '';
   form.clearErrors('title', 'status');
   ensureCoreFields();

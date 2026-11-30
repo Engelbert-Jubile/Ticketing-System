@@ -7,8 +7,8 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\AttachmentService;
 use App\Services\ReportExportService;
-use App\Services\TicketDescriptionImages;
 use App\Services\TicketLifecycle;
+use App\Services\WorkItemDescriptionImages;
 use App\Services\WorkItemNotifier;
 use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
@@ -35,7 +35,7 @@ class TicketController extends Controller
         private AttachmentService $attachments,
         private ReportExportService $reportExport,
         private TicketLifecycle $lifecycle,
-        private TicketDescriptionImages $descriptionImages,
+        private WorkItemDescriptionImages $descriptionImages,
     ) {}
 
     private function statuses(): array
@@ -425,7 +425,7 @@ class TicketController extends Controller
 
         $data = $request->validate([
             'title' => ['required', 'string', 'max:100'],
-            'description' => ['nullable', 'string', 'max:'.TicketDescriptionImages::MAX_REQUEST_LENGTH],
+            'description' => ['nullable', 'string', 'max:'.WorkItemDescriptionImages::MAX_REQUEST_LENGTH],
             'reason' => ['nullable', 'string', 'max:255'],
             'letter_no' => ['nullable', 'string', 'max:255'],
             'priority' => ['required', Rule::in($this->priorities())],
@@ -495,7 +495,7 @@ class TicketController extends Controller
             $ticket = $this->descriptionImages->transaction(function ($trackWrite) use ($data, $validIds, $template) {
                 $ticket = new Ticket($data);
                 if ($ticket->description !== null) {
-                    $ticket->description = $this->descriptionImages->save($this->sanitizeDescription($ticket->description), $ticket, $trackWrite);
+                    $ticket->description = $this->descriptionImages->save($ticket->description, $ticket, $trackWrite);
                 }
                 $ticket->save();
                 $ticket->assignedUsers()->sync($validIds);
@@ -767,7 +767,7 @@ class TicketController extends Controller
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
 
         $ticket->delete();
-        $this->descriptionImages->deleteForTicket($ticket);
+        $this->descriptionImages->deleteFor($ticket);
         $backTo = $request->input('from', url()->previous() ?: route('tickets.report', ['locale' => app()->getLocale()]));
 
         return redirect()->to($backTo)->with('success', 'Ticket deleted successfully.');
@@ -862,6 +862,8 @@ class TicketController extends Controller
         $userColumns = $this->userSelectColumns();
         $tickets = $this->buildTicketReportQuery($filters, false, $request->user())
             ->with('requester:'.implode(',', $userColumns))
+            ->addSelect(['feedback_rating' => DB::table('ticket_feedback')->select('rating')
+                ->whereColumn('ticket_feedback.ticket_id', 'tickets.id')])
             ->get();
 
         $tz = config('app.timezone');
@@ -877,23 +879,31 @@ class TicketController extends Controller
                 $this->reportValueLabel($ticket->priority),
                 $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
                 $this->formatDate($ticket->worked_on_at, 'd M Y H:i', $tz),
+                $this->formatDate($ticket->created_at, 'd M Y H:i', $tz),
                 $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
+                $ticket->feedback_rating !== null ? $ticket->feedback_rating.' / 5'
+                    : ($status === WorkflowStatus::DONE ? __('Belum dinilai') : '—'),
+                $this->formatSlaLabel($ticket->sla) ?? '—',
                 $this->userDisplayName($ticket->requester),
             ];
         })->toArray();
 
         $columns = [
-            ['label' => __('ticket_report.number'), 'width' => 14, 'reference' => true],
-            ['label' => __('Judul'), 'width' => 21],
-            ['label' => __('report_pdf.status'), 'width' => 10],
-            ['label' => __('report_pdf.priority'), 'width' => 8],
-            ['label' => __('ticket_report.due'), 'width' => 11],
-            ['label' => __('Mulai dikerjakan'), 'width' => 11],
-            ['label' => __('report_pdf.updated'), 'width' => 11],
-            ['label' => __('report_pdf.requester'), 'width' => 14],
+            ['label' => __('ticket_report.number'), 'width' => 13, 'reference' => true],
+            ['label' => __('Judul'), 'width' => 17],
+            ['label' => __('report_pdf.status'), 'width' => 8],
+            ['label' => __('report_pdf.priority'), 'width' => 6],
+            ['label' => __('ticket_report.due'), 'width' => 9],
+            ['label' => __('Mulai dikerjakan'), 'width' => 9],
+            ['label' => __('report_pdf.created'), 'width' => 9],
+            ['label' => __('report_pdf.updated'), 'width' => 9],
+            ['label' => __('Penilaian'), 'width' => 5],
+            ['label' => 'SLA', 'width' => 6],
+            ['label' => __('report_pdf.requester'), 'width' => 9],
         ];
 
         $meta = [
+            'summary' => $this->ticketReportSummary($filters, $request->user()),
             'filters' => [
                 __('report_pdf.period') => $this->reportExport->periodLabel($filters['from_date'], $filters['to_date']),
                 __('report_pdf.status') => $statusLabel,
@@ -1121,7 +1131,12 @@ class TicketController extends Controller
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
         $this->loadTicketDetailRelations($ticket);
-        $detail = $this->transformTicketDetail($ticket, route('tickets.report', ['locale' => app()->getLocale()]));
+        $detail = [
+            ...$this->transformTicketDetail($ticket, route('tickets.report', ['locale' => app()->getLocale()])),
+            ...$this->lifecycle->history($ticket, forPdf: true),
+        ];
+        $feedback = DB::table('ticket_feedback')->where('ticket_id', $ticket->id)->first();
+        $checklist = DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->orderBy('id')->get();
 
         $timeline = [
             'created_at' => $this->formatReportDate($detail['timeline']['created_at']),
@@ -1142,6 +1157,7 @@ class TicketController extends Controller
             return [
                 'name' => $attachment['name'] ?? null,
                 'size' => isset($attachment['size']) ? $this->formatFileSize($attachment['size']) : null,
+                'download_url' => $attachment['download_url'] ?? null,
             ];
         })->values()->all();
 
@@ -1161,6 +1177,8 @@ class TicketController extends Controller
             'description' => $description,
             'assignedUsers' => $assignedUsers,
             'attachments' => $attachments,
+            'feedback' => $feedback,
+            'checklist' => $checklist,
         ], $filename);
     }
 
@@ -1436,29 +1454,7 @@ class TicketController extends Controller
     {
         return $ticket->description === null
             ? null
-            : $this->descriptionImages->forWeb($this->sanitizeDescription($ticket->description), $ticket);
-    }
-
-    private function sanitizeDescription(string $html): string
-    {
-        $allowed = '<p><br><div><span><strong><b><em><i><u><s><mark>'
-            .'<ul><ol><li><blockquote><code><pre><hr>'
-            .'<h1><h2><h3><h4>'
-            .'<a><table><thead><tbody><tr><th><td><figure><figcaption><img>';
-
-        $clean = strip_tags($html, $allowed);
-        $clean = preg_replace('/\s+on\w+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean);
-
-        $clean = preg_replace_callback('/<a\b[^>]*href\s*=\s*("|\')(.*?)\1[^>]*>/i', function ($m) {
-            $url = trim($m[2]);
-            if (preg_match('~^(https?://|mailto:|#)~i', $url)) {
-                return $m[0];
-            }
-
-            return preg_replace('/href\s*=\s*("|\')(.*?)\1/i', 'href="#"', $m[0]);
-        }, $clean);
-
-        return $clean;
+            : $this->descriptionImages->forWeb($ticket->description, $ticket);
     }
 
     private function toIsoString($value): ?string

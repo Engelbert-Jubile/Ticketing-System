@@ -556,7 +556,15 @@ Route::get('ticket-description-images/{ticket:uuid}/{image}', [TicketController:
         ? ['auth', 'verified', 'idle.timeout', 'access.restrict']
         : ['auth', 'idle.timeout', 'access.restrict'])
     ->whereUuid('ticket')
-    ->where('image', \App\Services\TicketDescriptionImages::FILE_PATTERN)->name('tickets.description-image');
+    ->where('image', \App\Services\WorkItemDescriptionImages::FILE_PATTERN)->name('tickets.description-image');
+
+Route::get('work-item-description-images/{type}/{id}/{image}', [AttachmentController::class, 'descriptionImage'])
+    ->middleware($emailVerificationEnabled
+        ? ['auth', 'verified', 'idle.timeout', 'access.restrict']
+        : ['auth', 'idle.timeout', 'access.restrict'])
+    ->whereIn('type', ['task', 'project'])
+    ->whereNumber('id')
+    ->where('image', \App\Services\WorkItemDescriptionImages::FILE_PATTERN)->name('work-items.description-image');
 
 // Redirect legacy URL tanpa prefix locale ke URL berlocale
 Route::get('{path}', function (Request $request, string $path) use ($resolveLocale) {

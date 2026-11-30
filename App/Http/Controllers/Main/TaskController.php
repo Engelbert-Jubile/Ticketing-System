@@ -13,6 +13,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\AttachmentService;
 use App\Services\ReportExportService;
+use App\Services\WorkItemDescriptionImages;
 use App\Services\WorkItemNotifier;
 use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
@@ -40,7 +41,8 @@ final class TaskController extends Controller
         private readonly UpdateTask $updateTask,
         private readonly DeleteTask $deleteTask,
         private readonly AttachmentService $attachments,
-        private readonly ReportExportService $reportExport
+        private readonly ReportExportService $reportExport,
+        private readonly WorkItemDescriptionImages $descriptionImages
     ) {}
 
     public function index(Request $request): Response|RedirectResponse
@@ -117,20 +119,23 @@ final class TaskController extends Controller
                 WorkflowStatus::label($task->status),
                 $task->priority ? data_get(__('report_pdf.priority_value'), strtolower($task->priority), ucfirst($task->priority)) : '—',
                 $this->formatDate($task->due_at ?? ($task->due_date ?? null), 'd M Y H:i', $tz),
+                $this->formatDate($task->created_at, 'd M Y H:i', $tz),
                 $this->formatDate($task->updated_at, 'd M Y H:i', $tz),
             ];
         })->toArray();
 
         $columns = [
             ['label' => __('report_pdf.number'), 'width' => 15, 'reference' => true],
-            ['label' => __('Judul'), 'width' => 30],
-            ['label' => __('report_pdf.status'), 'width' => 12],
+            ['label' => __('Judul'), 'width' => 23],
+            ['label' => __('report_pdf.status'), 'width' => 10],
             ['label' => __('report_pdf.priority'), 'width' => 10],
-            ['label' => __('Batas Waktu'), 'width' => 16],
-            ['label' => __('report_pdf.updated'), 'width' => 17],
+            ['label' => __('Batas Waktu'), 'width' => 14],
+            ['label' => __('report_pdf.created'), 'width' => 14],
+            ['label' => __('report_pdf.updated'), 'width' => 14],
         ];
 
         $meta = [
+            'summary' => $this->taskReportSummary($filters, $hasDueDateColumn, $request->user()),
             'filters' => [
                 __('report_pdf.period') => $this->reportExport->periodLabel($filters['from_date'], $filters['to_date']),
                 __('report_pdf.status') => $filters['normalized_status'] ? WorkflowStatus::label($filters['normalized_status']) : __('report_pdf.all'),
@@ -217,8 +222,8 @@ final class TaskController extends Controller
 
         $payload = $this->transformTaskDetail($task);
 
-        $description = strip_tags((string) ($payload['description'] ?? ''), '<p><br><strong><em><ul><ol><li><b><i><u>');
-        if (trim(strip_tags($description)) === '') {
+        $description = $this->descriptionImages->forPdf((string) $payload['description'], $task);
+        if (trim(strip_tags($description)) === '' && ! str_contains($description, '<img ')) {
             $description = '<p>'.e(__('ticket_report.no_description')).'</p>';
         }
 
@@ -226,12 +231,15 @@ final class TaskController extends Controller
             'start' => $payload['start_display'] ?? '—',
             'due' => $payload['due_display'] ?? '—',
             'end' => $payload['end_display'] ?? '—',
+            'created' => $this->formatDate($task->created_at, 'd M Y H:i', config('app.timezone')),
+            'updated' => $this->formatDate($task->updated_at, 'd M Y H:i', config('app.timezone')),
         ];
 
         $attachments = collect($payload['attachments'] ?? [])->map(function (array $attachment) {
             return [
                 'name' => $attachment['name'] ?? '—',
                 'size' => $this->formatFileSize($attachment['size'] ?? null),
+                'download_url' => $attachment['download_url'] ?? null,
             ];
         })->values()->all();
 
@@ -370,6 +378,7 @@ final class TaskController extends Controller
         // Validasi
         $request->validate([
             'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:'.WorkItemDescriptionImages::MAX_REQUEST_LENGTH],
             'status' => ['nullable', 'string'],
             'priority' => ['nullable', 'in:low,normal,high,critical'],
             'assignees' => ['nullable', 'array'],
@@ -384,10 +393,6 @@ final class TaskController extends Controller
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
         ]);
 
-        if ($request->filled('description')) {
-            $request->merge(['description' => $this->sanitizeDescription($request->input('description'))]);
-        }
-
         $data = TaskData::fromRequest($request);
         if ($this->userHasStatusOverride($viewer)) {
             $data->status = WorkflowStatus::normalize($request->input('status'));
@@ -395,7 +400,9 @@ final class TaskController extends Controller
             $data->status = WorkflowStatus::default();
         }
 
-        $task = DB::transaction(function () use ($request, $data) {
+        $description = $data->description;
+        $data->description = null;
+        $task = $this->descriptionImages->transaction(function ($trackWrite) use ($request, $data, $description) {
             /** @var \App\Models\Task $task */
             $task = $this->createTask->execute($data);
 
@@ -403,6 +410,9 @@ final class TaskController extends Controller
             $meta = $this->extractMeta($request);
             $timeline = $this->extractTimelineMeta($request);
             $payload = array_merge($meta, $timeline);
+            if ($description !== null) {
+                $payload['description'] = $this->descriptionImages->save($description, $task, $trackWrite);
+            }
 
             if (! empty($payload)) {
                 $task->fill($payload)->save();
@@ -630,8 +640,9 @@ final class TaskController extends Controller
         }
 
         // Validasi meta & field penting
-        $request->validate([
+        $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:'.WorkItemDescriptionImages::MAX_REQUEST_LENGTH],
             'status' => ['nullable', 'string'],
             'priority' => ['nullable', 'in:low,normal,high,critical'],
             'assignees' => ['nullable', 'array'],
@@ -646,14 +657,11 @@ final class TaskController extends Controller
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
         ]);
 
-        if ($request->filled('description')) {
-            $request->merge(['description' => $this->sanitizeDescription($request->input('description'))]);
-        }
-
         $data = TaskData::fromRequest($request);
         $requestedStatus = $request->filled('status') ? $data->status : null;
         $payload = array_merge($this->extractMeta($request), $this->extractTimelineMeta($request));
-        $update = DB::transaction(function () use ($task, $data, $payload, $viewer, $requestedStatus): ?array {
+        $descriptionSubmitted = array_key_exists('description', $validated);
+        $update = $this->descriptionImages->transaction(function ($trackWrite) use ($task, $data, $payload, $viewer, $requestedStatus, $descriptionSubmitted): ?array {
             $current = Task::lockForUpdate()->findOrFail($task->id);
             $previousStatus = WorkflowStatus::normalize($current->status);
             $status = $requestedStatus ?? $previousStatus;
@@ -663,6 +671,9 @@ final class TaskController extends Controller
 
             $previousAssignees = $current->assignedUserIds();
             $data->status = $status;
+            $data->description = $descriptionSubmitted
+                ? $this->descriptionImages->save($data->description, $current, $trackWrite)
+                : $current->description;
             $this->updateTask->execute($current, $data);
             if ($payload) {
                 $current->fill($payload)->save();
@@ -721,6 +732,7 @@ final class TaskController extends Controller
         DB::transaction(function () use ($task) {
             $this->deleteTask->execute($task);
         });
+        $this->descriptionImages->deleteFor($task);
 
         $backTo = $request->input('from', url()->previous() ?: routeLocale('tasks.report', ['status' => $statusValue]));
 
@@ -835,7 +847,7 @@ final class TaskController extends Controller
             'task_no' => $task->task_no,
             'title' => $task->title,
             'slug' => $task->public_slug,
-            'description' => $task->description,
+            'description' => $this->descriptionImages->forWeb((string) $task->description, $task),
             'status' => $status,
             'status_label' => WorkflowStatus::label($status),
             'status_badge' => WorkflowStatus::badgeClass($status),
@@ -884,7 +896,7 @@ final class TaskController extends Controller
             'id' => $task->id,
             'slug' => $task->public_slug,
             'title' => $task->title,
-            'description' => $task->description,
+            'description' => $this->descriptionImages->forWeb((string) $task->description, $task),
             'status' => $status,
             'priority' => $priority,
             'assignees' => array_map('intval', array_filter($assignedIds, fn ($id) => is_numeric($id))),
@@ -1530,27 +1542,6 @@ final class TaskController extends Controller
     }
 
     // Sanitasi HTML dari editor
-    private function sanitizeDescription(string $html): string
-    {
-        $allowed = '<p><br><div><span><strong><b><em><i><u><s><mark>'
-            .'<ul><ol><li><blockquote><code><pre><hr>'
-            .'<h1><h2><h3><h4>'
-            .'<a><table><thead><tbody><tr><th><td><figure><figcaption>';
-
-        $clean = strip_tags($html, $allowed);
-        $clean = preg_replace('/\s+on\w+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean);
-        $clean = preg_replace_callback('/<a\b[^>]*href\s*=\s*("|\')(.*?)\1[^>]*>/i', function ($m) {
-            $url = trim($m[2]);
-            if (preg_match('~^(https?://|mailto:|#)~i', $url)) {
-                return $m[0];
-            }
-
-            return preg_replace('/href\s*=\s*("|\')(.*?)\1/i', 'href="#"', $m[0]);
-        }, $clean);
-
-        return $clean;
-    }
-
     /** Daftar users dengan label defensif */
     private function getUsersList()
     {

@@ -15,12 +15,12 @@ use Illuminate\Validation\ValidationException;
 
 class TicketLifecycle
 {
-    public function __construct(private TicketDescriptionImages $images) {}
+    public function __construct(private WorkItemDescriptionImages $images) {}
 
     public static function confirmationRules(): array
     {
         return [
-            'confirmation_note' => ['nullable', 'string', 'max:'.TicketDescriptionImages::MAX_REQUEST_LENGTH],
+            'confirmation_note' => ['nullable', 'string', 'max:'.WorkItemDescriptionImages::MAX_REQUEST_LENGTH],
             'evidence' => ['nullable', 'array', 'max:10'],
             'evidence.*' => ['uuid', 'distinct'],
         ];
@@ -90,27 +90,37 @@ class TicketLifecycle
         ]);
     }
 
-    public function history(Ticket $ticket): array
+    public function history(Ticket $ticket, bool $forPdf = false): array
     {
         $confirmations = $ticket->confirmations()->with('actor', 'evidence')->oldest('created_at')->oldest('id')->get();
         $deadlineChanges = $ticket->deadlineChanges()->with('actor')->latest('id')->get();
         $locale = app()->getLocale();
+        $rounds = [WorkflowStatus::CONFIRMATION => 0, WorkflowStatus::REVISION => 0];
 
         return [
-            'confirmations' => $confirmations->map(fn ($entry) => [
-                'id' => $entry->id,
-                'status' => $entry->status,
-                'actor' => $entry->actor?->display_name,
-                'note' => $entry->note,
-                'note_html' => $entry->note_html ? $this->images->forWeb($entry->note_html, $ticket) : null,
-                'created_at' => $entry->created_at?->toIso8601String(),
-                'evidence' => $entry->evidence->map(fn ($file) => [
-                    'id' => $file->id,
-                    'name' => $file->original_name,
-                    'view_url' => route('attachments.view', ['locale' => $locale, 'attachment' => $file]),
-                    'download_url' => route('attachments.download', ['locale' => $locale, 'attachment' => $file]),
-                ])->all(),
-            ])->all(),
+            'confirmations' => $confirmations->map(function ($entry) use ($ticket, $forPdf, $locale, &$rounds) {
+                $status = $entry->status === WorkflowStatus::REVISION ? WorkflowStatus::REVISION : WorkflowStatus::CONFIRMATION;
+                $noteHtml = $entry->note_html;
+                if ($noteHtml) {
+                    $noteHtml = $forPdf ? $this->images->forPdf($noteHtml, $ticket) : $this->images->forWeb($noteHtml, $ticket);
+                }
+
+                return [
+                    'id' => $entry->id,
+                    'status' => $status,
+                    'number' => ++$rounds[$status],
+                    'actor' => $entry->actor?->display_name,
+                    'note' => $entry->note,
+                    'note_html' => $noteHtml,
+                    'created_at' => $entry->created_at?->toIso8601String(),
+                    'evidence' => $entry->evidence->map(fn ($file) => [
+                        'id' => $file->id,
+                        'name' => $file->original_name,
+                        'view_url' => route('attachments.view', ['locale' => $locale, 'attachment' => $file]),
+                        'download_url' => route('attachments.download', ['locale' => $locale, 'attachment' => $file]),
+                    ])->all(),
+                ];
+            })->all(),
             'deadline_changes' => $deadlineChanges->map(fn ($entry) => [
                 'id' => $entry->id,
                 'actor' => $entry->actor?->display_name,
