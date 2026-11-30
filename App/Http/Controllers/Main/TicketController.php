@@ -395,6 +395,7 @@ class TicketController extends Controller
                 'statusDefault' => WorkflowStatus::label(WorkflowStatus::default()),
                 'lockStatus' => $lockStatus,
                 'unitOptions' => $unitOptions,
+                'plantOptions' => UserUnitOptions::groups()['plant'],
                 'allowedStatuses' => $allowedStatuses,
                 'minTicketDate' => now(config('app.timezone'))->toDateString(),
             ],

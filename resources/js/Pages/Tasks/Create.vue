@@ -76,7 +76,7 @@
                 <div class="flex items-start justify-between gap-3">
                   <div>
                     <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Agent") }}</p>
-                    <p class="text-xs text-slate-400">{{ $t("Pilih assignee lintas unit, lalu tandai yang utama.") }}</p>
+                    <p class="text-xs text-slate-400">{{ $t('Select assignees from any Unit/Plant and mark the primary assignee.') }}</p>
                   </div>
                   <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {{ assigneeSelections.length ? $t(':count agent dipilih', { count: assigneeSelections.length }) : $t("Belum ada pilihan") }}
@@ -110,21 +110,14 @@
                       class="absolute left-0 right-0 top-full z-[9999] mt-2 w-full rounded-2xl rounded-t-none border border-slate-200 bg-white p-3 shadow-2xl md:p-4 dark:border-slate-700 dark:bg-slate-900"
                       :class="assigneeDropdownOpen ? 'border-blue-400' : ''"
                     >
-                      <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-                        <button
-                          v-for="unit in allUnits"
-                          :key="`assignee-unit-${unit}`"
-                          type="button"
-                          class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                          :class="activeAssigneeUnit === unit ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-500/10 dark:text-blue-200' : 'border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600 dark:border-slate-700 dark:text-slate-300'"
-                          @click="activeAssigneeUnit = unit"
-                        >
-                          {{ unit }}
-                        </button>
-                      </div>
-                      <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+                      <AssignmentUnitFilter
+                        v-slot="{ users: visibleUsers }"
+                        :unit-options="meta.unitOptions"
+                        :plant-options="meta.plantOptions"
+                        :users="userOptions"
+                      >
                         <label
-                          v-for="option in activeAssigneeList"
+                          v-for="option in visibleUsers"
                           :key="`assignee-option-${option.id}`"
                           class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-blue-400 dark:border-slate-700"
                         >
@@ -149,8 +142,7 @@
                             {{ assigneePrimary === normalizeSelectionId(option.id) ? $t("Utama") : $t("Jadikan Utama") }}
                           </button>
                         </label>
-                        <p v-if="!activeAssigneeList.length" class="text-sm text-slate-400">{{ $t("Belum ada agent pada unit ini.") }}</p>
-                      </div>
+                      </AssignmentUnitFilter>
                     </div>
                   </transition>
                 </div>
@@ -164,7 +156,7 @@
                 <div class="flex items-start justify-between gap-3">
                   <div>
                     <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">PIC</p>
-                    <p class="text-xs text-slate-400">{{ $t("Tambahkan pendukung tugas dari unit manapun.") }}</p>
+                    <p class="text-xs text-slate-400">{{ $t('Add supporting assignees from any Unit/Plant.') }}</p>
                   </div>
                   <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {{ additionalSelections.length ? $t(':count PIC dipilih', { count: additionalSelections.length }) : $t("Belum ada pilihan") }}
@@ -198,21 +190,15 @@
                       class="absolute left-0 right-0 top-full z-[9999] mt-2 w-full rounded-2xl rounded-t-none border border-slate-200 bg-white p-3 shadow-2xl md:p-4 dark:border-slate-700 dark:bg-slate-900"
                       :class="additionalDropdownOpen ? 'border-emerald-400' : ''"
                     >
-                      <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-                        <button
-                          v-for="unit in allUnits"
-                          :key="`additional-unit-${unit}`"
-                          type="button"
-                          class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                          :class="activeAdditionalUnit === unit ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-500/10 dark:text-emerald-200' : 'border-slate-200 text-slate-500 hover:border-emerald-300 hover:text-emerald-600 dark:border-slate-700 dark:text-slate-300'"
-                          @click="activeAdditionalUnit = unit"
-                        >
-                          {{ unit }}
-                        </button>
-                      </div>
-                      <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+                      <AssignmentUnitFilter
+                        v-slot="{ users: visibleUsers }"
+                        :unit-options="meta.unitOptions"
+                        :plant-options="meta.plantOptions"
+                        :users="userOptions"
+                        emerald
+                      >
                         <label
-                          v-for="option in activeAdditionalList"
+                          v-for="option in visibleUsers"
                           :key="`additional-option-${option.id}`"
                           class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-emerald-400 dark:border-slate-700"
                         >
@@ -236,8 +222,7 @@
                             {{ $t("Jadikan Utama") }}
                           </button>
                         </label>
-                        <p v-if="!activeAdditionalList.length" class="text-sm text-slate-400">{{ $t("Belum ada PIC pada unit ini.") }}</p>
-                      </div>
+                      </AssignmentUnitFilter>
                     </div>
                   </transition>
                 </div>
@@ -266,43 +251,32 @@
                     ref="requesterDropdownRef"
                     class="absolute left-0 right-0 top-full mt-2 z-[9999] w-full rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl md:p-4 dark:border-slate-700 dark:bg-slate-900"
                   >
-                    <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+                    <AssignmentUnitFilter
+                      v-slot="{ users: visibleUsers }"
+                      :unit-options="meta.unitOptions"
+                      :plant-options="meta.plantOptions"
+                      :users="requesterOptions"
+                    >
                       <button
-                        v-for="unit in allUnits"
-                        :key="`requester-unit-${unit}`"
+                        v-for="option in visibleUsers"
+                        :key="`requester-option-${option.id}`"
                         type="button"
-                        class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                        :class="activeRequesterUnit === unit ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-500/10 dark:text-blue-200' : 'border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600 dark:border-slate-700 dark:text-slate-300'"
-                        @click="setActiveRequesterUnit(unit)"
+                        class="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-left text-sm shadow-sm transition hover:border-blue-400 hover:bg-indigo-50 dark:border-slate-700 dark:hover:bg-indigo-500/10"
+                        :class="normalizeSelectionId(form.requester_id) === normalizeSelectionId(option.id) ? 'border-blue-400 dark:border-blue-500' : ''"
+                        @click="setRequesterSelection(option.id)"
                       >
-                        {{ unit }}
-                      </button>
-                    </div>
-                    <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
-                      <template v-if="activeRequesterUnit">
-                        <button
-                          v-for="option in activeRequesterList"
-                          :key="`requester-option-${option.id}`"
-                          type="button"
-                          class="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-left text-sm shadow-sm transition hover:border-blue-400 hover:bg-indigo-50 dark:border-slate-700 dark:hover:bg-indigo-500/10"
-                          :class="normalizeSelectionId(form.requester_id) === normalizeSelectionId(option.id) ? 'border-blue-400 dark:border-blue-500' : ''"
-                          @click="setRequesterSelection(option.id)"
+                        <div class="space-y-0.5">
+                          <p class="font-semibold text-slate-700 dark:text-slate-100">{{ formatRequesterTitle(option) }}</p>
+                          <p class="text-xs text-slate-400">{{ formatRequesterMeta(option) }}</p>
+                        </div>
+                        <span
+                          class="material-icons text-base"
+                          :class="normalizeSelectionId(form.requester_id) === normalizeSelectionId(option.id) ? 'text-blue-500' : 'text-transparent'"
                         >
-                          <div class="space-y-0.5">
-                            <p class="font-semibold text-slate-700 dark:text-slate-100">{{ formatRequesterTitle(option) }}</p>
-                            <p class="text-xs text-slate-400">{{ formatRequesterMeta(option) }}</p>
-                          </div>
-                          <span
-                            class="material-icons text-base"
-                            :class="normalizeSelectionId(form.requester_id) === normalizeSelectionId(option.id) ? 'text-blue-500' : 'text-transparent'"
-                          >
-                            check
-                          </span>
-                        </button>
-                        <p v-if="!activeRequesterList.length" class="text-sm text-slate-400">{{ $t("Belum ada requester pada unit ini.") }}</p>
-                      </template>
-                      <p v-else class="text-sm text-slate-400">{{ $t("Pilih unit untuk melihat requester.") }}</p>
-                    </div>
+                          check
+                        </span>
+                      </button>
+                    </AssignmentUnitFilter>
                   </div>
                 </transition>
               </div>
@@ -446,6 +420,7 @@ import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
 import FileUploaderPond from '@/Components/FileUploaderPond.vue';
 import RichTextQuill from '@/Components/RichTextQuill.vue';
 import FancySelect from '@/Components/FancySelect.vue';
+import AssignmentUnitFilter from '@/Components/AssignmentUnitFilter.vue';
 import { localizedAttachmentFilterOptions } from '@/utils/attachmentFilters';
 
 const props = defineProps({
@@ -531,42 +506,6 @@ const displayStatusOptions = computed(() => {
 });
 const userOptions = computed(() => props.userOptions ?? []);
 const unitPlaceholderLabel = uiText("Unit Tidak Tercatat");
-const metaUnitOptions = computed(() => {
-  const raw = props.meta?.unitOptions;
-  if (Array.isArray(raw)) {
-    return raw.filter(unit => typeof unit === 'string' && unit.trim() !== '');
-  }
-
-  return [];
-});
-const allUnits = computed(() => {
-  const set = new Set(metaUnitOptions.value);
-  userOptions.value.forEach(option => {
-    const unit = typeof option.unit === 'string' && option.unit.trim() !== '' ? option.unit.trim() : unitPlaceholderLabel;
-    set.add(unit);
-  });
-
-  if (!set.size) {
-    set.add(unitPlaceholderLabel);
-  }
-
-  return Array.from(set);
-});
-const usersByUnit = computed(() => {
-  const map = {};
-  allUnits.value.forEach(unit => {
-    map[unit] = [];
-  });
-  userOptions.value.forEach(option => {
-    const key = typeof option.unit === 'string' && option.unit.trim() !== '' ? option.unit.trim() : unitPlaceholderLabel;
-    if (!map[key]) {
-      map[key] = [];
-    }
-    map[key].push(option);
-  });
-
-  return map;
-});
 const userLookup = computed(() => {
   const map = new Map();
   userOptions.value.forEach(option => {
@@ -579,7 +518,6 @@ const requesterCardRef = ref(null);
 const requesterTriggerRef = ref(null);
 const requesterDropdownRef = ref(null);
 const requesterDropdownOpen = ref(false);
-const activeRequesterUnit = ref(null);
 const requesterOptions = computed(() => (userOptions.value ?? []).map(option => ({
   ...option,
   label: formatRequesterLabel(option),
@@ -588,13 +526,6 @@ const selectedRequester = computed(() => requesterOptions.value.find(
   option => normalizeSelectionId(option.id) === normalizeSelectionId(form.requester_id)
 ) ?? null);
 const selectedRequesterLabel = computed(() => selectedRequester.value?.label ?? uiText("Pilih requester"));
-const activeRequesterList = computed(() => {
-  if (!activeRequesterUnit.value) return [];
-  return requesterOptions.value.filter(option => {
-    const unit = typeof option.unit === 'string' && option.unit.trim() !== '' ? option.unit.trim() : unitPlaceholderLabel;
-    return unit === activeRequesterUnit.value;
-  });
-});
 const normalizeSelectionId = value => {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value;
@@ -609,19 +540,9 @@ const assigneeCardRef = ref(null);
 const additionalCardRef = ref(null);
 const assigneeDropdownOpen = ref(false);
 const additionalDropdownOpen = ref(false);
-const activeAssigneeUnit = ref('');
-const activeAdditionalUnit = ref('');
 const assigneeSelections = ref([]);
 const additionalSelections = ref([]);
 const assigneePrimary = ref(normalizeSelectionId(form.assignee_id) ?? null);
-const activeAssigneeList = computed(() => {
-  if (!activeAssigneeUnit.value) return [];
-  return usersByUnit.value[activeAssigneeUnit.value] ?? [];
-});
-const activeAdditionalList = computed(() => {
-  if (!activeAdditionalUnit.value) return [];
-  return usersByUnit.value[activeAdditionalUnit.value] ?? [];
-});
 const selectedAssigneeDetails = computed(() => {
   const lookup = userLookup.value;
 
@@ -697,10 +618,6 @@ function toggleRequesterDropdown() {
     assigneeDropdownOpen.value = false;
     additionalDropdownOpen.value = false;
   }
-}
-
-function setActiveRequesterUnit(unit) {
-  activeRequesterUnit.value = unit;
 }
 
 function setRequesterSelection(rawId) {
@@ -818,61 +735,6 @@ function initializeAssigneeSelections() {
   additionalSelections.value = existing.filter(id => id !== primary);
   updateAssigneePayload();
 }
-
-watch(allUnits, units => {
-  if (!units.length) {
-    activeAssigneeUnit.value = '';
-    activeAdditionalUnit.value = '';
-    activeRequesterUnit.value = null;
-    return;
-  }
-  if (!units.includes(activeAssigneeUnit.value)) {
-    activeAssigneeUnit.value = '';
-  }
-  if (!units.includes(activeAdditionalUnit.value)) {
-    activeAdditionalUnit.value = '';
-  }
-  if (activeRequesterUnit.value && !units.includes(activeRequesterUnit.value)) {
-    activeRequesterUnit.value = null;
-  }
-}, { immediate: true });
-
-const userUnit = id => {
-  const user = userLookup.value.get(String(id));
-  return typeof user?.unit === 'string' ? user.unit.trim() : '';
-};
-
-watch(activeAssigneeUnit, unit => {
-  const normalized = (unit || '').trim();
-  if (!normalized) {
-    assigneeSelections.value = [];
-    assigneePrimary.value = null;
-    updateAssigneePayload();
-    return;
-  }
-  const filtered = assigneeSelections.value.filter(id => userUnit(id) === normalized);
-  if (filtered.length !== assigneeSelections.value.length) {
-    assigneeSelections.value = filtered;
-  }
-  if (assigneePrimary.value && userUnit(assigneePrimary.value) !== normalized) {
-    assigneePrimary.value = filtered[0] ?? null;
-  }
-  updateAssigneePayload();
-});
-
-watch(activeAdditionalUnit, unit => {
-  const normalized = (unit || '').trim();
-  if (!normalized) {
-    additionalSelections.value = [];
-    updateAssigneePayload();
-    return;
-  }
-  const filtered = additionalSelections.value.filter(id => userUnit(id) === normalized);
-  if (filtered.length !== additionalSelections.value.length) {
-    additionalSelections.value = filtered;
-    updateAssigneePayload();
-  }
-});
 
 watch(assigneeSelections, value => {
   const normalized = sanitizeSelectionList(value);
@@ -1036,10 +898,7 @@ function resetForm() {
   assigneeDropdownOpen.value = false;
   additionalSelections.value = [];
   additionalDropdownOpen.value = false;
-  activeAssigneeUnit.value = '';
-  activeAdditionalUnit.value = '';
   requesterDropdownOpen.value = false;
-  activeRequesterUnit.value = null;
 }
 
 function handleSubmit() {

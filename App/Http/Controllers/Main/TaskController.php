@@ -298,6 +298,7 @@ final class TaskController extends Controller
                 'requesterLabel' => $this->userDisplayName($viewer),
                 'allowedStatuses' => $allowedStatuses,
                 'unitOptions' => $unitOptions,
+                'plantOptions' => UserUnitOptions::groups()['plant'],
             ],
         ]);
     }

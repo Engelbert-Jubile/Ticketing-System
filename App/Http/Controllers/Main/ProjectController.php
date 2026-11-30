@@ -370,6 +370,7 @@ class ProjectController extends Controller
                 'lockStatus' => $statusLock,
                 'allowedStatuses' => $allowedStatuses,
                 'unitOptions' => $unitOptions,
+                'plantOptions' => UserUnitOptions::groups()['plant'],
             ],
         ]);
     }

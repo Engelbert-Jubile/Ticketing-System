@@ -123,7 +123,7 @@
                   {{ agentMembers.length ? $t(':count agent dipilih', { count: agentMembers.length }) : $t("Belum ada pilihan") }}
                 </span>
               </div>
-              <p class="mt-2 text-xs text-slate-400">{{ $t("Pilih unit untuk melihat daftar anggota.") }}</p>
+              <p class="mt-2 text-xs text-slate-400">{{ $t(isCreate ? 'Select a Unit/Plant to see its members.' : 'Pilih unit untuk melihat daftar anggota.') }}</p>
               <div class="relative mt-3 w-full">
                 <button
                   type="button"
@@ -152,22 +152,17 @@
                     class="absolute left-0 right-0 top-full z-[9999] mt-2 w-full rounded-xl rounded-t-none border border-slate-200 bg-white p-3 shadow-2xl md:p-4 dark:border-slate-700 dark:bg-slate-900"
                     :class="agentDropdownOpen ? 'border-blue-400' : ''"
                   >
-                    <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-                      <button
-                        v-for="unit in allUnits"
-                        :key="`agent-unit-${unit}`"
-                        type="button"
-                        class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                        :class="activeAgentUnit === unit ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-500/10 dark:text-blue-200' : 'border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600 dark:border-slate-700 dark:text-slate-300'"
-                        @click="activeAgentUnit = unit"
-                      >
-                        {{ unit }}
-                      </button>
-                      <p v-if="!allUnits.length" class="text-xs text-slate-400">{{ $t("Belum ada unit terdaftar.") }}</p>
-                    </div>
-                    <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+                    <AssignmentUnitFilter
+                      v-slot="{ users: visibleUsers }"
+                      :unit-options="meta.unitOptions"
+                      :plant-options="meta.plantOptions"
+                      :users="userOptions"
+                      :missing-unit-label="unitPlaceholderLabel"
+                      v-model="activeAgentUnit"
+                      empty-text="Belum ada agent pada unit ini."
+                    >
                       <label
-                        v-for="option in activeAgentList"
+                        v-for="option in visibleUsers"
                         :key="`agent-option-${option.id}`"
                         class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-blue-400 dark:border-slate-700"
                       >
@@ -192,8 +187,7 @@
                           {{ agentPrimary === normalizeSelectionId(option.id) ? $t("Utama") : $t("Jadikan Utama") }}
                         </button>
                       </label>
-                      <p v-if="!activeAgentList.length" class="text-sm text-slate-400">{{ $t("Belum ada agent pada unit ini.") }}</p>
-                    </div>
+                    </AssignmentUnitFilter>
                   </div>
                 </transition>
               </div>
@@ -244,13 +238,13 @@
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Penanggung Jawab Utama") }}</p>
-                  <p class="text-xs text-slate-400">{{ $t("Pilih PIC utama dari berbagai unit.") }}</p>
+                  <p class="text-xs text-slate-400">{{ $t(isCreate ? 'Select the primary assignee from any Unit/Plant.' : 'Pilih PIC utama dari berbagai unit.') }}</p>
                 </div>
                 <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {{ picMembers.length ? $t(':count PIC dipilih', { count: picMembers.length }) : $t("Belum ada pilihan") }}
                 </span>
               </div>
-              <p class="mt-2 text-xs text-slate-400">{{ $t("Pilih unit untuk melihat daftar anggota.") }}</p>
+              <p class="mt-2 text-xs text-slate-400">{{ $t(isCreate ? 'Select a Unit/Plant to see its members.' : 'Pilih unit untuk melihat daftar anggota.') }}</p>
               <div class="relative mt-3 w-full">
                 <button
                   type="button"
@@ -279,22 +273,18 @@
                     class="absolute left-0 right-0 top-full z-[9999] mt-2 w-full rounded-xl rounded-t-none border border-slate-200 bg-white p-3 shadow-2xl md:p-4 dark:border-slate-700 dark:bg-slate-900"
                     :class="picDropdownOpen ? 'border-emerald-400' : ''"
                   >
-                    <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-                      <button
-                        v-for="unit in allUnits"
-                        :key="`pic-unit-${unit}`"
-                        type="button"
-                        class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                        :class="activePicUnit === unit ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-500/10 dark:text-emerald-100' : 'border-slate-200 text-slate-500 hover:border-emerald-300 hover:text-emerald-600 dark:border-slate-700 dark:text-slate-300'"
-                        @click="activePicUnit = unit"
-                      >
-                        {{ unit }}
-                      </button>
-                      <p v-if="!allUnits.length" class="text-xs text-slate-400">{{ $t("Belum ada unit terdaftar.") }}</p>
-                    </div>
-                    <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+                    <AssignmentUnitFilter
+                      v-slot="{ users: visibleUsers }"
+                      :unit-options="meta.unitOptions"
+                      :plant-options="meta.plantOptions"
+                      :users="userOptions"
+                      :missing-unit-label="unitPlaceholderLabel"
+                      v-model="activePicUnit"
+                      empty-text="Belum ada PIC pada unit ini."
+                      emerald
+                    >
                       <label
-                        v-for="option in activePicList"
+                        v-for="option in visibleUsers"
                         :key="`pic-option-${option.id}`"
                         class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-emerald-400 dark:border-slate-700"
                       >
@@ -319,8 +309,7 @@
                           {{ picPrimary === normalizeSelectionId(option.id) ? $t("Utama") : $t("Jadikan Utama") }}
                         </button>
                       </label>
-                      <p v-if="!activePicList.length" class="text-sm text-slate-400">{{ $t("Belum ada PIC pada unit ini.") }}</p>
-                    </div>
+                    </AssignmentUnitFilter>
                   </div>
                 </transition>
               </div>
@@ -753,6 +742,7 @@ import { Link, router, useForm } from '@inertiajs/vue3';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
 import FileUploaderPond from '@/Components/FileUploaderPond.vue';
 import FancySelect from '@/Components/FancySelect.vue';
+import AssignmentUnitFilter from '@/Components/AssignmentUnitFilter.vue';
 import RichTextQuill from '@/Components/RichTextQuill.vue';
 import { localizedAttachmentFilterOptions } from '@/utils/attachmentFilters';
 
@@ -1099,71 +1089,21 @@ function userInfo(member) {
 }
 
 const unitPlaceholderLabel = uiText("Unit Tidak Tersedia");
-const metaUnitOptions = computed(() => {
-  const raw = props.meta?.unitOptions;
-  if (Array.isArray(raw)) {
-    return raw.filter(unit => typeof unit === 'string' && unit.trim() !== '');
-  }
-  return [];
-});
 const userOptions = computed(() => props.options.users || []);
-const allUnits = computed(() => {
-  const registry = new Set(metaUnitOptions.value);
-  userOptions.value.forEach(user => {
-    const unit = typeof user?.unit === 'string' && user.unit.trim() ? user.unit.trim() : unitPlaceholderLabel;
-    registry.add(unit);
-  });
-
-  return Array.from(registry);
-});
-
-const usersByUnit = computed(() => {
-  const map = {};
-  allUnits.value.forEach(unit => {
-    map[unit] = [];
-  });
-  userOptions.value.forEach(user => {
-    const unit = typeof user?.unit === 'string' && user.unit.trim() ? user.unit.trim() : unitPlaceholderLabel;
-    if (!map[unit]) {
-      map[unit] = [];
-    }
-    map[unit].push(user);
-  });
-
-  return map;
-});
-
 const agentCardRef = ref(null);
 const picCardRef = ref(null);
 const agentDropdownOpen = ref(false);
 const picDropdownOpen = ref(false);
 const activeAgentUnit = ref('');
 const activePicUnit = ref('');
-const activeAgentList = computed(() => usersByUnit.value[activeAgentUnit.value] ?? []);
-const activePicList = computed(() => usersByUnit.value[activePicUnit.value] ?? []);
 
 const teamInitialized = ref(false);
-let stopUnitsWatch = null;
 
 function initTeamSideEffects() {
   if (teamInitialized.value) return;
   teamInitialized.value = true;
 
-  stopUnitsWatch = watch(allUnits, units => {
-    if (!units.length) {
-      activeAgentUnit.value = '';
-      activePicUnit.value = '';
-      return;
-    }
-    if (!units.includes(activeAgentUnit.value)) {
-      activeAgentUnit.value = '';
-    }
-    if (!units.includes(activePicUnit.value)) {
-      activePicUnit.value = '';
-    }
-  }, { immediate: true });
-
-document.addEventListener('mousedown', handleTeamClickOutside);
+  document.addEventListener('mousedown', handleTeamClickOutside);
   document.addEventListener('keydown', handleTeamKeydown, true);
 }
 
@@ -1245,10 +1185,6 @@ function handleTeamKeydown(event) {
 }
 
 onBeforeUnmount(() => {
-  if (stopUnitsWatch) {
-    stopUnitsWatch();
-    stopUnitsWatch = null;
-  }
   document.removeEventListener('mousedown', handleTeamClickOutside);
   document.removeEventListener('keydown', handleTeamKeydown, true);
 });

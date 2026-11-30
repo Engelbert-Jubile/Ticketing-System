@@ -114,45 +114,32 @@
                     class="absolute left-0 right-0 top-full mt-2 z-[9999] w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
                     style="width:100%;min-width:100%;max-width:100%;box-sizing:border-box;"
                   >
-                    <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+                    <AssignmentUnitFilter
+                      v-slot="{ users: visibleUsers }"
+                      :unit-options="meta.unitOptions"
+                      :plant-options="meta.plantOptions"
+                      :users="userOptions"
+                    >
                       <button
-                        v-for="unit in allUnits"
-                        :key="`requester-unit-${unit}`"
+                        v-for="option in visibleUsers"
+                        :key="`requester-option-${option.id}`"
                         type="button"
-                        class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                        :class="activeRequesterUnit === unit
-                          ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-500/10 dark:text-blue-200'
-                          : 'border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600 dark:border-slate-700 dark:text-slate-300'"
-                        @click="activeRequesterUnit = unit"
+                        class="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm text-left shadow-sm transition hover:border-blue-400 dark:border-slate-700"
+                        :class="form.requester_id === option.id ? 'border-blue-400 dark:border-blue-500' : ''"
+                        @click="setRequesterSelection(option.id)"
                       >
-                        {{ unit }}
-                      </button>
-                    </div>
-                    <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
-                      <template v-if="activeRequesterUnit">
-                        <button
-                          v-for="option in activeRequesterList"
-                          :key="`requester-option-${option.id}`"
-                          type="button"
-                          class="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm text-left shadow-sm transition hover:border-blue-400 dark:border-slate-700"
-                          :class="form.requester_id === option.id ? 'border-blue-400 dark:border-blue-500' : ''"
-                          @click="setRequesterSelection(option.id)"
+                        <div class="space-y-0.5">
+                          <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
+                          <p class="text-xs text-slate-400">{{ option.email || '-' }}</p>
+                        </div>
+                        <span
+                          class="material-icons text-base"
+                          :class="form.requester_id === option.id ? 'text-blue-500' : 'text-transparent'"
                         >
-                          <div class="space-y-0.5">
-                            <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
-                            <p class="text-xs text-slate-400">{{ option.email || '-' }}</p>
-                          </div>
-                          <span
-                            class="material-icons text-base"
-                            :class="form.requester_id === option.id ? 'text-blue-500' : 'text-transparent'"
-                          >
-                            check
-                          </span>
-                        </button>
-                        <p v-if="!activeRequesterList.length" class="text-sm text-slate-400">{{ $t("Belum ada requester pada unit ini.") }}</p>
-                      </template>
-                      <p v-else class="text-sm text-slate-400">{{ $t("Pilih unit untuk melihat requester.") }}</p>
-                    </div>
+                          check
+                        </span>
+                      </button>
+                    </AssignmentUnitFilter>
                   </div>
                 </transition>
               </div>
@@ -171,7 +158,7 @@
                 <div class="flex items-start justify-between gap-3">
                   <div>
                     <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Penanggung Jawab Utama") }}</p>
-                    <p class="text-xs text-slate-400">{{ $t("Pilih PIC utama dari berbagai unit.") }}</p>
+                    <p class="text-xs text-slate-400">{{ $t('Select the primary assignee from any Unit/Plant.') }}</p>
                   </div>
                   <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {{ picSelections.length ? $t(':count PIC dipilih', { count: picSelections.length }) : $t("Belum ada pilihan") }}
@@ -207,61 +194,42 @@
                       :class="picDropdownPlacement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'"
                       :style="picDropdownStyle"
                     >
-                      <div class="flex flex-wrap gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-                        <button
-                          v-for="unit in allUnits"
-                          :key="`pic-unit-${unit}`"
-                          type="button"
-                          class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                          :class="activePicUnit === unit ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-500/10 dark:text-emerald-200' : 'border-slate-200 text-slate-500 hover:border-emerald-300 hover:text-emerald-600 dark:border-slate-700 dark:text-slate-300'"
-                          @click="activePicUnit = unit"
+                      <AssignmentUnitFilter
+                        v-slot="{ users: visibleUsers }"
+                        :unit-options="meta.unitOptions"
+                        :plant-options="meta.plantOptions"
+                        :users="userOptions"
+                        emerald
+                        autofocus
+                        :style="{ maxHeight: `${picDropdownMaxHeight}px` }"
+                      >
+                        <label
+                          v-for="option in visibleUsers"
+                          :key="`pic-option-${option.id}`"
+                          class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-emerald-400 dark:border-slate-700"
                         >
-                          {{ unit }}
-                        </button>
-                      </div>
-                      <div class="mt-3">
-                        <input
-                          ref="picSearchInputRef"
-                          v-model="picSearchQuery"
-                          type="text"
-                          :placeholder="$t(&quot;Cari nama user atau unit&quot;)"
-                          class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-emerald-500 dark:focus:ring-emerald-500/40"
-                        />
-                      </div>
-                      <div class="mt-3 space-y-2 overflow-y-auto pr-1" :style="{ maxHeight: `${picDropdownListMaxHeight}px` }">
-                        <template v-if="activePicUnit || normalizedPicSearch">
-                          <label
-                            v-for="option in activePicList"
-                            :key="`pic-option-${option.id}`"
-                            class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-emerald-400 dark:border-slate-700"
-                          >
-                            <div class="flex items-start gap-3">
-                              <input
-                                type="checkbox"
-                                class="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                                :checked="isPicSelected(option.id)"
-                                @change="togglePicSelection(option.id)"
-                              />
-                              <div>
-                                <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
-                                <p class="text-xs text-slate-400">{{ option.email || '-' }} | {{ option.unit || unitPlaceholderLabel }}</p>
-                              </div>
+                          <div class="flex items-start gap-3">
+                            <input
+                              type="checkbox"
+                              class="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                              :checked="isPicSelected(option.id)"
+                              @change="togglePicSelection(option.id)"
+                            />
+                            <div>
+                              <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
+                              <p class="text-xs text-slate-400">{{ option.email || '-' }} | {{ option.unit || unitPlaceholderLabel }}</p>
                             </div>
-                            <button
-                              type="button"
-                              class="rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition"
-                              :class="picPrimary === normalizeSelectionId(option.id) ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-100' : 'text-slate-400 hover:text-emerald-500'"
-                              @click.stop="setPicPrimary(option.id)"
-                            >
-                              {{ picPrimary === normalizeSelectionId(option.id) ? $t("Utama") : $t("Jadikan Utama") }}
-                            </button>
-                          </label>
-                          <p v-if="!activePicList.length" class="text-sm text-slate-400">
-                            {{ normalizedPicSearch ? $t("PIC tidak ditemukan untuk kata kunci tersebut.") : $t("Belum ada PIC pada unit ini.") }}
-                          </p>
-                        </template>
-                        <p v-else class="text-sm text-slate-400">{{ $t("Pilih unit terlebih dahulu atau gunakan pencarian untuk melihat PIC.") }}</p>
-                      </div>
+                          </div>
+                          <button
+                            type="button"
+                            class="rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition"
+                            :class="picPrimary === normalizeSelectionId(option.id) ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-100' : 'text-slate-400 hover:text-emerald-500'"
+                            @click.stop="setPicPrimary(option.id)"
+                          >
+                            {{ picPrimary === normalizeSelectionId(option.id) ? $t("Utama") : $t("Jadikan Utama") }}
+                          </button>
+                        </label>
+                      </AssignmentUnitFilter>
                     </div>
                   </transition>
                 </div>
@@ -376,6 +344,7 @@ import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
 import FileUploaderPond from '@/Components/FileUploaderPond.vue';
 import RichTextQuill from '@/Components/RichTextQuill.vue';
 import FancySelect from '@/Components/FancySelect.vue';
+import AssignmentUnitFilter from '@/Components/AssignmentUnitFilter.vue';
 import { localizedAttachmentFilterOptions } from '@/utils/attachmentFilters';
 
 const props = defineProps({
@@ -463,58 +432,19 @@ const userLookup = computed(() => {
 });
 
 const unitPlaceholderLabel = uiText("Unit Tidak Tercatat");
-const metaUnitOptions = computed(() => {
-  const raw = props.meta?.unitOptions;
-  if (Array.isArray(raw)) {
-    return raw.filter(unit => typeof unit === 'string' && unit.trim() !== '');
-  }
-  return [];
-});
-
-const allUnits = computed(() => {
-  const set = new Set(metaUnitOptions.value);
-  userOptions.value.forEach(option => {
-    const unit = typeof option.unit === 'string' && option.unit.trim() !== '' ? option.unit.trim() : unitPlaceholderLabel;
-    set.add(unit);
-  });
-  if (!set.size) {
-    set.add(unitPlaceholderLabel);
-  }
-  return Array.from(set);
-});
-
-const usersByUnit = computed(() => {
-  const map = {};
-  allUnits.value.forEach(unit => {
-    map[unit] = [];
-  });
-  userOptions.value.forEach(option => {
-    const key = typeof option.unit === 'string' && option.unit.trim() !== '' ? option.unit.trim() : unitPlaceholderLabel;
-    if (!map[key]) {
-      map[key] = [];
-    }
-    map[key].push(option);
-  });
-  return map;
-});
-
 const requesterCardRef = ref(null);
 const picCardRef = ref(null);
 const requesterTriggerRef = ref(null);
 const picTriggerRef = ref(null);
 const requesterDropdownRef = ref(null);
 const picDropdownRef = ref(null);
-const picSearchInputRef = ref(null);
 const requesterDropdownOpen = ref(false);
 const picDropdownOpen = ref(false);
-const activeRequesterUnit = ref(null);
-const activePicUnit = ref('');
 const picSelections = ref(props.defaults.assigned_user_ids ?? []);
 const picPrimary = ref(props.defaults.assigned_user_ids?.[0] ?? null);
-const picSearchQuery = ref('');
 const picDropdownPlacement = ref('bottom');
 const picDropdownStyle = ref({});
-const picDropdownListMaxHeight = ref(320);
+const picDropdownMaxHeight = ref(320);
 
 const requesterOptions = computed(() => userOptions.value.map(option => ({
   ...option,
@@ -533,20 +463,6 @@ const normalizeSelectionId = value => {
   return null;
 };
 
-const activeRequesterList = computed(() => usersByUnit.value[activeRequesterUnit.value] ?? []);
-const normalizedPicSearch = computed(() => picSearchQuery.value.trim().toLowerCase());
-const activePicList = computed(() => {
-  const query = normalizedPicSearch.value;
-  if (query) {
-    return userOptions.value.filter(option => {
-      const name = String(option?.label ?? '').toLowerCase();
-      const unit = String(option?.unit ?? unitPlaceholderLabel).toLowerCase();
-      return name.includes(query) || unit.includes(query);
-    });
-  }
-  return activePicUnit.value ? (usersByUnit.value[activePicUnit.value] ?? []) : [];
-});
-
 const selectedPicDetails = computed(() => {
   const lookup = userLookup.value;
   return picSelections.value
@@ -563,20 +479,6 @@ const syncAssignedUsers = () => {
     picSelections.value.map(normalizeSelectionId)
   )).filter(value => value !== null && value !== '');
 };
-
-watch(allUnits, units => {
-  if (!units.length) {
-    activePicUnit.value = '';
-    activeRequesterUnit.value = null;
-    return;
-  }
-  if (activePicUnit.value && !units.includes(activePicUnit.value)) {
-    activePicUnit.value = units[0];
-  }
-  if (activeRequesterUnit.value && !units.includes(activeRequesterUnit.value)) {
-    activeRequesterUnit.value = null;
-  }
-}, { immediate: true });
 
 watch(picSelections, value => {
   const normalized = value.map(normalizeSelectionId).filter(val => val !== null && val !== '');
@@ -616,7 +518,7 @@ watch(requesterDropdownOpen, open => {
 
 watch(picDropdownOpen, open => {
   if (open) {
-    nextTick(() => positionPicDropdown(true));
+    nextTick(positionPicDropdown);
   }
 });
 
@@ -666,7 +568,7 @@ const syncDropdownWidth = (triggerRef, dropdownRef) => {
   dropdown.style.maxWidth = `${width}px`;
 };
 
-function positionPicDropdown(focusSearch = false) {
+function positionPicDropdown() {
   syncDropdownWidth(picTriggerRef, picDropdownRef);
   const trigger = picTriggerRef?.value;
   if (!trigger) return;
@@ -682,21 +584,13 @@ function positionPicDropdown(focusSearch = false) {
     maxWidth: `${rect.width}px`,
   };
   const availableSpace = openUpward ? spaceAbove : spaceBelow;
-  picDropdownListMaxHeight.value = Math.max(Math.min(availableSpace - 120, 360), 160);
-  if (focusSearch) {
-    picSearchInputRef.value?.focus();
-  }
+  picDropdownMaxHeight.value = Math.min(availableSpace - 34, 448);
 }
 
 function togglePicDropdown() {
   picDropdownOpen.value = !picDropdownOpen.value;
   if (picDropdownOpen.value) {
     requesterDropdownOpen.value = false;
-    picSearchQuery.value = '';
-    if (!activePicUnit.value && allUnits.value.length) {
-      activePicUnit.value = allUnits.value[0];
-    }
-    nextTick(() => positionPicDropdown(true));
   }
 }
 
@@ -704,9 +598,6 @@ function toggleRequesterDropdown() {
   requesterDropdownOpen.value = !requesterDropdownOpen.value;
   if (requesterDropdownOpen.value) {
     picDropdownOpen.value = false;
-    if (!activeRequesterUnit.value && allUnits.value.length) {
-      activeRequesterUnit.value = allUnits.value[0];
-    }
     nextTick(() => syncDropdownWidth(requesterTriggerRef, requesterDropdownRef));
   }
 }
@@ -809,11 +700,8 @@ function resetForm() {
   uploaderRef.value?.reset();
   picSelections.value = [];
   picPrimary.value = null;
-  picSearchQuery.value = '';
   requesterDropdownOpen.value = false;
   picDropdownOpen.value = false;
-  activePicUnit.value = '';
-  activeRequesterUnit.value = '';
   if (typeof form.clearErrors === 'function') {
     form.clearErrors();
   }

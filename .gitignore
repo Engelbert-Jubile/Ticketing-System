@@ -96,6 +96,7 @@ resources/js/*
 !resources/js/Components/
 resources/js/Components/*
 !resources/js/Components/WorkflowSelect.vue
+!resources/js/Components/AssignmentUnitFilter.vue
 !resources/js/Components/ProfileAvatar.vue
 !resources/js/Components/ProfilePhotoEditor.vue
 !resources/js/Components/WorkflowStatusDialog.vue
