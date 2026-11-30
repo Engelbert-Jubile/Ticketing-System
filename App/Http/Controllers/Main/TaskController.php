@@ -106,8 +106,10 @@ final class TaskController extends Controller
     {
         $filters = $this->resolveTaskReportFilters($request);
         $hasDueDateColumn = Schema::hasColumn('tasks', 'due_date');
-        $tasks = $this->buildTaskReportQuery($filters, $hasDueDateColumn, $request->user(), true)
+        $tasks = $this->baseTaskReportQuery($filters, $hasDueDateColumn, $request->user())
+            ->with(['attachments', 'assignee', 'requester'])
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
         $tz = config('app.timezone');
@@ -145,7 +147,18 @@ final class TaskController extends Controller
 
         $filename = sprintf('tasks-report-%s.pdf', now()->format('Ymd-His'));
 
-        return $this->reportExport->downloadPdf(__('Laporan Task'), $columns, $rows, $meta, $filename);
+        $assignedIds = $tasks->flatMap(fn (Task $task) => $this->extractAssignedIds($task))->unique()->all();
+        $assignedUsers = User::whereIntegerInRaw('id', $assignedIds)->get()->keyBy('id');
+
+        return $this->reportExport->downloadPdf(
+            __('Laporan Task'),
+            $columns,
+            $rows,
+            $meta,
+            $filename,
+            detailView: 'reports.pdf.task-record',
+            details: $tasks->lazy()->map(fn (Task $task) => $this->taskPdfData($task, $assignedUsers)),
+        );
     }
 
     private function taskReportSummary(array $filters, bool $hasDueDateColumn, ?User $viewer = null): array
@@ -219,10 +232,15 @@ final class TaskController extends Controller
     {
         UnitVisibility::ensureTaskAccess($request->user(), $task);
         $task->load(['attachments', 'assignee', 'requester']);
+        $filename = sprintf('task-%s-detail.pdf', $task->task_no ? Str::slug($task->task_no) : $task->id);
 
-        $payload = $this->transformTaskDetail($task);
+        return $this->reportExport->downloadViewPdf('reports.pdf.task-detail', $this->taskPdfData($task), $filename);
+    }
 
-        $description = $this->descriptionImages->forPdf((string) $payload['description'], $task);
+    private function taskPdfData(Task $task, ?Collection $assignedUsers = null): array
+    {
+        $payload = $this->transformTaskDetail($task, $assignedUsers);
+        $description = $this->descriptionImages->forPdf((string) $task->description, $task);
         if (trim(strip_tags($description)) === '' && ! str_contains($description, '<img ')) {
             $description = '<p>'.e(__('ticket_report.no_description')).'</p>';
         }
@@ -233,6 +251,7 @@ final class TaskController extends Controller
             'end' => $payload['end_display'] ?? '—',
             'created' => $this->formatDate($task->created_at, 'd M Y H:i', config('app.timezone')),
             'updated' => $this->formatDate($task->updated_at, 'd M Y H:i', config('app.timezone')),
+            'completed' => $task->completed_at ? $this->formatDate($task->completed_at, 'd M Y H:i', config('app.timezone')) : null,
         ];
 
         $attachments = collect($payload['attachments'] ?? [])->map(function (array $attachment) {
@@ -243,21 +262,14 @@ final class TaskController extends Controller
             ];
         })->values()->all();
 
-        $assigned = $payload['assigned'] ?? [];
-
-        $filename = sprintf(
-            'task-%s-detail.pdf',
-            $task->task_no ? Str::slug($task->task_no) : $task->id
-        );
-
-        return $this->reportExport->downloadViewPdf('reports.pdf.task-detail', [
+        return [
             'title' => $payload['title'] ?? __('report_pdf.task_detail'),
             'task' => $payload,
             'description' => $description,
             'timeline' => $timeline,
-            'assigned' => $assigned,
+            'assigned' => $payload['assigned'],
             'attachments' => $attachments,
-        ], $filename);
+        ];
     }
 
     public function create(Request $request): Response
@@ -807,7 +819,7 @@ final class TaskController extends Controller
         ];
     }
 
-    private function transformTaskDetail(Task $task): array
+    private function transformTaskDetail(Task $task, ?Collection $assignedUsers = null): array
     {
         $tz = config('app.timezone');
         $status = $this->normalizeStatus($task->status);
@@ -838,7 +850,7 @@ final class TaskController extends Controller
         ];
         $dueSource = $task->due_at ?? $task->due_date;
         $agent = $task->assignee ? $this->formatAssignmentEntry($task->assignee, 'Agent') : null;
-        $pics = $this->resolveAssigned($task);
+        $pics = $this->resolveAssigned($task, $assignedUsers);
         $entries = collect([$agent, ...$pics])->filter()->unique('id')->values()->all();
         $assignmentPayload = ['source' => 'task', 'agent' => $agent, 'pics' => $pics, 'entries' => $entries];
 
@@ -917,7 +929,7 @@ final class TaskController extends Controller
         ];
     }
 
-    private function resolveAssigned(Task $task): array
+    private function resolveAssigned(Task $task, ?Collection $assignedUsers = null): array
     {
         $entries = collect();
 
@@ -961,7 +973,7 @@ final class TaskController extends Controller
         }
 
         if (! empty($assignedIds)) {
-            $users = User::whereIn('id', $assignedIds)->get()->keyBy('id');
+            $users = $assignedUsers ?? User::whereIn('id', $assignedIds)->get()->keyBy('id');
             foreach ($assignedIds as $id) {
                 $user = $users->get($id);
                 if ($user) {

@@ -299,6 +299,11 @@ class Ticket extends Model
         return $this->assignedUsers()->where('user_id', $userId)->exists();
     }
 
+    public function canReadInternalMessages(User $user): bool
+    {
+        return RoleHelpers::userIsSuperAdmin($user) || $user->hasRole('admin') || $this->isAgent($user);
+    }
+
     public function canUserSetStatus(User $user, string $status): bool
     {
         $status = WorkflowStatus::normalize($status);

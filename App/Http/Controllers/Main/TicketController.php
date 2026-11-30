@@ -16,13 +16,16 @@ use App\Support\UserUnitOptions;
 use App\Support\WorkflowStatus;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -859,18 +862,18 @@ class TicketController extends Controller
     {
         $filters = $this->resolveTicketReportFilters($request);
         $statusNormalized = $filters['normalized_status'];
-        $userColumns = $this->userSelectColumns();
-        $tickets = $this->buildTicketReportQuery($filters, false, $request->user())
-            ->with('requester:'.implode(',', $userColumns))
-            ->addSelect(['feedback_rating' => DB::table('ticket_feedback')->select('rating')
-                ->whereColumn('ticket_feedback.ticket_id', 'tickets.id')])
+        $viewer = $request->user();
+        $tickets = $this->buildTicketReportQuery($filters, false, $viewer)
+            ->with('requester')
             ->get();
+        $feedback = DB::table('ticket_feedback')->whereIntegerInRaw('ticket_id', $tickets->modelKeys())->get()->keyBy('ticket_id');
 
         $tz = config('app.timezone');
         $statusLabel = $statusNormalized ? WorkflowStatus::label($statusNormalized) : __('Semua');
 
-        $rows = $tickets->map(function (Ticket $ticket) use ($tz) {
+        $rows = $tickets->map(function (Ticket $ticket) use ($tz, $feedback) {
             $status = WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW);
+            $rating = $feedback->get($ticket->id)?->rating;
 
             return [
                 $ticket->ticket_no ?? '—',
@@ -881,7 +884,7 @@ class TicketController extends Controller
                 $this->formatDate($ticket->worked_on_at, 'd M Y H:i', $tz),
                 $this->formatDate($ticket->created_at, 'd M Y H:i', $tz),
                 $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
-                $ticket->feedback_rating !== null ? $ticket->feedback_rating.' / 5'
+                $rating !== null ? $rating.' / 5'
                     : ($status === WorkflowStatus::DONE ? __('Belum dinilai') : '—'),
                 $this->formatSlaLabel($ticket->sla) ?? '—',
                 $this->userDisplayName($ticket->requester),
@@ -890,20 +893,20 @@ class TicketController extends Controller
 
         $columns = [
             ['label' => __('ticket_report.number'), 'width' => 13, 'reference' => true],
-            ['label' => __('Judul'), 'width' => 17],
-            ['label' => __('report_pdf.status'), 'width' => 8],
+            ['label' => __('Judul'), 'width' => 16],
+            ['label' => __('report_pdf.status'), 'width' => 10],
             ['label' => __('report_pdf.priority'), 'width' => 6],
             ['label' => __('ticket_report.due'), 'width' => 9],
-            ['label' => __('Mulai dikerjakan'), 'width' => 9],
-            ['label' => __('report_pdf.created'), 'width' => 9],
-            ['label' => __('report_pdf.updated'), 'width' => 9],
-            ['label' => __('Penilaian'), 'width' => 5],
+            ['label' => __('Mulai dikerjakan'), 'width' => 8],
+            ['label' => __('report_pdf.created'), 'width' => 8],
+            ['label' => __('report_pdf.updated'), 'width' => 8],
+            ['label' => __('Penilaian'), 'width' => 7],
             ['label' => 'SLA', 'width' => 6],
             ['label' => __('report_pdf.requester'), 'width' => 9],
         ];
 
         $meta = [
-            'summary' => $this->ticketReportSummary($filters, $request->user()),
+            'summary' => $this->ticketReportSummary($filters, $viewer),
             'filters' => [
                 __('report_pdf.period') => $this->reportExport->periodLabel($filters['from_date'], $filters['to_date']),
                 __('report_pdf.status') => $statusLabel,
@@ -913,7 +916,15 @@ class TicketController extends Controller
 
         $filename = sprintf('tickets-report-%s.pdf', now()->format('Ymd-His'));
 
-        return $this->reportExport->downloadPdf(__('Laporan Tiket'), $columns, $rows, $meta, $filename);
+        return $this->reportExport->downloadPdf(
+            __('Laporan Tiket'),
+            $columns,
+            $rows,
+            $meta,
+            $filename,
+            detailView: 'reports.pdf.ticket-record',
+            details: $this->ticketPdfEntries($tickets, $feedback, $viewer),
+        );
     }
 
     private function ticketReportSummary(array $filters, ?User $viewer = null): array
@@ -1129,14 +1140,46 @@ class TicketController extends Controller
 
     public function downloadDetail(Request $request, string $locale, Ticket $ticket)
     {
-        UnitVisibility::ensureTicketAccess($request->user(), $ticket);
-        $this->loadTicketDetailRelations($ticket);
+        $viewer = $request->user();
+        UnitVisibility::ensureTicketAccess($viewer, $ticket);
+        $feedback = DB::table('ticket_feedback')->where('ticket_id', $ticket->id)->get()->keyBy('ticket_id');
+        $detail = $this->ticketPdfEntries($ticket->newCollection([$ticket]), $feedback, $viewer)->first();
+        $filename = sprintf('ticket-%s-detail.pdf', $ticket->ticket_no ? Str::slug($ticket->ticket_no) : $ticket->id);
+
+        return $this->reportExport->downloadViewPdf('reports.pdf.ticket-detail', $detail, $filename);
+    }
+
+    private function ticketPdfEntries(EloquentCollection $tickets, Collection $feedback, ?User $viewer): LazyCollection
+    {
+        $tickets->loadMissing(['attachments', 'requester', 'agent', 'assignedUsers', 'confirmations.actor', 'confirmations.evidence', 'deadlineChanges.actor']);
+        $ids = $tickets->modelKeys();
+        $internalIds = $viewer
+            ? $tickets->filter(fn (Ticket $ticket) => $ticket->canReadInternalMessages($viewer))->modelKeys()
+            : [];
+
+        $checklists = DB::table('ticket_checklist_items')->whereIntegerInRaw('ticket_id', $ids)
+            ->orderBy('id')->get()->groupBy('ticket_id');
+        $messages = DB::table('ticket_messages')->join('users', 'users.id', '=', 'ticket_messages.user_id')
+            ->whereIntegerInRaw('ticket_messages.ticket_id', $ids)
+            ->where(fn ($query) => $query->where('ticket_messages.internal', false)
+                ->orWhereIntegerInRaw('ticket_messages.ticket_id', $internalIds))
+            ->select('ticket_messages.*', 'users.first_name', 'users.last_name')
+            ->orderBy('ticket_messages.id')->get()->groupBy('ticket_id');
+
+        return $tickets->lazy()->map(fn (Ticket $ticket) => $this->ticketPdfData(
+            $ticket,
+            $feedback->get($ticket->id),
+            $checklists->get($ticket->id, collect()),
+            $messages->get($ticket->id, collect()),
+        ));
+    }
+
+    private function ticketPdfData(Ticket $ticket, ?object $feedback, Collection $checklist, Collection $messages): array
+    {
         $detail = [
             ...$this->transformTicketDetail($ticket, route('tickets.report', ['locale' => app()->getLocale()])),
             ...$this->lifecycle->history($ticket, forPdf: true),
         ];
-        $feedback = DB::table('ticket_feedback')->where('ticket_id', $ticket->id)->first();
-        $checklist = DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->orderBy('id')->get();
 
         $timeline = [
             'created_at' => $this->formatReportDate($detail['timeline']['created_at']),
@@ -1146,7 +1189,7 @@ class TicketController extends Controller
             'finish_at' => $this->formatReportDate($detail['timeline']['finish_at']),
         ];
 
-        $description = $this->descriptionImages->forPdf((string) $detail['description'], $ticket);
+        $description = $this->descriptionImages->forPdf((string) $ticket->description, $ticket);
         if (trim(strip_tags($description)) === '' && ! str_contains($description, '<img ')) {
             $description = '<p>'.e(__('ticket_report.no_description')).'</p>';
         }
@@ -1161,12 +1204,7 @@ class TicketController extends Controller
             ];
         })->values()->all();
 
-        $filename = sprintf(
-            'ticket-%s-detail.pdf',
-            $ticket->ticket_no ? Str::slug($ticket->ticket_no) : $ticket->id
-        );
-
-        return $this->reportExport->downloadViewPdf('reports.pdf.ticket-detail', [
+        return [
             'title' => $detail['title'] ?? __('ticket_report.title'),
             'ticket' => $detail,
             'labels' => [
@@ -1179,7 +1217,13 @@ class TicketController extends Controller
             'attachments' => $attachments,
             'feedback' => $feedback,
             'checklist' => $checklist,
-        ], $filename);
+            'messages' => $messages->map(fn ($message) => [
+                'author' => trim($message->first_name.' '.$message->last_name),
+                'date' => $this->formatReportDate($message->created_at),
+                'body' => $message->body,
+                'internal' => (bool) $message->internal,
+            ]),
+        ];
     }
 
     private function formatReportDate($value): ?string

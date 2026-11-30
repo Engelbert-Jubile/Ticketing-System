@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Ticket;
 use App\Models\User;
-use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
 use App\Support\WorkflowStatus;
 use Illuminate\Support\Carbon;
@@ -14,15 +13,10 @@ use Illuminate\Support\Str;
 
 class TicketCollaborationController extends Controller
 {
-    private function internal(User $user, Ticket $ticket): bool
-    {
-        return RoleHelpers::userIsSuperAdmin($user) || $user->hasRole('admin') || $ticket->isAgent($user);
-    }
-
     public function index(Request $request, string $locale, Ticket $ticket)
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
-        $internal = $this->internal($request->user(), $ticket);
+        $internal = $ticket->canReadInternalMessages($request->user());
         $messages = DB::table('ticket_messages')->join('users', 'users.id', '=', 'ticket_messages.user_id')
             ->where('ticket_id', $ticket->id)->when(! $internal, fn ($q) => $q->where('internal', false))
             ->select('ticket_messages.*', 'users.first_name', 'users.last_name')->orderByDesc('ticket_messages.id')
@@ -41,7 +35,7 @@ class TicketCollaborationController extends Controller
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
         $data = $request->validate(['body' => ['required', 'string', 'max:5000'], 'internal' => ['required', 'boolean']]);
-        abort_if($data['internal'] && ! $this->internal($request->user(), $ticket), 403);
+        abort_if($data['internal'] && ! $ticket->canReadInternalMessages($request->user()), 403);
         DB::transaction(function () use ($data, $request, $ticket, $locale) {
             DB::table('ticket_messages')->insert($data + ['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
             // Mentions only notify existing participants who can read the message.
@@ -49,7 +43,7 @@ class TicketCollaborationController extends Controller
             $participants = $ticket->assignedUsers()->pluck('users.id')->push($ticket->agent_id, $ticket->assigned_id, $ticket->requester_id)->filter()->unique();
             $users = User::whereIn('id', $participants)->whereIn('username', array_slice(array_unique($matches[1]), 0, 10))->get();
             foreach ($users as $user) {
-                if ($user->id === $request->user()->id || ($data['internal'] && ! $this->internal($user, $ticket))) {
+                if ($user->id === $request->user()->id || ($data['internal'] && ! $ticket->canReadInternalMessages($user))) {
                     continue;
                 }
                 $user->notifications()->create(['id' => (string) Str::uuid(), 'type' => 'ticket.mention', 'data' => [
@@ -70,7 +64,7 @@ class TicketCollaborationController extends Controller
     public function checklist(Request $request, string $locale, Ticket $ticket)
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
-        abort_unless($this->internal($request->user(), $ticket), 403);
+        abort_unless($ticket->canReadInternalMessages($request->user()), 403);
         $data = $request->validate(['id' => ['nullable', 'integer'], 'title' => ['required_without:id', 'string', 'max:255'], 'done' => ['sometimes', 'boolean']]);
         if (! empty($data['id'])) {
             $item = DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->where('id', $data['id']);

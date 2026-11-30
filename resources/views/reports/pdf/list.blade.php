@@ -29,9 +29,16 @@
         </thead>
         <tbody>
             @forelse($rows as $row)
+                @php($recordAnchor = 'report-record-'.$loop->iteration)
                 <tr>
                     @foreach($columns as $index => $column)
-                        <td @class(['number' => $column['reference'] ?? false])>{{ $row[$index] ?? '—' }}</td>
+                        <td @class(['number' => $column['reference'] ?? false])>
+                            @if($index === 0 && !empty($detailView))
+                                <a class="report-record-link" href="#{{ $recordAnchor }}">{{ $row[$index] ?? '—' }}</a>
+                            @else
+                                {{ $row[$index] ?? '—' }}
+                            @endif
+                        </td>
                     @endforeach
                 </tr>
             @empty
@@ -39,4 +46,12 @@
             @endforelse
         </tbody>
     </table>
+
+    @if(!empty($detailView))
+        @foreach($details as $detail)
+            <div class="report-record" id="report-record-{{ $loop->iteration }}">
+                @include($detailView, $detail)
+            </div>
+        @endforeach
+    @endif
 @endsection

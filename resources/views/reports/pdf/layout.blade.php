@@ -39,6 +39,9 @@
         .records td { padding: 6pt; border-bottom: 0.6pt solid #dbe3ed; }
         .records tbody tr:nth-child(even) { background: #f4f7fb; }
         .records .empty { text-align: center; padding: 18pt; }
+        .report-record { page-break-before: always; }
+        .report-record .description img { max-height: 350pt; }
+        .report-record-link { color: #17447b; text-decoration: underline; }
         .record-heading { border-left: 3pt solid #17447b; background: #f2f5f9; padding: 8pt 11pt; page-break-inside: avoid; }
         .record-heading .number { white-space: normal; overflow-wrap: break-word; }
         .record-heading .subject { color: #103260; font-size: 15pt; font-weight: bold; margin-top: 3pt; overflow-wrap: break-word; }

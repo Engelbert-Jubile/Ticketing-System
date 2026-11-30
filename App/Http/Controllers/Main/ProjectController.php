@@ -36,6 +36,17 @@ use Inertia\Response;
 
 class ProjectController extends Controller
 {
+    private const PDF_RELATIONS = [
+        'pics.user:id,first_name,last_name,username,email',
+        'actions.subactions',
+        'costs',
+        'risks',
+        'deliverables',
+        'attachments:id,attachable_id,attachable_type,original_name,size',
+        'requester',
+        'user',
+    ];
+
     public function __construct(
         private AttachmentService $attachments,
         private ReportExportService $reportExport,
@@ -150,8 +161,10 @@ class ProjectController extends Controller
         $actor = $request->user();
 
         $tz = config('app.timezone');
-        $rows = $this->buildProjectReportQuery($queryFilters, true, $actor)->get()
-            ->map(fn (Project $project) => $this->mapProjectForPdf($project, $tz))->all();
+        $projects = $this->sortProjectList($this->baseProjectReportQuery($queryFilters, $actor))
+            ->with(self::PDF_RELATIONS)
+            ->get();
+        $rows = $projects->map(fn (Project $project) => $this->mapProjectForPdf($project, $tz))->all();
 
         $columns = [
             ['label' => __('report_pdf.number'), 'width' => 15, 'reference' => true],
@@ -174,24 +187,31 @@ class ProjectController extends Controller
 
         $filename = sprintf('projects-report-%s.pdf', now()->format('Ymd-His'));
 
-        return $this->reportExport->downloadPdf(__('Laporan Project'), $columns, $rows, $meta, $filename);
+        return $this->reportExport->downloadPdf(
+            __('Laporan Project'),
+            $columns,
+            $rows,
+            $meta,
+            $filename,
+            detailView: 'reports.pdf.project-record',
+            details: $projects->lazy()->map(fn (Project $project) => $this->projectPdfData($project)),
+        );
     }
 
     public function downloadDetail(Request $request, string $locale, Project $project)
     {
         UnitVisibility::ensureProjectAccess($request->user(), $project);
-        $project->load([
-            'pics.user:id,first_name,last_name,username,email',
-            'actions.subactions',
-            'costs',
-            'risks',
-            'deliverables',
-            'attachments:id,attachable_id,attachable_type,original_name,size',
-        ]);
+        $project->load(self::PDF_RELATIONS);
+        $filename = sprintf('project-%s-detail.pdf', $project->project_no ? Str::slug($project->project_no) : $project->id);
 
+        return $this->reportExport->downloadViewPdf('reports.pdf.project-detail', $this->projectPdfData($project), $filename);
+    }
+
+    private function projectPdfData(Project $project): array
+    {
         $detail = $this->transformProjectDetail($project);
 
-        $description = $this->descriptionImages->forPdf((string) $detail['description'], $project);
+        $description = $this->descriptionImages->forPdf((string) $project->description, $project);
         if (trim(strip_tags($description)) === '' && ! str_contains($description, '<img ')) {
             $description = '<p>'.e(__('ticket_report.no_description')).'</p>';
         }
@@ -213,12 +233,7 @@ class ProjectController extends Controller
             ];
         })->values()->all();
 
-        $filename = sprintf(
-            'project-%s-detail.pdf',
-            $project->project_no ? Str::slug($project->project_no) : $project->id
-        );
-
-        return $this->reportExport->downloadViewPdf('reports.pdf.project-detail', [
+        return [
             'title' => $detail['title'] ?? 'Detail Project',
             'project' => $detail,
             'description' => $description,
@@ -229,7 +244,10 @@ class ProjectController extends Controller
             'risks' => $detail['risks'] ?? [],
             'deliverables' => $detail['deliverables'],
             'attachments' => $attachments,
-        ], $filename);
+            'planning' => $this->normalizePlanning($project->planning),
+            'requester' => $project->requester?->display_name,
+            'owner' => $project->user?->display_name,
+        ];
     }
 
     public function show(Request $request, string $locale, Project|string $project): Response

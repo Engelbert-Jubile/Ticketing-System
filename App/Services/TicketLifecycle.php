@@ -92,8 +92,9 @@ class TicketLifecycle
 
     public function history(Ticket $ticket, bool $forPdf = false): array
     {
-        $confirmations = $ticket->confirmations()->with('actor', 'evidence')->oldest('created_at')->oldest('id')->get();
-        $deadlineChanges = $ticket->deadlineChanges()->with('actor')->latest('id')->get();
+        $ticket->loadMissing(['confirmations.actor', 'confirmations.evidence', 'deadlineChanges.actor']);
+        $confirmations = $ticket->confirmations->sortBy([['created_at', 'asc'], ['id', 'asc']])->values();
+        $deadlineChanges = $ticket->deadlineChanges->sortByDesc('id')->values();
         $locale = app()->getLocale();
         $rounds = [WorkflowStatus::CONFIRMATION => 0, WorkflowStatus::REVISION => 0];
 

@@ -25,14 +25,25 @@ class ReportExportService
      * @param  array<int,array{label:string,width?:int,reference?:bool}>  $columns
      * @param  array<int,array<int|string|null>>  $rows
      * @param  array<string,mixed>  $meta
+     * @param  iterable<array<string,mixed>>  $details
      */
-    public function downloadPdf(string $title, array $columns, array $rows, array $meta, string $filename): Response
+    public function downloadPdf(
+        string $title,
+        array $columns,
+        array $rows,
+        array $meta,
+        string $filename,
+        ?string $detailView = null,
+        iterable $details = [],
+    ): Response
     {
         return $this->downloadViewPdf('reports.pdf.list', [
             'title' => $title,
             'columns' => $columns,
             'rows' => $rows,
             'meta' => $meta,
+            'detailView' => $detailView,
+            'details' => $details,
         ], $filename, orientation: 'landscape');
     }
 
