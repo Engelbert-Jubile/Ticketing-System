@@ -1,6 +1,6 @@
 <template>
   <Head :title="documentTitle" />
-  <FlashNotifications :flash="page.props.flash" />
+  <FlashNotifications :flash="flashNotice" />
   <div class="app-shell" :class="{ 'app-shell--dark': theme === 'dark' }" :style="shellStyle">
     <LegacyTopbar
       :user="authUser"
@@ -143,6 +143,9 @@ const page = usePage()
 const { t, setLocale } = useI18n()
 setLocale(page.props.locale || 'en')
 
+const flashNotice = ref(page.props.flash)
+watch(() => page.props.flash, flash => { flashNotice.value = flash })
+
 const requiredReviews = ref([])
 const savedTicketReview = ref(null)
 const reviewedTicketIds = new Set()
@@ -166,6 +169,9 @@ function onTicketReviewSaved(review) {
   reviewedTicketIds.add(review.ticketId)
   requiredReviews.value = requiredReviews.value.filter(ticket => ticket.id !== review.ticketId)
   savedTicketReview.value = review
+  if (!requiredReviews.value.length) {
+    flashNotice.value = { success: 'Tiket berhasil diselesaikan.' }
+  }
   router.reload({ only: ['requiredTicketReviews', 'items'] })
 }
 
