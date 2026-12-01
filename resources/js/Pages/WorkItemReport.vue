@@ -55,9 +55,14 @@
             <td class="whitespace-nowrap px-4 py-3">{{ item.created_display || '—' }}</td>
             <td v-if="kind === 'ticket'" class="whitespace-nowrap px-4 py-3">
               <Link v-if="item.feedback_rating != null || item.status === 'done'" :href="item.links.show + '#ticket-review'"
-                class="inline-flex items-center gap-1 font-medium text-indigo-700 hover:underline dark:text-indigo-300">
-                <span v-if="item.feedback_rating != null" aria-hidden="true" class="material-icons text-base text-amber-600 dark:text-amber-300">star</span>
-                {{ item.feedback_rating != null ? item.feedback_rating + ' / 5' : $t('Belum dinilai') }}
+                :aria-label="item.feedback_rating != null ? $t(':count dari 5 bintang', { count: item.feedback_rating }) : undefined"
+                class="inline-flex items-center font-medium text-indigo-700 hover:underline dark:text-indigo-300">
+                <template v-if="item.feedback_rating != null">
+                  <span v-for="star in 5" :key="star" aria-hidden="true" class="material-icons text-base"
+                    :class="star <= item.feedback_rating ? 'text-amber-500 dark:text-amber-300' : 'text-slate-400 dark:text-slate-500'"
+                  >{{ star <= item.feedback_rating ? 'star' : 'star_outline' }}</span>
+                </template>
+                <template v-else>{{ $t('Belum dinilai') }}</template>
               </Link>
               <span v-else>—</span>
             </td>

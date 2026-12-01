@@ -86,11 +86,17 @@
 
 @if($feedback)
     <h2>{{ __('Penilaian') }}</h2>
-    <p>{{ $feedback->rating }} / 5</p>
-    @if($feedback->comment)
-        <p style="white-space: pre-wrap;">{{ $feedback->comment }}</p>
+    <p>{{ $feedback['stars'] }}</p>
+    @if(!empty($feedback['reviewer']))
+        <p>{{ $feedback['reviewer'] }} @if(!empty($feedback['hide_name'])) ({{ __('Nama disembunyikan') }}) @endif</p>
     @endif
-    @if($feedback->reopen_requested)
+    @if(!empty($feedback['quick_tags']))
+        <p>{{ implode(' · ', array_map(fn ($tag) => __($tag), $feedback['quick_tags'])) }}</p>
+    @endif
+    @if(!empty($feedback['comment']))
+        <p style="white-space: pre-wrap;">{{ $feedback['comment'] }}</p>
+    @endif
+    @if(!empty($feedback['reopen_requested']))
         <p>{{ __('Minta tiket dibuka kembali') }}</p>
     @endif
 @endif

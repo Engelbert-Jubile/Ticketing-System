@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Main;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
+use App\Models\TicketFeedback;
 use App\Models\User;
 use App\Services\AttachmentService;
 use App\Services\ReportExportService;
@@ -866,14 +867,14 @@ class TicketController extends Controller
         $tickets = $this->buildTicketReportQuery($filters, false, $viewer)
             ->with('requester')
             ->get();
-        $feedback = DB::table('ticket_feedback')->whereIntegerInRaw('ticket_id', $tickets->modelKeys())->get()->keyBy('ticket_id');
+        $feedback = $this->ticketFeedbackForPdf($tickets->modelKeys(), $viewer);
 
         $tz = config('app.timezone');
         $statusLabel = $statusNormalized ? WorkflowStatus::label($statusNormalized) : __('Semua');
 
         $rows = $tickets->map(function (Ticket $ticket) use ($tz, $feedback) {
             $status = WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW);
-            $rating = $feedback->get($ticket->id)?->rating;
+            $stars = $feedback->get($ticket->id)['stars'] ?? null;
 
             return [
                 $ticket->ticket_no ?? '—',
@@ -884,8 +885,7 @@ class TicketController extends Controller
                 $this->formatDate($ticket->worked_on_at, 'd M Y H:i', $tz),
                 $this->formatDate($ticket->created_at, 'd M Y H:i', $tz),
                 $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
-                $rating !== null ? $rating.' / 5'
-                    : ($status === WorkflowStatus::DONE ? __('Belum dinilai') : '—'),
+                $stars ?? ($status === WorkflowStatus::DONE ? __('Belum dinilai') : '—'),
                 $this->formatSlaLabel($ticket->sla) ?? '—',
                 $this->userDisplayName($ticket->requester),
             ];
@@ -1142,11 +1142,35 @@ class TicketController extends Controller
     {
         $viewer = $request->user();
         UnitVisibility::ensureTicketAccess($viewer, $ticket);
-        $feedback = DB::table('ticket_feedback')->where('ticket_id', $ticket->id)->get()->keyBy('ticket_id');
+        $feedback = $this->ticketFeedbackForPdf([$ticket->id], $viewer);
         $detail = $this->ticketPdfEntries($ticket->newCollection([$ticket]), $feedback, $viewer)->first();
         $filename = sprintf('ticket-%s-detail.pdf', $ticket->ticket_no ? Str::slug($ticket->ticket_no) : $ticket->id);
 
         return $this->reportExport->downloadViewPdf('reports.pdf.ticket-detail', $detail, $filename);
+    }
+
+    private function ticketFeedbackForPdf(array $ticketIds, ?User $viewer): Collection
+    {
+        $canViewDetails = RoleHelpers::userIsSuperAdmin($viewer);
+
+        return TicketFeedback::query()
+            ->whereIntegerInRaw('ticket_id', $ticketIds)
+            ->when($canViewDetails, fn ($query) => $query->with('reviewer'), fn ($query) => $query->select(['ticket_id', 'rating']))
+            ->get()
+            ->mapWithKeys(function (TicketFeedback $review) use ($canViewDetails) {
+                $rating = min(5, max(0, $review->rating));
+
+                return [$review->ticket_id => [
+                    'stars' => str_repeat('★', $rating).str_repeat('☆', 5 - $rating),
+                    ...($canViewDetails ? [
+                        'reviewer' => $review->reviewer?->display_name,
+                        'hide_name' => $review->hide_name,
+                        'comment' => $review->comment,
+                        'quick_tags' => $review->quick_tags ?? [],
+                        'reopen_requested' => $review->reopen_requested,
+                    ] : []),
+                ]];
+            });
     }
 
     private function ticketPdfEntries(EloquentCollection $tickets, Collection $feedback, ?User $viewer): LazyCollection
@@ -1174,7 +1198,7 @@ class TicketController extends Controller
         ));
     }
 
-    private function ticketPdfData(Ticket $ticket, ?object $feedback, Collection $checklist, Collection $messages): array
+    private function ticketPdfData(Ticket $ticket, ?array $feedback, Collection $checklist, Collection $messages): array
     {
         $detail = [
             ...$this->transformTicketDetail($ticket, route('tickets.report', ['locale' => app()->getLocale()])),

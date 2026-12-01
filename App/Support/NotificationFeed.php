@@ -93,7 +93,7 @@ final class NotificationFeed
                     : NotificationText::display($data['title'] ?? 'Activity'),
                 'message' => $from !== null ? ($data['message'] ?? null) : NotificationText::display($data['message'] ?? null),
                 'reference' => $data['subject_reference'] ?? null,
-                'actor' => $data['by'] ?? ($from !== null ? __('notifications.system') : null),
+                'actor' => $notification->type === 'ticket.follow-up' ? null : ($data['by'] ?? ($from !== null ? __('notifications.system') : null)),
                 'status_detail' => $statusDetail,
                 'open_label' => __('notifications.open.'.($showReport ? $type.'_report' : $type)),
                 'url' => match (true) {

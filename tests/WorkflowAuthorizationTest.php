@@ -6,6 +6,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowInstance;
+use App\Services\ReportExportService;
 use App\Support\WorkflowStatus;
 use Database\Seeders\WorkflowSeeder;
 use Illuminate\Support\Facades\Artisan;
@@ -773,6 +774,7 @@ test('related runtime actions enforce transitions scope and audit history', func
 
 test('the requester must rate after completing a ticket and can submit without a note', function (string $entryPoint) {
     (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
+    (require database_path('migrations/2026_12_02_000000_add_privacy_and_quick_tags_to_ticket_feedback_table.php'))->up();
     Artisan::call('db:seed', ['--class' => WorkflowSeeder::class, '--force' => true]);
     $requester = workflowUserWithRole('user');
     $pic = workflowUserWithRole('user');
@@ -803,12 +805,84 @@ test('the requester must rate after completing a ticket and can submit without a
         ->assertJsonValidationErrors('rating');
     $this->actingAs($pic)->postJson($feedbackUrl, ['rating' => 5, 'reopen_requested' => false])->assertForbidden();
 
-    $this->actingAs($requester)->postJson($feedbackUrl, ['rating' => 4, 'reopen_requested' => false])
-        ->assertOk()->assertJsonPath('feedback.rating', 4)->assertJsonPath('feedback.comment', null);
+    $this->actingAs($requester)->postJson($feedbackUrl, [
+        'rating' => 4, 'quick_tags' => ['Respons cepat'], 'reopen_requested' => false,
+    ])->assertOk()->assertJsonPath('feedback.rating', 4)->assertJsonPath('feedback.comment', null)
+        ->assertJsonPath('feedback.quick_tags', ['Respons cepat']);
     $this->get($reportUrl, workflowInertiaHeaders())->assertOk()
         ->assertJsonPath('props.requiredTicketReviews', [])
         ->assertJsonPath('props.items.data.0.feedback_rating', 4);
 })->with(['edit', 'workflow']);
+
+test('anonymous reviews expose private details across users only to superadmins', function () {
+    (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
+    (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
+    (require database_path('migrations/2026_11_30_000001_add_ticket_deadline_and_confirmation_history.php'))->up();
+    $requester = workflowUserWithRole('user');
+    $agent = workflowUserWithRole('admin');
+    $superadmin = workflowUserWithRole('superadmin');
+    $ticket = Ticket::create([
+        'ticket_no' => 'TCK-PRIVATE',
+        'title' => 'Ticket with private feedback',
+        'status' => 'done',
+        'requester_id' => $requester->id,
+        'assigned_id' => $agent->id,
+    ]);
+    $params = ['locale' => 'en', 'ticket' => $ticket->id];
+    $feedbackUrl = route('tickets.feedback.store', $params);
+    $collaborationUrl = route('tickets.collaboration', $params);
+    $review = [
+        'rating' => 4, 'comment' => 'Private review note', 'quick_tags' => ['Respons cepat', 'Solusi tepat'],
+        'hide_name' => true, 'reopen_requested' => true,
+    ];
+
+    $this->actingAs($requester)->postJson($feedbackUrl, [...$review, 'quick_tags' => ['Invalid choice']])
+        ->assertUnprocessable()->assertJsonValidationErrors('quick_tags.0');
+
+    DB::table('ticket_feedback')->insert(['ticket_id' => $ticket->id, 'user_id' => $requester->id, 'rating' => 3]);
+    (require database_path('migrations/2026_12_02_000000_add_privacy_and_quick_tags_to_ticket_feedback_table.php'))->up();
+    $this->actingAs($agent)->getJson($collaborationUrl)->assertOk()
+        ->assertJsonPath('feedback.reviewer', $requester->display_name)->assertJsonPath('feedback.hide_name', false);
+
+    $this->actingAs($requester)->postJson($feedbackUrl, $review)->assertOk()
+        ->assertJsonPath('feedback.reviewer', null)
+        ->assertJsonPath('feedback.comment', $review['comment'])
+        ->assertJsonPath('feedback.quick_tags', $review['quick_tags']);
+
+    $this->actingAs($requester)->postJson($feedbackUrl, ['rating' => 4, 'reopen_requested' => true])->assertOk()
+        ->assertJsonPath('feedback.hide_name', true)->assertJsonPath('feedback.quick_tags', $review['quick_tags']);
+
+    $this->actingAs($agent)->getJson($collaborationUrl)->assertOk()
+        ->assertJsonPath('feedback.rating', 4)
+        ->assertJsonPath('feedback.reviewer', null)
+        ->assertJsonMissingPath('feedback.comment')
+        ->assertJsonMissingPath('feedback.quick_tags')
+        ->assertJsonMissingPath('feedback.reopen_requested');
+    $this->getJson(route('notifications.index', ['locale' => 'en']))->assertOk()
+        ->assertJsonPath('notifications.items.0.actor', null);
+
+    $this->actingAs($superadmin)->getJson($collaborationUrl)->assertOk()
+        ->assertJsonPath('feedback.reviewer', $requester->display_name)
+        ->assertJsonPath('feedback.comment', $review['comment'])
+        ->assertJsonPath('feedback.quick_tags', $review['quick_tags']);
+
+    $export = Mockery::mock(ReportExportService::class);
+    $export->shouldReceive('periodLabel')->andReturn('All');
+    $export->shouldReceive('downloadViewPdf')->twice()
+        ->andReturnUsing(fn ($view, $data) => response(view('reports.pdf.ticket-record', $data)->render()));
+    $export->shouldReceive('downloadPdf')->twice()
+        ->andReturnUsing(function ($title, $columns, $rows, $meta, $filename, $detailView, $details) {
+            expect($rows[0])->toContain('★★★★☆')->not->toContain('4 / 5');
+
+            return response(view($detailView, $details->first())->render());
+        });
+    app()->instance(ReportExportService::class, $export);
+    foreach ([route('tickets.report.detail', $params), route('tickets.report.download', ['locale' => 'en'])] as $url) {
+        $this->actingAs($agent)->get($url)->assertOk()->assertSee('★★★★☆')->assertDontSee('4 / 5')
+            ->assertDontSee($review['comment'])->assertDontSee('Quick response');
+        $this->actingAs($superadmin)->get($url)->assertOk()->assertSee($review['comment'])->assertSee('Quick response');
+    }
+});
 
 test('workflow rejection sends confirmation to revision and records the requester reason', function () {
     Artisan::call('db:seed', ['--class' => WorkflowSeeder::class, '--force' => true]);

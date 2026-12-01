@@ -14,22 +14,29 @@
     <template v-if="state">
       <article v-if="state.feedback" class="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
-            <span aria-hidden="true" class="flex text-amber-600 dark:text-amber-300">
-              <span v-for="star in 5" :key="star" class="material-icons text-lg">{{ star <= state.feedback.rating ? 'star' : 'star_outline' }}</span>
-            </span>
-            <strong class="text-lg tabular-nums">{{ state.feedback.rating }} / 5</strong>
+          <div role="img" :aria-label="$t(':count dari 5 bintang', { count: state.feedback.rating })" class="flex items-center">
+            <span v-for="star in 5" :key="star" aria-hidden="true" class="material-icons text-xl"
+              :class="star <= state.feedback.rating ? 'text-amber-500 dark:text-amber-300' : 'text-slate-400 dark:text-slate-500'"
+            >{{ star <= state.feedback.rating ? 'star' : 'star_outline' }}</span>
           </div>
           <p class="text-sm text-slate-500 dark:text-slate-300">
-            <span v-if="state.feedback.reviewer">{{ state.feedback.reviewer }}</span>
+            <span v-if="state.feedback.reviewer">{{ state.feedback.reviewer }}<template v-if="state.feedback.hide_name"> ({{ $t('Nama disembunyikan') }})</template></span>
+            <span v-else-if="state.feedback.hide_name">{{ $t('Nama disembunyikan') }}</span>
             <template v-if="reviewDate">
-              <span v-if="state.feedback.reviewer" aria-hidden="true"> · </span>
+              <span v-if="state.feedback.reviewer || state.feedback.hide_name" aria-hidden="true"> · </span>
               {{ $t('Terakhir disimpan') }}
               <time :datetime="reviewDate">{{ formatReviewDate(reviewDate) }}</time>
             </template>
           </p>
         </div>
-        <dl class="space-y-3 text-sm">
+        <dl v-if="state.feedback.details_visible" class="space-y-3 text-sm">
+          <div v-if="state.feedback.quick_tags.length">
+            <dt class="font-medium">{{ $t('Pilihan ulasan cepat') }}</dt>
+            <dd class="mt-1 flex flex-wrap gap-1.5">
+              <span v-for="tag in state.feedback.quick_tags" :key="tag"
+                class="rounded-full border border-slate-200 px-2.5 py-1 dark:border-slate-600">{{ $t(tag) }}</span>
+            </dd>
+          </div>
           <div>
             <dt class="font-medium">{{ $t('Komentar') }}</dt>
             <dd class="mt-1 whitespace-pre-wrap break-words text-slate-600 dark:text-slate-300">{{ state.feedback.comment || $t('Tidak ada komentar.') }}</dd>
@@ -44,18 +51,9 @@
       </article>
       <p v-else-if="!state.can_feedback" class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Belum ada penilaian.') }}</p>
 
-      <form v-if="state.can_feedback && (!state.feedback || editingReview)" @submit.prevent="sendFeedback" class="space-y-3">
-        <h3 class="font-semibold">{{ $t("Bagaimana hasil penyelesaiannya?") }}</h3>
-        <label class="block text-sm">{{ $t("Penilaian") }}<select v-model.number="feedback.rating" class="ml-3 rounded-lg dark:bg-slate-800"><option v-for="n in 5" :key="n" :value="n">{{ n }} / 5</option></select></label>
-        <textarea v-model="feedback.comment" :aria-label="$t('Komentar penilaian')" maxlength="2000" :placeholder="$t('Masukan untuk tim')" class="w-full rounded-lg dark:bg-slate-800" />
-        <label class="flex items-center gap-2 text-sm"><input v-model="feedback.reopen_requested" type="checkbox" />{{ $t("Saya membutuhkan tindak lanjut kembali") }}</label>
-        <div class="flex flex-wrap items-center gap-2">
-          <button v-if="editingReview" type="button" :disabled="savingReview" @click="editingReview = false; reviewError = ''"
-            class="rounded-xl border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">{{ $t('Batal') }}</button>
-          <SaveButton :processing="savingReview">{{ $t("Simpan penilaian") }}</SaveButton>
-        </div>
-        <p v-if="reviewError" role="alert" class="text-sm text-rose-700 dark:text-rose-300">{{ reviewError }}</p>
-      </form>
+      <TicketReviewForm v-if="state.can_feedback && (!state.feedback || editingReview)"
+        :ticket-id="ticketId" :initial-review="state.feedback" :cancellable="editingReview"
+        @saved="onReviewSaved" @cancel="editingReview = false" />
       <p v-if="reviewSaved" role="status" class="text-sm text-emerald-700 dark:text-emerald-300">{{ $t('Penilaian tersimpan.') }}</p>
     </template>
     <p v-else-if="error" role="alert" class="text-sm text-rose-700 dark:text-rose-300">
@@ -99,15 +97,15 @@
 import { translateUi as uiText, uiLocale } from '../i18n'
 
 import axios from 'axios'
-import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import resolveRoute from '@/utils/resolveRoute'
+import TicketReviewForm from './TicketReviewForm.vue'
 const props = defineProps({ ticketId: { type: Number, required: true } })
 const state = ref(null), error = ref(''), success = ref(''), busy = ref(false), body = ref(''), internal = ref(false), checkTitle = ref('')
 const savedReview = ref(null)
 const savedTicketReview = inject('savedTicketReview')
 const reviewDate = computed(() => state.value?.feedback?.updated_at || state.value?.feedback?.created_at)
-const editingReview = ref(false), savingReview = ref(false), reviewSaved = ref(false), reviewError = ref('')
-const feedback = reactive({ rating: 5, comment: '', reopen_requested: false })
+const editingReview = ref(false), reviewSaved = ref(false)
 const url = name => resolveRoute(name, { ticket: props.ticketId })
 async function load(href) {
   const reviewAtStart = savedReview.value
@@ -124,9 +122,6 @@ const send = () => save('tickets.messages.store', { body: body.value, internal: 
 const addItem = () => save('tickets.checklist.store', { title: checkTitle.value }, () => checkTitle.value = '')
 const toggleItem = (item, done) => save('tickets.checklist.store', { id: item.id, done })
 function editReview() {
-  const { rating, comment, reopen_requested } = state.value.feedback
-  Object.assign(feedback, { rating, comment: comment ?? '', reopen_requested })
-  reviewError.value = ''
   reviewSaved.value = false
   editingReview.value = true
 }
@@ -135,30 +130,15 @@ function formatReviewDate(value) {
   return new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
-async function sendFeedback() {
-  if (savingReview.value) return
-  savingReview.value = true
-  reviewError.value = ''
-  reviewSaved.value = false
-  try {
-    const { data } = await axios.post(url('tickets.feedback.store'), { ...feedback })
-    savedReview.value = data.feedback
-    state.value.feedback = data.feedback
-    editingReview.value = false
-    reviewSaved.value = true
-  } catch (error) {
-    reviewError.value = Object.values(error.response?.data?.errors ?? {}).flat().join(' ')
-      || uiText('Penilaian gagal disimpan.')
-  } finally {
-    savingReview.value = false
-  }
+function onReviewSaved(feedback) {
+  savedReview.value = feedback
+  if (state.value) state.value.feedback = feedback
+  editingReview.value = false
+  reviewSaved.value = true
 }
 
 watch(savedTicketReview, review => {
-  if (review?.ticketId !== props.ticketId) return
-  savedReview.value = review.feedback
-  if (state.value) state.value.feedback = review.feedback
-  reviewSaved.value = true
+  if (review?.ticketId === props.ticketId) onReviewSaved(review.feedback)
 })
 
 onMounted(() => load())

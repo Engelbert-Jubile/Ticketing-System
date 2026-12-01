@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Domains\Project\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
+use App\Models\TicketFeedback;
 use App\Models\User;
 use App\Services\SettingsService;
 use App\Services\TicketLifecycle;
@@ -99,6 +100,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'sidebarMetrics' => $user ? $this->resolveSidebarMetrics($request, $user) : null,
             'requiredTicketReviews' => fn () => $user ? app(TicketLifecycle::class)->requiredReviews($user) : [],
+            'ticketReviewTags' => $user ? TicketFeedback::QUICK_TAGS : [],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
