@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\WorkflowStatus;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -48,9 +49,27 @@ class TicketLifecycle
                 'user_id' => $actor->id,
                 'note' => trim($input['rejection_reason'] ?? ''),
             ]);
+        } elseif ($status === WorkflowStatus::DONE && $ticket->getRawOriginal('review_required') !== null && $ticket->isRequester($actor)) {
+            $ticket->review_required = true;
         }
 
         $ticket->status = $status;
+    }
+
+    public function requiredReviews(User $requester): array
+    {
+        if (! Schema::hasColumn('tickets', 'review_required')) {
+            return [];
+        }
+
+        return Ticket::query()
+            ->where('requester_id', $requester->id)
+            ->where('review_required', true)
+            ->where('status', WorkflowStatus::DONE)
+            ->orderBy('id')
+            ->get(['id', 'ticket_no', 'title'])
+            ->map(fn (Ticket $ticket) => $ticket->only(['id', 'ticket_no', 'title']))
+            ->all();
     }
 
     public function canEditDeadline(Ticket $ticket, User $actor): bool

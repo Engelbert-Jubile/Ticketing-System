@@ -7,6 +7,7 @@ use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\SettingsService;
+use App\Services\TicketLifecycle;
 use App\Support\NotificationFeed;
 use App\Support\UnitVisibility;
 use App\Support\WorkflowStatus;
@@ -97,6 +98,7 @@ class HandleInertiaRequests extends Middleware
                 'items' => [],
             ],
             'sidebarMetrics' => $user ? $this->resolveSidebarMetrics($request, $user) : null,
+            'requiredTicketReviews' => fn () => $user ? app(TicketLifecycle::class)->requiredReviews($user) : [],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

@@ -88,6 +88,9 @@ class TicketCollaborationController extends Controller
             abort_unless($this->canRate($current, $request->user()), 403);
             $previous = DB::table('ticket_feedback')->where('ticket_id', $ticket->id)->first();
             DB::table('ticket_feedback')->updateOrInsert(['ticket_id' => $ticket->id], $data + ['user_id' => $request->user()->id, 'updated_at' => now(), 'created_at' => $previous?->created_at ?? now()]);
+            if ($current->review_required) {
+                DB::table('tickets')->where('id', $current->id)->update(['review_required' => false]);
+            }
             if (! $data['reopen_requested'] || $previous?->reopen_requested) {
                 return;
             }

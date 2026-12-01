@@ -58,6 +58,7 @@ beforeEach(function () {
         $table->foreignId('assigned_id')->nullable();
         $table->timestamps();
     });
+    (require database_path('migrations/2026_12_01_000000_add_review_required_to_tickets_table.php'))->up();
     Schema::create('tasks', function ($table) {
         $table->id();
         $table->uuid('uuid')->nullable()->unique();
@@ -769,6 +770,45 @@ test('related runtime actions enforce transitions scope and audit history', func
         'locale' => 'id', 'instance' => $instance,
     ]), ['status' => 'confirmation'])->assertForbidden();
 });
+
+test('the requester must rate after completing a ticket and can submit without a note', function (string $entryPoint) {
+    (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
+    Artisan::call('db:seed', ['--class' => WorkflowSeeder::class, '--force' => true]);
+    $requester = workflowUserWithRole('user');
+    $pic = workflowUserWithRole('user');
+    $ticket = Ticket::create([
+        'ticket_no' => 'TCK-REVIEW',
+        'title' => 'Ticket to rate',
+        'status' => 'confirmation',
+        'requester_id' => $requester->id,
+        'assigned_id' => $pic->id,
+    ]);
+    $ticketParams = ['locale' => 'en', 'ticket' => $ticket->id];
+    $review = $ticket->only(['id', 'ticket_no', 'title']);
+    $workflowParams = ['locale' => 'en', 'instance' => $ticket->ticket_no];
+    $reportUrl = route('tickets.report', ['locale' => 'en']);
+    $feedbackUrl = route('tickets.feedback.store', $ticketParams);
+
+    $this->actingAs($requester);
+    if ($entryPoint === 'edit') {
+        $this->put(route('tickets.update', $ticketParams), ['status' => 'done'])->assertRedirect();
+    } else {
+        $this->patchJson(route('workflows.instances.status', $workflowParams), ['status' => 'done'])
+            ->assertOk()->assertJsonPath('required_ticket_review', $review);
+    }
+    expect($ticket->fresh()->status)->toBe('done');
+    $this->get($reportUrl, workflowInertiaHeaders())->assertOk()
+        ->assertJsonPath('props.requiredTicketReviews', [$review]);
+    $this->postJson($feedbackUrl, ['reopen_requested' => false])->assertUnprocessable()
+        ->assertJsonValidationErrors('rating');
+    $this->actingAs($pic)->postJson($feedbackUrl, ['rating' => 5, 'reopen_requested' => false])->assertForbidden();
+
+    $this->actingAs($requester)->postJson($feedbackUrl, ['rating' => 4, 'reopen_requested' => false])
+        ->assertOk()->assertJsonPath('feedback.rating', 4)->assertJsonPath('feedback.comment', null);
+    $this->get($reportUrl, workflowInertiaHeaders())->assertOk()
+        ->assertJsonPath('props.requiredTicketReviews', [])
+        ->assertJsonPath('props.items.data.0.feedback_rating', 4);
+})->with(['edit', 'workflow']);
 
 test('workflow rejection sends confirmation to revision and records the requester reason', function () {
     Artisan::call('db:seed', ['--class' => WorkflowSeeder::class, '--force' => true]);

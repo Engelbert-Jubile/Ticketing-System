@@ -452,7 +452,14 @@ class WorkflowController extends Controller
         app(WorkItemNotifier::class)->notifyStatusChanged($subject, $previousStatus, $request->user(), sendCancellationMail: $subject instanceof Ticket);
 
         if ($request->expectsJson()) {
-            return response()->json(['message' => __('Status workflow berhasil diperbarui.')]);
+            $requiredReview = $subject instanceof Ticket && $subject->review_required && $subject->isRequester($request->user())
+                ? $subject->only(['id', 'ticket_no', 'title'])
+                : null;
+
+            return response()->json([
+                'message' => __('Status workflow berhasil diperbarui.'),
+                'required_ticket_review' => $requiredReview,
+            ]);
         }
 
         return back()->with('success', __('Status workflow berhasil diperbarui.'));

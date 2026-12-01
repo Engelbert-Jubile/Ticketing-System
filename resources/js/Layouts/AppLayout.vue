@@ -121,6 +121,8 @@
       </main>
     </div>
   </div>
+  <RequiredTicketReview v-if="requiredReviews.length" :key="requiredReviews[0].id"
+    :ticket="requiredReviews[0]" @saved="onTicketReviewSaved" />
 </template>
 
 <script setup>
@@ -131,6 +133,7 @@ import axios from 'axios'
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import LegacySidebar from '../Components/LegacySidebar.vue'
 import LegacyTopbar from '../Components/LegacyTopbar.vue'
+import RequiredTicketReview from '../Components/RequiredTicketReview.vue'
 import FlashNotifications from '../Components/FlashNotifications.vue'
 import resolveRoute from '../utils/resolveRoute'
 import { useI18n } from '../i18n'
@@ -139,6 +142,32 @@ import { applyThemePreferences, cacheThemePreferences, normalizeThemePreferences
 const page = usePage()
 const { t, setLocale } = useI18n()
 setLocale(page.props.locale || 'en')
+
+const requiredReviews = ref([])
+const savedTicketReview = ref(null)
+const reviewedTicketIds = new Set()
+watch(() => page.props.requiredTicketReviews, reviews => {
+  for (const ticket of reviews ?? []) queueTicketReview(ticket)
+}, { immediate: true })
+
+function queueTicketReview(ticket) {
+  if (!reviewedTicketIds.has(ticket.id) && !requiredReviews.value.some(review => review.id === ticket.id)) {
+    requiredReviews.value.push(ticket)
+  }
+}
+
+provide('requireTicketReview', ticket => {
+  reviewedTicketIds.delete(ticket.id)
+  queueTicketReview(ticket)
+})
+provide('savedTicketReview', savedTicketReview)
+
+function onTicketReviewSaved(review) {
+  reviewedTicketIds.add(review.ticketId)
+  requiredReviews.value = requiredReviews.value.filter(ticket => ticket.id !== review.ticketId)
+  savedTicketReview.value = review
+  router.reload({ only: ['requiredTicketReviews', 'items'] })
+}
 
 const supportedLocales = ['en', 'id']
 const activeLocale = computed(() => {

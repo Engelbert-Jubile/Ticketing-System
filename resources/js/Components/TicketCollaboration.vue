@@ -99,11 +99,12 @@
 import { translateUi as uiText, uiLocale } from '../i18n'
 
 import axios from 'axios'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import resolveRoute from '@/utils/resolveRoute'
 const props = defineProps({ ticketId: { type: Number, required: true } })
 const state = ref(null), error = ref(''), success = ref(''), busy = ref(false), body = ref(''), internal = ref(false), checkTitle = ref('')
 const savedReview = ref(null)
+const savedTicketReview = inject('savedTicketReview')
 const reviewDate = computed(() => state.value?.feedback?.updated_at || state.value?.feedback?.created_at)
 const editingReview = ref(false), savingReview = ref(false), reviewSaved = ref(false), reviewError = ref('')
 const feedback = reactive({ rating: 5, comment: '', reopen_requested: false })
@@ -152,6 +153,13 @@ async function sendFeedback() {
     savingReview.value = false
   }
 }
+
+watch(savedTicketReview, review => {
+  if (review?.ticketId !== props.ticketId) return
+  savedReview.value = review.feedback
+  if (state.value) state.value.feedback = review.feedback
+  reviewSaved.value = true
+})
 
 onMounted(() => load())
 </script>

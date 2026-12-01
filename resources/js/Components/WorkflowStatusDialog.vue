@@ -26,7 +26,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import axios from 'axios'
 import { useI18n } from '../i18n'
 import WorkflowSelect from './WorkflowSelect.vue'
@@ -34,6 +34,7 @@ import TicketConfirmationFields from './TicketConfirmationFields.vue'
 const props = defineProps({ item: { type: Object, required: true }, rejecting: Boolean })
 const emit = defineEmits(['close', 'saved'])
 const { t } = useI18n()
+const requireTicketReview = inject('requireTicketReview')
 const status = ref(''), busy = ref(false), error = ref(''), panel = ref(null)
 const reason = ref('')
 const note = ref('')
@@ -62,6 +63,9 @@ const save = async () => {
       payload.evidence = evidence.value
     }
     const { data } = await axios.patch(props.item.status_update_url, payload, { headers: { Accept: 'application/json' } })
+    if (data.required_ticket_review) {
+      requireTicketReview(data.required_ticket_review)
+    }
     emit('saved', data.message || t('Status workflow berhasil diperbarui.'))
   } catch (e) {
     error.value = Object.values(e.response?.data?.errors ?? {}).flat().join(' ') || e.response?.data?.message || t('Status gagal diperbarui. Periksa transisi dan izin Anda.')

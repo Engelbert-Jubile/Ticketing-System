@@ -112,6 +112,7 @@ class Ticket extends Model
         'worked_on_at' => 'datetime',
         'confirmation_at' => 'datetime',
         'completed_at' => 'datetime',
+        'review_required' => 'boolean',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
