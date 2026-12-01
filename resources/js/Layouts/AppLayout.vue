@@ -130,7 +130,7 @@ import { translateUi as uiText } from '../i18n'
 
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import axios from 'axios'
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import LegacySidebar from '../Components/LegacySidebar.vue'
 import LegacyTopbar from '../Components/LegacyTopbar.vue'
 import RequiredTicketReview from '../Components/RequiredTicketReview.vue'
@@ -166,13 +166,27 @@ provide('requireTicketReview', ticket => {
 provide('savedTicketReview', savedTicketReview)
 
 function onTicketReviewSaved(review) {
+  const isReviewFromEdit = page.component === 'Tickets/Edit' && page.props.ticket?.id === review.ticketId
   reviewedTicketIds.add(review.ticketId)
   requiredReviews.value = requiredReviews.value.filter(ticket => ticket.id !== review.ticketId)
   savedTicketReview.value = review
+
+  if (isReviewFromEdit) {
+    router.visit(resolveRouteName('tickets.report'), {
+      replace: true,
+      onFinish: () => nextTick(showTicketCompletedNotice),
+    })
+    return
+  }
+
+  showTicketCompletedNotice()
+  router.reload({ only: ['requiredTicketReviews', 'items'] })
+}
+
+function showTicketCompletedNotice() {
   if (!requiredReviews.value.length) {
     flashNotice.value = { success: 'Tiket berhasil diselesaikan.' }
   }
-  router.reload({ only: ['requiredTicketReviews', 'items'] })
 }
 
 const supportedLocales = ['en', 'id']

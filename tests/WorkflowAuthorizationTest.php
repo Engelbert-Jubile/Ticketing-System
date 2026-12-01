@@ -793,14 +793,20 @@ test('the requester must rate after completing a ticket and can submit without a
 
     $this->actingAs($requester);
     if ($entryPoint === 'edit') {
-        $this->put(route('tickets.update', $ticketParams), ['status' => 'done'])->assertRedirect();
+        $editParams = [...$ticketParams, 'from' => route('tickets.report', ['locale' => 'en'], false)];
+        $this->put(route('tickets.update', $editParams), ['status' => 'done'])
+            ->assertRedirect(route('tickets.edit', $editParams, false));
+        $this->get(route('tickets.edit', $editParams), workflowInertiaHeaders())->assertOk()
+            ->assertJsonPath('component', 'Tickets/Edit')
+            ->assertJsonPath('props.ticket.status', 'done')
+            ->assertJsonPath('props.requiredTicketReviews', [$review]);
     } else {
         $this->patchJson(route('workflows.instances.status', $workflowParams), ['status' => 'done'])
             ->assertOk()->assertJsonPath('required_ticket_review', $review);
+        $this->get($reportUrl, workflowInertiaHeaders())->assertOk()
+            ->assertJsonPath('props.requiredTicketReviews', [$review]);
     }
     expect($ticket->fresh()->status)->toBe('done');
-    $this->get($reportUrl, workflowInertiaHeaders())->assertOk()
-        ->assertJsonPath('props.requiredTicketReviews', [$review]);
     $this->postJson($feedbackUrl, ['reopen_requested' => false])->assertUnprocessable()
         ->assertJsonValidationErrors('rating');
     $this->actingAs($pic)->postJson($feedbackUrl, ['rating' => 5, 'reopen_requested' => false])->assertForbidden();

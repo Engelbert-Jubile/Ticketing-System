@@ -756,6 +756,14 @@ class TicketController extends Controller
             $notifier->notifyTicketAssigned($ticket, $assignedDiff, $actor);
         }
 
+        if ($ticket->review_required && $ticket->isRequester($actor)) {
+            $backTo = route('tickets.edit', [
+                'locale' => $locale,
+                'ticket' => $ticket->id,
+                'from' => $request->query('from') !== null ? $backTo : null,
+            ], false);
+        }
+
         return redirect()->to($backTo)->with('success', __('Ticket updated successfully.'));
     }
 
