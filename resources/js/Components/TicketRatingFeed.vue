@@ -30,7 +30,7 @@
     <div
       :id="listId"
       class="rating-viewport"
-      :class="{ 'is-looping': looping, 'is-paused': paused }"
+      :class="{ 'is-looping': looping, 'is-paused': paused || touching }"
       :style="{ '--visible-rows': visibleRows }"
       :tabindex="!looping && ratings.recent.length > visibleRows ? 0 : undefined"
       role="region"
@@ -39,6 +39,8 @@
       @wheel="browseWithWheel"
       @touchstart.passive="rememberTouch"
       @touchmove="browseWithTouch"
+      @touchend.passive="endTouch"
+      @touchcancel.passive="endTouch"
     >
       <ul
         ref="list"
@@ -101,6 +103,7 @@ const listId = useId()
 const headingId = listId + '-heading'
 const list = ref(null)
 const paused = ref(false)
+const touching = ref(false)
 const prefersReducedMotion = ref(false)
 const looping = computed(() => props.ratings.recent.length > 1 && !prefersReducedMotion.value)
 const visibleRows = computed(() => Math.max(1, Math.min(2, props.ratings.recent.length - 1)))
@@ -151,7 +154,7 @@ function revealFocusedRating(event) {
 }
 
 function browseWithWheel(event) {
-  if (!looping.value || !paused.value || event.ctrlKey || !event.deltaY) return
+  if (!looping.value || event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
 
   event.preventDefault()
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? event.currentTarget.clientHeight : 1
@@ -159,16 +162,29 @@ function browseWithWheel(event) {
 }
 
 function rememberTouch(event) {
-  touchY = event.touches.length === 1 ? event.touches[0].clientY : null
+  if (!looping.value || event.touches.length !== 1) {
+    endTouch()
+    return
+  }
+
+  touchY = event.touches[0].clientY
+  touching.value = true
 }
 
 function browseWithTouch(event) {
-  if (!looping.value || !paused.value || touchY === null || event.touches.length !== 1) return
+  if (!looping.value || touchY === null || event.touches.length !== 1) return
 
-  event.preventDefault()
   const nextY = event.touches[0].clientY
+  if (nextY === touchY) return
+
+  if (event.cancelable) event.preventDefault()
   seekByPixels(touchY - nextY)
   touchY = nextY
+}
+
+function endTouch() {
+  touchY = null
+  touching.value = false
 }
 </script>
 
@@ -285,8 +301,8 @@ function browseWithTouch(event) {
     height: var(--viewport-height);
     overflow: clip;
     mask-image: linear-gradient(to bottom, transparent, #000 .5rem, #000 calc(100% - .5rem), transparent);
+    touch-action: pan-x pinch-zoom;
   }
-  .is-looping.is-paused { touch-action: none; }
   .is-looping .rating-list { position: relative; height: 100%; }
   /* Setiap item kembali ke bawah setelah sepenuhnya keluar dari area yang terlihat. */
   .is-looping .rating-list li {
@@ -295,7 +311,7 @@ function browseWithTouch(event) {
     animation: rating-cycle var(--cycle-duration) linear var(--start-delay) infinite;
   }
   .is-looping:is(.is-paused, :focus-within) .rating-list li { animation-play-state: paused; }
-  @media (hover: hover) {
+  @media (any-hover: hover) {
     .is-looping:hover .rating-list li { animation-play-state: paused; }
   }
 }
