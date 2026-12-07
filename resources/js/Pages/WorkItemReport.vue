@@ -100,31 +100,49 @@
       </nav>
     </div>
 
-    <dialog v-if="kind === 'ticket'" ref="deleteDialog" aria-labelledby="ticket-delete-title" @cancel.prevent="closeDelete"
-      class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-      <form v-if="selectedTicket" class="space-y-4 p-5" @submit.prevent="deleteTicket">
-        <header>
-          <h2 id="ticket-delete-title" class="text-lg font-semibold">{{ $t('Hapus Tiket?') }}</h2>
-          <p class="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">{{ selectedTicket.title }}</p>
-        </header>
-        <div>
-          <label for="ticket-deletion-reason" class="text-sm font-medium">{{ $t('Alasan penghapusan') }}</label>
-          <textarea id="ticket-deletion-reason" v-model="deleteForm.deletion_reason" rows="4" maxlength="2000" required autofocus
-            :disabled="deleteForm.processing" :aria-invalid="Boolean(deleteForm.errors.deletion_reason)"
-            :aria-describedby="deleteForm.errors.deletion_reason ? 'ticket-deletion-error' : undefined"
-            class="mt-1 block w-full rounded-lg border-slate-300 bg-transparent text-sm dark:border-slate-600" />
-          <p v-if="deleteForm.errors.deletion_reason" id="ticket-deletion-error" role="alert"
-            class="mt-1 text-sm text-rose-700 dark:text-rose-300">{{ deleteForm.errors.deletion_reason }}</p>
-        </div>
-        <div class="flex justify-end gap-2">
-          <button type="button" :disabled="deleteForm.processing" class="rounded-lg border px-4 py-2 text-sm font-semibold dark:border-slate-700"
-            @click="closeDelete">{{ $t('Batal') }}</button>
-          <button type="submit" :disabled="!canDelete" class="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-            {{ $t('Hapus') }}
-          </button>
-        </div>
-      </form>
-    </dialog>
+    <Teleport v-if="kind === 'ticket'" to="body">
+      <dialog ref="deleteDialog" aria-labelledby="ticket-delete-title" aria-describedby="ticket-delete-subject" @cancel.prevent="closeDelete"
+        class="fixed inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+        <form v-if="selectedTicket" :aria-busy="deleteForm.processing" @submit.prevent="deleteTicket">
+          <div class="space-y-5 p-5 sm:p-6">
+            <header class="flex items-center gap-3">
+              <span aria-hidden="true" class="material-icons grid size-11 shrink-0 place-items-center rounded-2xl bg-rose-50 text-2xl text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">delete_outline</span>
+              <h2 id="ticket-delete-title" class="flex-1 text-xl font-semibold tracking-tight">{{ $t('Hapus Tiket?') }}</h2>
+              <button type="button" :aria-label="$t('Tutup modal')" :disabled="deleteForm.processing" @click="closeDelete"
+                class="grid size-9 shrink-0 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100">
+                <span aria-hidden="true" class="material-icons text-xl">close</span>
+              </button>
+            </header>
+            <div id="ticket-delete-subject" class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 dark:border-slate-700 dark:bg-slate-800/60">
+              <p v-if="selectedTicket.ticket_no" class="font-mono text-xs text-slate-600 dark:text-slate-400">{{ selectedTicket.ticket_no }}</p>
+              <p class="break-words text-sm font-semibold">{{ selectedTicket.title }}</p>
+            </div>
+            <div>
+              <label for="ticket-deletion-reason" class="text-sm font-semibold">
+                {{ $t('Alasan penghapusan') }} <span aria-hidden="true" class="text-rose-700 dark:text-rose-300">*</span>
+              </label>
+              <textarea id="ticket-deletion-reason" v-model="deleteForm.deletion_reason" rows="4" maxlength="2000" required autofocus
+                :disabled="deleteForm.processing" :aria-invalid="Boolean(deleteForm.errors.deletion_reason)"
+                :aria-describedby="deleteForm.errors.deletion_reason ? 'ticket-deletion-error' : undefined"
+                class="mt-2 block w-full resize-y rounded-xl border-slate-300 bg-transparent px-3.5 py-2.5 text-sm focus:border-rose-600 focus:ring-rose-600 aria-[invalid=true]:border-rose-600 dark:border-slate-600 dark:focus:border-rose-400 dark:focus:ring-rose-400" />
+              <p v-if="deleteForm.errors.deletion_reason" id="ticket-deletion-error" role="alert"
+                class="mt-2 text-sm text-rose-700 dark:text-rose-300">{{ deleteForm.errors.deletion_reason }}</p>
+            </div>
+          </div>
+          <footer class="flex justify-end gap-2.5 border-t border-slate-200 bg-slate-50/80 px-5 py-4 dark:border-slate-700 dark:bg-slate-800/40 sm:px-6">
+            <button type="button" :disabled="deleteForm.processing" @click="closeDelete"
+              class="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:hover:bg-slate-800 sm:flex-none">
+              {{ $t('Batal') }}
+            </button>
+            <button type="submit" :disabled="!canDelete"
+              class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors enabled:hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:disabled:bg-slate-700 dark:disabled:text-slate-300 sm:flex-none">
+              <span v-if="deleteForm.processing" aria-hidden="true" class="size-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin"></span>
+              {{ $t('Hapus') }}
+            </button>
+          </footer>
+        </form>
+      </dialog>
+    </Teleport>
   </div>
 </template>
 
