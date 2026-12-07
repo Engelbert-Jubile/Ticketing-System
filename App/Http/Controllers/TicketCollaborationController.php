@@ -29,7 +29,8 @@ class TicketCollaborationController extends Controller
             'checklist' => DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->orderBy('id')->get(),
             'feedback' => $this->presentFeedback(TicketFeedback::where('ticket_id', $ticket->id)->first(), $request->user()),
             'can_internal' => $internal,
-            'can_feedback' => $this->canRate($ticket, $request->user()),
+            'read_only' => $ticket->trashed(),
+            'can_feedback' => ! $ticket->trashed() && $this->canRate($ticket, $request->user()),
         ]);
     }
 
@@ -39,6 +40,7 @@ class TicketCollaborationController extends Controller
         $data = $request->validate(['body' => ['required', 'string', 'max:5000'], 'internal' => ['required', 'boolean']]);
         abort_if($data['internal'] && ! $ticket->canReadInternalMessages($request->user()), 403);
         DB::transaction(function () use ($data, $request, $ticket, $locale) {
+            $ticket = Ticket::lockForUpdate()->findOrFail($ticket->id);
             DB::table('ticket_messages')->insert($data + ['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
             // Mentions only notify existing participants who can read the message.
             preg_match_all('/@([a-zA-Z0-9_.-]+)/', $data['body'], $matches);
@@ -68,14 +70,20 @@ class TicketCollaborationController extends Controller
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
         abort_unless($ticket->canReadInternalMessages($request->user()), 403);
         $data = $request->validate(['id' => ['nullable', 'integer'], 'title' => ['required_without:id', 'string', 'max:255'], 'done' => ['sometimes', 'boolean']]);
-        if (! empty($data['id'])) {
-            $item = DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->where('id', $data['id']);
-            abort_unless($item->exists(), 404);
-            $item->update(['done' => $data['done'] ?? false, 'updated_by' => $request->user()->id, 'updated_at' => now()]);
-        } else {
-            abort_if(DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->count() >= 100, 422, 'Maksimal 100 checklist.');
-            DB::table('ticket_checklist_items')->insert(['ticket_id' => $ticket->id, 'title' => $data['title'], 'done' => false, 'updated_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
-        }
+        DB::transaction(function () use ($data, $request, $ticket) {
+            $ticket = Ticket::lockForUpdate()->findOrFail($ticket->id);
+            $items = DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id);
+            if (! empty($data['id'])) {
+                $item = $items->where('id', $data['id']);
+                abort_unless($item->exists(), 404);
+                $item->update(['done' => $data['done'] ?? false, 'updated_by' => $request->user()->id, 'updated_at' => now()]);
+
+                return;
+            }
+
+            abort_if($items->count() >= 100, 422, 'Maksimal 100 checklist.');
+            $items->insert(['ticket_id' => $ticket->id, 'title' => $data['title'], 'done' => false, 'updated_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
+        });
 
         return response()->json(['success' => true]);
     }

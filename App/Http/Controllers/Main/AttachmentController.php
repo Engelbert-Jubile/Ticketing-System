@@ -12,6 +12,7 @@ use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -135,7 +136,7 @@ class AttachmentController extends BaseController
             return true;
         }
 
-        $attachable = $attachment->attachable;
+        $attachable = $attachment->attachable()->withTrashed()->first();
 
         if ($attachable instanceof Ticket) {
             if ($attachable->isRequester($user) || $attachable->isAgent($user)) {
@@ -213,6 +214,19 @@ class AttachmentController extends BaseController
             abort(403);
         }
 
+        if ($attachment->attachable_type === (new Ticket)->getMorphClass()) {
+            return DB::transaction(function () use ($attachment) {
+                Ticket::lockForUpdate()->findOrFail($attachment->attachable_id);
+
+                return $this->deleteAttachment($attachment);
+            });
+        }
+
+        return $this->deleteAttachment($attachment);
+    }
+
+    private function deleteAttachment(Attachment $attachment)
+    {
         $disk = $attachment->disk ?? 'public';
         $path = $this->normalizePath((string) $attachment->path);
         $rawPath = trim((string) $attachment->path);

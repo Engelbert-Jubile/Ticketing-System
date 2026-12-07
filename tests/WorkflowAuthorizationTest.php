@@ -60,6 +60,7 @@ beforeEach(function () {
         $table->timestamps();
     });
     (require database_path('migrations/2026_12_01_000000_add_review_required_to_tickets_table.php'))->up();
+    (require database_path('migrations/2026_12_08_000000_add_deletion_details_to_tickets_table.php'))->up();
     Schema::create('tasks', function ($table) {
         $table->id();
         $table->uuid('uuid')->nullable()->unique();
@@ -154,6 +155,76 @@ function workflowInertiaHeaders(): array
         'X-Inertia-Version' => hash_file('xxh128', public_path('build/manifest.json')),
     ];
 }
+
+test('deleted tickets require a reason and remain visible in the report archive as read-only records', function () {
+    (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
+    (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
+    (require database_path('migrations/2026_11_30_000001_add_ticket_deadline_and_confirmation_history.php'))->up();
+    (require database_path('migrations/2026_12_02_000000_add_privacy_and_quick_tags_to_ticket_feedback_table.php'))->up();
+    \Illuminate\Support\Facades\Storage::fake('public')->put('tickets/keep.txt', 'Retained evidence');
+
+    $this->travelTo(now()->setDate(2026, 12, 8)->setTime(14, 5, 30));
+    $actor = workflowUserWithRole('superadmin', ['first_name' => 'Report', 'last_name' => 'Admin', 'unit' => 'IT']);
+    $requester = workflowUserWithRole('user', ['unit' => 'IT']);
+    $outsider = workflowUserWithRole('user', ['unit' => 'Finance']);
+    $ticket = Ticket::create(['title' => 'Duplicate request', 'status' => 'done', 'requester_id' => $requester->id]);
+    $attachment = $ticket->attachments()->create([
+        'path' => 'tickets/keep.txt', 'size' => 17, 'mime' => 'text/plain', 'original_name' => 'keep.txt',
+        'uploaded_by' => $actor->id,
+    ]);
+    $params = ['locale' => 'en', 'ticket' => $ticket->id];
+    $detailUrl = route('tickets.report.detail.view', ['locale' => 'en', 'ticket' => $ticket->ticket_no]);
+    $reportUrl = route('tickets.report', ['locale' => 'en']);
+    $deletedUrl = route('tickets.report', ['locale' => 'en', 'deleted' => 1]);
+    $collaborationUrl = route('tickets.collaboration', $params);
+    $attachmentParams = ['locale' => 'en', 'attachment' => $attachment->id];
+    $deleteUrl = route('tickets.destroy', $params);
+    $headers = workflowInertiaHeaders();
+
+    $this->actingAs($outsider)->deleteJson($deleteUrl, ['deletion_reason' => 'Duplicate'])->assertForbidden();
+    $this->actingAs($actor)->get($detailUrl, $headers)->assertOk()
+        ->assertJsonPath('props.ticket.links.edit', route('tickets.edit', $params + ['from' => parse_url($detailUrl, PHP_URL_PATH)]));
+    $this->deleteJson($deleteUrl, ['deletion_reason' => '   '])->assertUnprocessable()->assertJsonValidationErrors('deletion_reason');
+    expect($ticket->fresh())->not->toBeNull();
+    $this->postJson(route('tickets.messages.store', $params), ['body' => 'Kept in history', 'internal' => false])->assertCreated();
+    $this->delete($deleteUrl, ['deletion_reason' => "Duplicate request\nOriginal ticket stays open."])->assertRedirect($reportUrl);
+
+    expect(Ticket::find($ticket->id))->toBeNull()
+        ->and(Ticket::onlyTrashed()->findOrFail($ticket->id)->deleted_by)->toBe($actor->id)
+        ->and(Ticket::nextTicketNo())->not->toBe($ticket->ticket_no);
+    $this->get($reportUrl, $headers)->assertOk()->assertJsonPath('props.summary.total', 0);
+    $this->get($deletedUrl, $headers)->assertOk()
+        ->assertJsonPath('props.summary.total', 1)
+        ->assertJsonPath('props.items.data.0.links.edit', null)
+        ->assertJsonPath('props.items.data.0.links.delete', null);
+    $this->get($detailUrl, $headers)->assertOk()
+        ->assertJsonPath('props.ticket.deletion.reason', "Duplicate request\nOriginal ticket stays open.")
+        ->assertJsonPath('props.ticket.deletion.by', 'Report Admin')
+        ->assertJsonPath('props.ticket.deletion.at', now()->toISOString())
+        ->assertJsonPath('props.ticket.links.edit', null)
+        ->assertJsonPath('props.meta.canEditDeadline', false)
+        ->assertJsonPath('props.ticket.attachments.0.name', 'keep.txt');
+    $this->getJson($collaborationUrl)->assertOk()->assertJsonPath('read_only', true)
+        ->assertJsonPath('messages.data.0.body', 'Kept in history');
+    $this->get(route('tickets.edit', $params))->assertNotFound();
+    $this->putJson(route('tickets.update', $params), ['title' => 'Changed'])->assertNotFound();
+    $this->deleteJson($deleteUrl, ['deletion_reason' => 'Second attempt'])->assertNotFound();
+    $this->postJson(route('tickets.messages.store', $params), ['body' => 'New message', 'internal' => false])->assertNotFound();
+    $this->postJson(route('tickets.checklist.store', $params), ['title' => 'New checklist'])->assertNotFound();
+    $this->postJson(route('tickets.feedback.store', $params), ['rating' => 5])->assertNotFound();
+    $this->deleteJson(route('attachments.destroy', $attachmentParams))->assertNotFound();
+    $this->actingAs($outsider)->get($deletedUrl, $headers)->assertOk()->assertJsonPath('props.summary.total', 0);
+    $this->get($detailUrl, $headers)->assertForbidden();
+    $this->actingAs($requester)->get($detailUrl, $headers)->assertOk();
+    $this->get(route('attachments.view', $attachmentParams))->assertOk();
+
+    $this->actingAs($actor)->get(route('tickets.report.detail', $params))->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+    DB::table('tickets')->where('id', $ticket->id)->update(['ticket_no' => null]);
+    $this->get(route('tickets.show', $params), $headers)->assertOk()
+        ->assertJsonPath('props.ticket.deletion.by', 'Report Admin')
+        ->assertJsonPath('props.ticket.links.edit', null);
+});
 
 test('user can browse index and view active workflow only', function () {
     $user = workflowUserWithRole('user');

@@ -71,12 +71,12 @@
         <h3 class="font-semibold">{{ $t("Checklist penyelesaian") }}</h3>
         <p v-if="!state.checklist.length" class="mt-2 text-sm text-slate-500">{{ $t("Belum ada checklist.") }}</p>
         <label v-for="item in state.checklist" :key="item.id" class="mt-2 flex items-center gap-3 text-sm">
-          <input type="checkbox" :checked="Boolean(item.done)" :disabled="!state.can_internal || busy" @change="toggleItem(item, $event.target.checked)" />
+          <input type="checkbox" :checked="Boolean(item.done)" :disabled="state.read_only || !state.can_internal || busy" @change="toggleItem(item, $event.target.checked)" />
           <span :class="{ 'line-through text-slate-500': item.done }">{{ item.title }}</span>
         </label>
-        <form v-if="state.can_internal" @submit.prevent="addItem" class="mt-3 flex gap-2"><input v-model="checkTitle" :aria-label="$t(&quot;Checklist baru&quot;)" required maxlength="255" :placeholder="$t(&quot;Tambahkan langkah penyelesaian&quot;)" class="min-w-0 flex-1 rounded-lg dark:bg-slate-800" /><button :disabled="busy" class="rounded-lg border px-3 py-2">{{ $t("Tambah") }}</button></form>
+        <form v-if="state.can_internal && !state.read_only" @submit.prevent="addItem" class="mt-3 flex gap-2"><input v-model="checkTitle" :aria-label="$t(&quot;Checklist baru&quot;)" required maxlength="255" :placeholder="$t(&quot;Tambahkan langkah penyelesaian&quot;)" class="min-w-0 flex-1 rounded-lg dark:bg-slate-800" /><button :disabled="busy" class="rounded-lg border px-3 py-2">{{ $t("Tambah") }}</button></form>
       </div>
-      <form @submit.prevent="send" class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+      <form v-if="!state.read_only" @submit.prevent="send" class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
         <label class="block text-sm font-semibold">{{ $t("Pesan") }}<textarea v-model="body" required maxlength="5000" rows="3" class="mt-2 w-full rounded-xl dark:bg-slate-800" :placeholder="$t(&quot;Tulis pembaruan. Gunakan @username untuk menyebut peserta ticket.&quot;)" /></label>
         <label v-if="state.can_internal" class="flex items-center gap-2 text-sm"><input v-model="internal" type="checkbox" />{{ $t("Catatan internal untuk agent/admin") }}</label>
         <button :disabled="busy || !body.trim()" class="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50">{{ busy ? $t('Menyimpan…') : $t('Kirim pesan') }}</button>

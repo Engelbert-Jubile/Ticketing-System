@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
@@ -80,7 +81,7 @@ use Illuminate\Support\Str;
  */
 class Ticket extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $table = 'tickets';
 
@@ -155,7 +156,7 @@ class Ticket extends Model
     public static function nextTicketNo(): string
     {
         $prefix = 'TCK-'.now()->format('Ymd').'-';
-        $last = static::whereDate('created_at', now()->toDateString())
+        $last = static::withTrashed()->whereDate('created_at', now()->toDateString())
             ->where('ticket_no', 'like', $prefix.'%')
             ->max('ticket_no');
 

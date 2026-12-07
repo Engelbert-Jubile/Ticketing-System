@@ -1,5 +1,21 @@
 @include('reports.pdf.record-heading', ['number' => $ticket['ticket_no'] ?? null, 'subject' => $title])
 
+@if(!empty($ticket['deletion']))
+    <h2>{{ __('Tiket Telah Dihapus') }}</h2>
+    <table role="presentation" class="fields">
+        <tr>
+            <td><div class="label">{{ __('Dihapus oleh') }}</div>{{ $ticket['deletion']['by'] ?? '—' }}</td>
+            <td><div class="label">{{ __('Waktu penghapusan') }}</div>{{ $ticket['deletion']['display_at'] }}</td>
+        </tr>
+        <tr>
+            <td colspan="2">
+                <div class="label">{{ __('Alasan penghapusan') }}</div>
+                <div style="white-space: pre-wrap;">{{ $ticket['deletion']['reason'] ?? '—' }}</div>
+            </td>
+        </tr>
+    </table>
+@endif
+
 <h2>{{ __('report_pdf.timeline') }}</h2>
 <table role="presentation" class="fields">
     <tr>

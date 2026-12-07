@@ -12,16 +12,23 @@
           </a>
         </div>
         <div class="flex flex-col items-start gap-3 md:items-end">
-          <a
-            v-if="ticket.links?.pdf"
-            :href="ticket.links.pdf"
-            target="_blank"
-            rel="noopener"
-            class="inline-flex items-center gap-2 self-stretch rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-blue-700 md:self-auto"
-          >
-            <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
-            {{ $t("Unduh PDF") }}
-          </a>
+          <div class="flex flex-wrap gap-2">
+            <Link v-if="ticket.links?.edit" :href="ticket.links.edit"
+              class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
+              <span class="material-icons text-base" aria-hidden="true">edit</span>
+              {{ $t('Edit Tiket') }}
+            </Link>
+            <Link v-else-if="ticket.deletion" :href="ticket.links.index"
+              class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
+              <span class="material-icons text-base" aria-hidden="true">arrow_back</span>
+              {{ $t('Tiket Dihapus') }}
+            </Link>
+            <a v-if="ticket.links?.pdf" :href="ticket.links.pdf" target="_blank" rel="noopener"
+              class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-blue-700">
+              <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
+              {{ $t('Unduh PDF') }}
+            </a>
+          </div>
           <div class="flex flex-wrap gap-2">
             <StatusPill :status="ticket.status" :label="ticket.status_label" size="sm" />
             <StatusPill :status="ticket.priority" :label="ticket.priority ?? $t(&quot;Priority&quot;)" variant="priority" size="sm" />
@@ -63,6 +70,24 @@
         <div v-if="ticket.status === 'done'">
           <dt class="font-semibold text-slate-500 dark:text-slate-400">{{ $t("Selesai") }}</dt>
           <dd>{{ formatDate(ticket.timeline?.finish_at, true) }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section v-if="ticket.deletion" class="rounded-2xl border border-rose-200 bg-rose-50 p-5 dark:border-rose-900 dark:bg-rose-950/30">
+      <h2 class="font-semibold text-rose-800 dark:text-rose-200">{{ $t('Tiket Telah Dihapus') }}</h2>
+      <dl class="mt-3 grid gap-4 text-sm text-slate-700 dark:text-slate-200 sm:grid-cols-2">
+        <div>
+          <dt class="font-semibold">{{ $t('Dihapus oleh') }}</dt>
+          <dd>{{ ticket.deletion.by || '—' }}</dd>
+        </div>
+        <div>
+          <dt class="font-semibold">{{ $t('Waktu penghapusan') }}</dt>
+          <dd><time :datetime="ticket.deletion.at">{{ ticket.deletion.display_at }}</time></dd>
+        </div>
+        <div class="sm:col-span-2">
+          <dt class="font-semibold">{{ $t('Alasan penghapusan') }}</dt>
+          <dd class="whitespace-pre-wrap break-words">{{ ticket.deletion.reason || '—' }}</dd>
         </div>
       </dl>
     </section>
@@ -131,6 +156,7 @@
 </template>
 
 <script setup>
+import { Link } from '@inertiajs/vue3'
 import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import StatusPill from '@/Components/StatusPill.vue';
