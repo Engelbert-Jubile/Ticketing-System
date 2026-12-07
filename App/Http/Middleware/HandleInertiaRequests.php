@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\SettingsService;
 use App\Services\TicketLifecycle;
 use App\Support\NotificationFeed;
+use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
 use App\Support\WorkflowStatus;
 use Carbon\Carbon;
@@ -92,6 +93,7 @@ class HandleInertiaRequests extends Middleware
                     'avatar_template' => $user->avatar_template ?? 'male',
                     'preferred_locale' => $user->preferred_locale ?? null,
                     'roles' => $this->resolveRoles($user),
+                    'is_super_admin' => RoleHelpers::userIsSuperAdmin($user),
                 ] : null,
             ],
             'notifications' => $user ? $this->mapNotifications($user) : [

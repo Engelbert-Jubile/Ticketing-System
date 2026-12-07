@@ -199,17 +199,9 @@ const activeLocale = computed(() => {
 const inertiaUrl = computed(() => page.url ?? '/')
 
 const authUser = computed(() => page.props.auth?.user ?? null)
-const userRoles = computed(() => (authUser.value?.roles ?? []).map(role => String(role).toLowerCase()))
-const isSuperAdmin = computed(() => userRoles.value.includes('superadmin'))
+const isSuperAdmin = computed(() => authUser.value?.is_super_admin === true)
 const impersonation = computed(() => page.props.impersonation ?? { active: false })
 const impersonationActive = computed(() => Boolean(impersonation.value?.active))
-const isLimitedUser = computed(() => {
-  const roles = userRoles.value
-  if (!roles.length) return false
-  const hasAdmin = roles.includes('admin') || roles.includes('superadmin')
-  if (hasAdmin) return false
-  return roles.includes('user')
-})
 const cloneNotifications = source => ({
   unread_count: Number(source?.unread_count ?? 0),
   items: Array.isArray(source?.items) ? source.items.map(item => ({ ...item })) : [],
@@ -420,7 +412,7 @@ const pathStartsWith = (path, prefix) => path.startsWith(prefix)
 const navItems = computed(() => {
   const metrics = sidebarMetrics.value ?? {}
 
-  let items = [
+  const items = [
     {
       type: 'link', key: 'work', label: uiText("Pekerjaan Saya"), icon: 'assignment_ind',
       href: resolveRouteName('work.index'), match: path => path === '/my-work',
@@ -544,10 +536,6 @@ const navItems = computed(() => {
     { type: 'logout', key: 'logout', label: t('nav.logout'), icon: 'logout' }
   )
 
-  if (isLimitedUser.value) {
-    items = items.filter(item => !['reports', 'settings'].includes(item.key))
-  }
-
   if (sidebarWorkspace.value) {
     items.push({
       type: 'link',
@@ -557,7 +545,10 @@ const navItems = computed(() => {
       href: resolveRouteName(sidebarWorkspace.value + '.dashboard'),
       match: () => isWorkspaceDashboard.value,
     })
-    const order = ['portal', 'dashboard', sidebarWorkspace.value, 'work', 'unit-reports', 'users', 'account', 'knowledge', 'logout']
+    const order = [
+      'portal', 'dashboard', sidebarWorkspace.value, 'work', 'unit-reports',
+      'reports', 'settings', 'users', 'account', 'knowledge', 'logout',
+    ]
     return order.map(key => items.find(item => item.key === key)).filter(Boolean)
   }
 
