@@ -1106,6 +1106,8 @@
   "Password Diperbarui": "Password updated",
   "Password akun Anda telah diperbarui.": "Your account password has been updated.",
   "Gemini API key belum dikonfigurasi.": "The AI service has not been configured.",
+  "Pembagian dengan nol tidak terdefinisi.": "Division by zero is undefined.",
+  "Hasilnya di luar rentang perhitungan.": "The result is outside the supported range.",
   "Pesan tidak boleh kosong.": "Message cannot be empty.",
   "Gagal terhubung ke Gemini: ": "Unable to connect to the AI service: ",
   "Gemini tidak mengembalikan jawaban.": "The AI service returned no answer.",

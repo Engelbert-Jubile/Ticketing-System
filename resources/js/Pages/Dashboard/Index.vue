@@ -278,7 +278,7 @@
       </section>
     </div>
     <Teleport to="body">
-      <GeminiChatWidget :endpoint="assistantEndpoint" />
+      <GeminiChatWidget :key="page.props.locale" :endpoint="assistantEndpoint" />
     </Teleport>
   </div>
 </template>

@@ -151,6 +151,20 @@ export const messages = {
       securityFailed: 'Failed to save security settings.',
     },
     dashboard: {
+      assistant: {
+        open: 'Open TICKME! AI',
+        close: 'Close TICKME! AI',
+        conversation: 'Conversation with TICKME! AI',
+        scope: 'Tickets · Tasks · Projects',
+        greeting: 'Ask about tickets, tasks, projects, or enter a calculation.',
+        summaryQuestion: 'Summarize all work',
+        mathQuestion: 'Calculate 15% of 240',
+        sources: 'Sources',
+        answering: 'Answering…',
+        placeholder: 'Type a question',
+        rateLimit: 'Request limit reached. Try again in a minute.',
+        error: 'Unable to get an answer. Your question is ready to retry.',
+      },
       workspace: {
         total: 'Total',
         active: 'Active',
@@ -446,6 +460,20 @@ export const messages = {
       securityFailed: 'Gagal menyimpan pengaturan keamanan.',
     },
     dashboard: {
+      assistant: {
+        open: 'Buka TICKME! AI',
+        close: 'Tutup TICKME! AI',
+        conversation: 'Percakapan dengan TICKME! AI',
+        scope: 'Tiket · Tugas · Proyek',
+        greeting: 'Tanya tentang tiket, tugas, proyek, atau masukkan perhitungan.',
+        summaryQuestion: 'Ringkas semua pekerjaan',
+        mathQuestion: 'Hitung 15% dari 240',
+        sources: 'Sumber',
+        answering: 'Menjawab…',
+        placeholder: 'Tulis pertanyaan',
+        rateLimit: 'Batas permintaan tercapai. Coba lagi dalam satu menit.',
+        error: 'Jawaban belum tersedia. Pertanyaan Anda siap dikirim ulang.',
+      },
       workspace: {
         total: 'Total',
         active: 'Aktif',

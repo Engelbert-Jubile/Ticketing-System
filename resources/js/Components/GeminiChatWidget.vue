@@ -1,551 +1,317 @@
 <template>
-  <div class="gemini-floating" :class="{ 'is-open': isOpen }">
-    <transition name="chat-panel">
-      <section v-if="isOpen" class="chat-panel" aria-live="polite">
-        <div class="panel-ornament panel-ornament--a"></div>
-        <div class="panel-ornament panel-ornament--b"></div>
+  <div class="gemini-floating" :style="{ '--chat-header': headerBackground }" @keydown.esc.stop="close">
+    <Transition name="chat-panel">
+      <section v-if="isOpen" :id="panelId" class="chat-panel" :aria-labelledby="titleId">
         <header class="chat-header">
-          <div class="chat-meta">
-            <p class="chat-title">TICKME! AI Assistant</p>
-            <p class="chat-subtitle">{{ $t("Partner untuk Tiket, Task, dan Project kamu") }}</p>
-            <div class="chat-status">
-              <span class="status-dot" aria-hidden="true"></span>
-              <div class="status-text">
-                <span class="status-state">{{ sending ? $t('Memproses') : $t('Asisten AI') }}</span>
-                <span class="status-caption">{{ $t("Periksa sumber sebelum mengambil keputusan") }}</span>
-              </div>
-            </div>
+          <img class="chat-mark" :src="brandMark" alt="" width="38" height="38" />
+          <div class="chat-heading">
+            <h2 :id="titleId">TICKME! AI</h2>
+            <p>{{ label('scope') }}</p>
           </div>
-          <button type="button" class="icon-btn" :aria-label="$t(&quot;Tutup&quot;)" @click="toggle">
-            <span class="material-icons">close</span>
+          <button type="button" class="icon-btn" :aria-label="t('Tutup')" @click="close">
+            <span class="material-icons" aria-hidden="true">close</span>
           </button>
         </header>
 
-        <div ref="messagesRef" class="chat-body">
-          <div v-for="message in messages" :key="message.id" class="chat-bubble" :class="`chat-bubble--${message.role}`">
-            <p>{{ message.text }}</p>
-            <ul v-if="message.sources?.length" class="mt-3 space-y-2 text-xs"><li v-for="source in message.sources" :key="source.ref"><a :href="source.url" class="underline">[{{ source.ref }}] {{ source.title }}</a></li></ul>
-          </div>
-          <div v-if="sending" class="chat-bubble chat-bubble--assistant">
-            <div class="typing">
-              <span></span><span></span><span></span>
+        <div ref="messagesRef" class="chat-body" role="log" :aria-label="label('conversation')">
+          <div v-if="!messages.length" class="chat-start">
+            <p>{{ label('greeting') }}</p>
+            <div class="chat-suggestions">
+              <button v-for="key in suggestions" :key="key" type="button" @click="sendMessage(label(key))">
+                {{ label(key) }}
+              </button>
             </div>
           </div>
+          <div v-for="message in messages" :key="message.id" class="chat-bubble" :class="'chat-bubble--' + message.role">
+            <p>{{ message.text }}</p>
+            <div v-if="message.sources?.length" class="chat-sources">
+              <span>{{ label('sources') }}</span>
+              <ul>
+                <li v-for="source in message.sources" :key="source.ref">
+                  <a :href="source.url" :title="source.title">
+                    <b>{{ source.ref }}</b> {{ source.title }}
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <p v-if="sending" class="chat-bubble chat-bubble--assistant chat-pending" role="status">{{ label('answering') }}</p>
         </div>
 
         <footer class="chat-footer">
-          <form class="chat-form" @submit.prevent="sendMessage">
-            <input
+          <form class="chat-form" @submit.prevent="sendMessage()">
+            <textarea
               ref="inputRef"
               v-model="draft"
-              type="text"
+              rows="1"
               maxlength="600"
-              :aria-label="$t(&quot;Pertanyaan untuk asisten AI&quot;)"
-              class="chat-input"
-              :placeholder="sending ? $t(&quot;Menunggu balasan...&quot;) : $t('Tanyakan apa saja tentang tiket, task, project kamu')"
+              :aria-label="t('Pertanyaan untuk asisten AI')"
+              :placeholder="label('placeholder')"
               :disabled="sending"
-            />
-            <button type="submit" :aria-label="$t(&quot;Kirim pertanyaan&quot;)" class="send-btn" :disabled="sending || !draft.trim()">
-              <span class="material-icons">send</span>
+              @keydown="handleComposerKeydown"
+            ></textarea>
+            <button type="submit" class="send-btn" :aria-label="t('Kirim pertanyaan')" :disabled="sending || !draft.trim()">
+              <span class="material-icons send-icon" aria-hidden="true">send</span>
             </button>
           </form>
-          <p v-if="error" class="chat-error">{{ error }}</p>
+          <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
         </footer>
       </section>
-    </transition>
+    </Transition>
 
-    <button type="button" class="fab" :aria-expanded="String(isOpen)" :aria-label="$t(&quot;Buka TICKME! AI&quot;)" @click="toggle">
-      <span class="material-icons" aria-hidden="true">smart_toy</span>
+    <button ref="launcher" type="button" class="fab" :aria-expanded="isOpen" :aria-controls="isOpen ? panelId : undefined"
+      :aria-label="isOpen ? label('close') : label('open')" @click="toggle">
+      <img class="fab-mark" :src="brandMark" alt="" width="26" height="26" />
       <span class="fab-label">TICKME!</span>
     </button>
   </div>
 </template>
 
 <script setup>
-import { translateUi as uiText } from '../i18n'
-
-import axios from 'axios';
-import { computed, nextTick, ref, watch } from 'vue';
+import axios from 'axios'
+import { inject, nextTick, ref, useId } from 'vue'
+import { useI18n } from '../i18n'
 
 const props = defineProps({
-  endpoint: {
-    type: String,
-    required: true,
-  },
-  snapshot: {
-    type: Object,
-    default: () => ({}),
-  },
-});
+  endpoint: { type: String, required: true },
+})
 
-const isOpen = ref(false);
-const draft = ref('');
-const sending = ref(false);
-const error = ref('');
-const messagesRef = ref(null);
-const inputRef = ref(null);
+const { t } = useI18n()
+const label = (key) => t('dashboard.assistant.' + key)
+const headerBackground = inject('saveButtonBackground', '#4338ca')
+const brandMark = '/branding/tickme-mark.svg'
+const suggestions = ['summaryQuestion', 'mathQuestion']
+const panelId = useId()
+const titleId = panelId + '-title'
+const isOpen = ref(false)
+const draft = ref('')
+const sending = ref(false)
+const error = ref('')
+const messages = ref([])
+const messagesRef = ref(null)
+const inputRef = ref(null)
+const launcher = ref(null)
+let nextId = 0
 
-let idSeed = 0;
-const nextId = () => `msg-${Date.now()}-${idSeed++}`;
-
-const messages = ref([
-  {
-    id: nextId(),
-    role: 'assistant',
-    text: uiText("Halo! Saya TICKME! AI dan siap membantu pertanyaan seputar TICKME!. Apa yang bisa saya bantu?"),
-  },
-]);
-
-const historyPayload = computed(() =>
-  messages.value
-    .map(({ role, text }) => ({ role, text }))
-    .filter(entry => !!entry.text)
-);
-
-const toggle = () => {
-  isOpen.value = !isOpen.value;
-};
-
-const scrollToBottom = async () => {
-  await nextTick();
-  if (messagesRef.value) {
-    messagesRef.value.scrollTop = messagesRef.value.scrollHeight;
-  }
-};
-
-const sendMessage = async () => {
-  if (!draft.value.trim() || sending.value) {
-    return;
+async function toggle() {
+  if (isOpen.value) {
+    close()
+    return
   }
 
-  const content = draft.value.trim();
-  draft.value = '';
-  error.value = '';
+  isOpen.value = true
+  await scrollToBottom()
+  inputRef.value?.focus()
+}
 
-  messages.value.push({ id: nextId(), role: 'user', text: content });
-  await scrollToBottom();
+function close() {
+  isOpen.value = false
+  launcher.value?.focus()
+}
 
-  sending.value = true;
+async function scrollToBottom() {
+  await nextTick()
+  const body = messagesRef.value
+  if (body) body.scrollTop = body.scrollHeight
+}
+
+function handleComposerKeydown(event) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault()
+    sendMessage()
+  }
+}
+
+async function sendMessage(value = draft.value) {
+  const content = value.trim()
+  if (!content || sending.value) return
+
+  const history = messages.value.slice(-6).map(({ role, text }) => ({ role, text: text.slice(0, 1000) }))
+  sending.value = true
+  draft.value = ''
+  error.value = ''
+  messages.value.push({ id: nextId++, role: 'user', text: content })
+  scrollToBottom()
 
   try {
     const { data } = await axios.post(props.endpoint, {
       message: content,
-      history: historyPayload.value.slice(-6).map(entry => ({ ...entry, text: entry.text.slice(0, 1000) })),
-    });
-
-    messages.value.push({
-      id: nextId(),
-      role: 'assistant',
-      text: data?.reply || uiText("Maaf, saya tidak bisa menjawab itu sekarang."),
-      sources: data?.sources || [],
-    });
-  } catch (err) {
-    draft.value = content;
-    error.value = err.response?.status === 429 ? uiText("Batas permintaan tercapai. Tunggu satu menit lalu coba kembali.") : uiText("Tidak dapat terhubung ke TICKME! AI. Pesan Anda dipulihkan untuk dicoba kembali.");
+      history,
+    })
+    messages.value.push({ id: nextId++, role: 'assistant', text: data.reply, sources: data.sources })
+  } catch (requestError) {
+    messages.value.pop()
+    draft.value = content
+    error.value = label(requestError.response?.status === 429 ? 'rateLimit' : 'error')
   } finally {
-    sending.value = false;
-    scrollToBottom();
+    sending.value = false
+    await scrollToBottom()
+    inputRef.value?.focus()
   }
-};
-
-watch(isOpen, val => {
-  if (val) {
-    nextTick(() => {
-      inputRef.value?.focus();
-      scrollToBottom();
-    });
-  }
-});
-
-watch(
-  () => messages.value.length,
-  () => {
-    scrollToBottom();
-  }
-);
+}
 </script>
 
 <style scoped>
 .gemini-floating {
+  --chat-brand: #4338a5;
+  --chat-surface: #fff;
+  --chat-body: #f6f8fc;
+  --chat-line: #e0e5ef;
+  --chat-text: #172139;
+  --chat-muted: #4f5f77;
   position: fixed;
-  bottom: 1.5rem;
-  right: 1.5rem;
+  inset: auto max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
   z-index: 70;
-  font-family: inherit;
-  --gem-accent: var(--user-accent-color, #4338ca);
-  --gem-panel-bg: radial-gradient(circle at 25% 15%, rgba(94, 234, 212, 0.12), transparent 28%), radial-gradient(circle at 75% 8%, rgba(99, 102, 241, 0.16), transparent 35%), rgba(255, 255, 255, 0.98);
-  --gem-panel-text: #0a1021;
-  --gem-panel-shadow: 0 32px 95px -46px rgba(12, 18, 43, 0.55);
-  --gem-panel-border: rgba(15, 23, 42, 0.07);
-  --gem-chip-label: rgba(15, 23, 42, 0.62);
-  --gem-chip-value: #0b1224;
-  --gem-bubble-assistant-bg: rgba(15, 23, 42, 0.045);
-  --gem-bubble-user-bg: linear-gradient(135deg, #22c55e, #2563eb);
-  --gem-typing-dot: rgba(15, 23, 42, 0.4);
-  --gem-footer-border: rgba(15, 23, 42, 0.07);
-  --gem-input-border: rgba(15, 23, 42, 0.1);
-  --gem-input-bg: rgba(246, 248, 252, 0.95);
-  --gem-error: #dc2626;
-  --gem-fab-bg: linear-gradient(145deg, color-mix(in srgb, var(--gem-accent) 82%, white), var(--gem-accent) 52%, color-mix(in srgb, var(--gem-accent) 78%, black));
-  --gem-fab-shadow: 0 18px 32px -18px color-mix(in srgb, var(--gem-accent) 58%, transparent);
-  --gem-fab-shadow-hover: 0 20px 36px -18px color-mix(in srgb, var(--gem-accent) 72%, transparent);
-  --gem-subtle-gradient: radial-gradient(circle at 30% 10%, rgba(79, 70, 229, 0.16), transparent 38%), radial-gradient(circle at 70% 0%, rgba(14, 165, 233, 0.18), transparent 30%), linear-gradient(145deg, rgba(255, 255, 255, 0.6), rgba(244, 247, 255, 0.7));
-  --gem-divider: rgba(15, 23, 42, 0.05);
-  --gem-input-placeholder: rgba(15, 23, 42, 0.5);
-  --gem-status-bg: linear-gradient(120deg, rgba(16, 185, 129, 0.14), rgba(14, 165, 233, 0.14));
-  --gem-status-border: rgba(37, 99, 235, 0.14);
-  --gem-status-text: #0a1021;
-  --gem-ornament-opacity: 0.78;
-  --gem-bubble-border: rgba(15, 23, 42, 0.05);
-  --gem-body-overlay: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.02));
-}
-
-:global(.app-shell--dark .gemini-floating),
-:global(.dark .gemini-floating),
-:global(.dark-mode .gemini-floating),
-:global(body.dark .gemini-floating) {
-  --gem-panel-bg: linear-gradient(185deg, #080d18 0%, #0c1121 55%, #080d18 100%);
-  --gem-panel-text: #e8ecf5;
-  --gem-panel-shadow: 0 36px 110px -44px rgba(0, 0, 0, 0.9);
-  --gem-panel-border: rgba(148, 163, 184, 0.16);
-  --gem-chip-label: rgba(226, 232, 240, 0.58);
-  --gem-chip-value: #f8fafc;
-  --gem-bubble-assistant-bg: rgba(255, 255, 255, 0.035);
-  --gem-typing-dot: rgba(255, 255, 255, 0.7);
-  --gem-footer-border: rgba(148, 163, 184, 0.1);
-  --gem-input-border: rgba(148, 163, 184, 0.16);
-  --gem-input-bg: rgba(14, 18, 30, 0.82);
-  --gem-error: #fca5a5;
-  --gem-fab-shadow: 0 18px 34px -18px rgba(99, 102, 241, 0.55);
-  --gem-fab-shadow-hover: 0 22px 40px -18px rgba(99, 102, 241, 0.65);
-  --gem-subtle-gradient: radial-gradient(circle at 20% 12%, rgba(59, 130, 246, 0.22), transparent 30%), radial-gradient(circle at 82% 6%, rgba(124, 58, 237, 0.25), transparent 28%), linear-gradient(180deg, rgba(7, 10, 20, 0.94), rgba(5, 7, 14, 0.96));
-  --gem-divider: rgba(148, 163, 184, 0.12);
-  --gem-input-placeholder: rgba(226, 232, 240, 0.65);
-  --gem-status-bg: linear-gradient(120deg, rgba(16, 185, 129, 0.18), rgba(14, 165, 233, 0.2));
-  --gem-status-border: rgba(59, 130, 246, 0.28);
-  --gem-status-text: #f3f6ff;
-  --gem-ornament-opacity: 0.14;
-  --gem-bubble-border: rgba(255, 255, 255, 0.12);
-  --gem-body-overlay: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.16));
-}
-
-.fab {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  border-radius: 999px;
-  background: var(--gem-fab-bg);
-  color: #fff;
-  border: none;
-  box-shadow: var(--gem-fab-shadow);
-  padding: 0.85rem 1.4rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.1s ease, background 0.12s ease;
-  position: relative;
-  overflow: hidden;
-}
-
-.fab:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--gem-fab-shadow-hover);
-  filter: saturate(1.04);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--gem-accent) 76%, white), var(--gem-accent), color-mix(in srgb, var(--gem-accent) 72%, black));
-}
-
-.fab-label {
-  font-size: 0.95rem;
-}
-
-.fab .material-icons {
-  color: #ffffff;
-  opacity: 0.96;
-}
-
-.fab::before,
-.fab::after {
-  display: none;
-}
-
-.gemini-floating.is-open .fab {
-  transform: translateY(-1px) scale(0.995);
-  box-shadow: var(--gem-fab-shadow-hover);
-}
-
-.chat-panel {
-  width: clamp(320px, 28vw, 420px);
-  height: 520px;
-  border-radius: 1.5rem;
-  background: var(--gem-panel-bg);
-  color: var(--gem-panel-text);
-  box-shadow: var(--gem-panel-shadow);
   display: flex;
   flex-direction: column;
-  margin-bottom: 1rem;
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--gem-panel-border);
-  position: relative;
-  overflow: hidden;
-  -webkit-font-smoothing: antialiased;
-  isolation: isolate;
-  transform-origin: bottom right;
+  align-items: flex-end;
+  gap: .65rem;
+  font-family: inherit;
 }
-
+:global(.dark .gemini-floating) {
+  --chat-surface: #172338;
+  --chat-body: #101a2c;
+  --chat-line: #33435d;
+  --chat-text: #f0f4fd;
+  --chat-muted: #b7c5dd;
+}
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(27rem, calc(100vw - 2rem));
+  height: min(33rem, calc(100dvh - 6rem));
+  overflow: hidden;
+  border: 1px solid var(--chat-line);
+  border-radius: 1.35rem;
+  background: var(--chat-surface);
+  color: var(--chat-text);
+  box-shadow: 0 22px 70px -30px #0a163f91;
+}
 .chat-header {
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
-  padding: 1rem 1.25rem 0.75rem;
-  gap: 0.5rem;
+  gap: .75rem;
+  padding: .85rem 1rem;
+  background: var(--chat-header);
+  color: #fff;
 }
-
-.chat-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+.chat-mark, .fab-mark {
+  flex: none;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #fff;
 }
-
-.chat-title {
-  font-size: 1.05rem;
-  font-weight: 700;
-  margin-bottom: 0.15rem;
-}
-
-.chat-subtitle {
-  font-size: 0.8rem;
-  color: var(--gem-chip-label);
-  letter-spacing: 0.01em;
-}
-
-.chat-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.4rem 0.7rem;
-  background: var(--gem-status-bg);
-  color: var(--gem-status-text);
-  border-radius: 999px;
-  border: 1px solid var(--gem-status-border);
-  width: fit-content;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-
-.status-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: linear-gradient(145deg, #22c55e, #0ea5e9);
-  box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.14);
-  position: relative;
-}
-
-.status-dot::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: inherit;
-  border: 1px solid rgba(34, 197, 94, 0.35);
-  opacity: 0.9;
-}
-
-.status-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.05;
-}
-
-.status-state {
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.status-caption {
-  font-size: 0.68rem;
-  opacity: 0.75;
-}
-
-.panel-ornament {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--gem-subtle-gradient);
-  opacity: var(--gem-ornament-opacity);
-  z-index: 0;
-}
-
-.panel-ornament--b {
-  filter: blur(32px);
-  opacity: calc(var(--gem-ornament-opacity) - 0.25);
-}
-
+.chat-mark { width: 2.4rem; height: 2.4rem; padding: .3rem; }
+.fab-mark { width: 1.65rem; height: 1.65rem; padding: .14rem; }
+.chat-heading { flex: 1; min-width: 0; }
+.chat-heading h2 { margin: 0; color: #fff; font-size: 1rem; font-weight: 750; }
+.chat-heading p { margin: .12rem 0 0; color: #fff; font-size: .78rem; }
 .icon-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 999px;
-  background: var(--gem-bubble-assistant-bg);
-  border: none;
-  color: inherit;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  display: grid;
+  width: 2rem;
+  aspect-ratio: 1;
+  flex: none;
+  place-items: center;
+  border-radius: .65rem;
+  background: #ffffff26;
 }
-
+.icon-btn:hover { background: #ffffff42; }
+.icon-btn .material-icons { font-size: 1.15rem; color: #fff !important; }
 .chat-body {
-  flex: 1 1 auto;
-  padding: 1rem 1.1rem;
-  overflow-y: auto;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 0.7rem;
-  position: relative;
-  background: var(--gem-body-overlay);
-  scroll-behavior: smooth;
-  mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 90%, transparent 100%);
+  align-items: flex-start;
+  gap: .72rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 1rem;
+  background: var(--chat-body);
 }
-
-.chat-header,
-.chat-body,
-.chat-footer {
-  position: relative;
-  z-index: 1;
+.chat-start { width: 100%; margin: auto 0; }
+.chat-start p { margin: 0 0 .85rem; font-size: .9rem; color: var(--chat-muted); }
+.chat-suggestions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.chat-suggestions button, .chat-sources a {
+  border: 1px solid var(--chat-line);
+  border-radius: .6rem;
+  background: var(--chat-surface);
+  color: var(--chat-text);
+  font-size: .76rem;
 }
-
+.chat-suggestions button { padding: .48rem .65rem; text-align: left; }
+.chat-suggestions button:hover, .chat-sources a:hover {
+  background: color-mix(in srgb, var(--chat-surface) 90%, var(--chat-brand));
+}
 .chat-bubble {
-  max-width: 88%;
-  font-size: 0.92rem;
-  line-height: 1.35;
-  padding: 0.7rem 0.95rem;
-  border-radius: 1rem;
-  box-shadow: 0 10px 22px -16px rgba(15, 23, 42, 0.15);
-  color: var(--gem-panel-text);
-  border: 1px solid var(--gem-bubble-border);
-  backdrop-filter: blur(4px);
-  position: relative;
+  max-width: 93%;
+  padding: .65rem .8rem;
+  border: 1px solid var(--chat-line);
+  border-radius: .85rem .85rem .85rem .2rem;
+  background: var(--chat-surface);
+  line-height: 1.52;
+  font-size: .86rem;
 }
-
-.chat-bubble--assistant {
-  align-self: flex-start;
-  background: var(--gem-bubble-assistant-bg);
-  color: var(--gem-panel-text);
-}
-
+.chat-bubble p, .chat-pending { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-bubble--user {
   align-self: flex-end;
-  background: var(--gem-bubble-user-bg);
+  border-color: transparent;
+  border-radius: .85rem .85rem .2rem .85rem;
+  background: var(--chat-brand);
   color: #fff;
 }
-
-.typing {
+.chat-pending { color: var(--chat-muted); }
+.chat-sources { display: grid; gap: .3rem; margin-top: .6rem; color: var(--chat-muted); font-size: .72rem; }
+.chat-sources ul { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; }
+.chat-sources a { display: block; overflow: hidden; padding: .25rem .4rem; text-overflow: ellipsis; white-space: nowrap; }
+.chat-footer { flex: none; padding: .75rem; border-top: 1px solid var(--chat-line); }
+.chat-form { display: flex; align-items: flex-end; gap: .5rem; }
+.chat-form textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.65rem;
+  max-height: 6rem;
+  resize: none;
+  field-sizing: content;
+  padding: .62rem .75rem;
+  border: 1px solid var(--chat-line);
+  border-radius: .75rem;
+  background: var(--chat-body);
+  color: var(--chat-text);
+  font-size: .86rem;
+  line-height: 1.4;
+}
+.chat-form textarea::placeholder { color: var(--chat-muted); opacity: 1; }
+.fab, .send-btn {
   display: inline-flex;
-  gap: 0.35rem;
-}
-
-.typing span {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 999px;
-  background: var(--gem-typing-dot);
-  animation: pulse 1s infinite ease-in-out;
-}
-
-.typing span:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.typing span:nth-child(3) {
-  animation-delay: 0.3s;
-}
-
-@keyframes pulse {
-  0%, 100% { transform: translateY(0); opacity: 0.5; }
-  50% { transform: translateY(-4px); opacity: 1; }
-}
-
-.chat-footer {
-  padding: 0.9rem 1rem 1.1rem;
-  border-top: 1px solid var(--gem-footer-border);
-  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.02));
-}
-
-.chat-form {
-  display: flex;
-  gap: 0.55rem;
-}
-
-.chat-input {
-  flex: 1 1 auto;
-  border: 1px solid var(--gem-input-border);
-  border-radius: 999px;
-  background: var(--gem-input-bg);
-  color: var(--gem-panel-text);
-  padding: 0.7rem 1.05rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
-}
-
-.chat-input::placeholder {
-  color: var(--gem-input-placeholder);
-}
-
-.chat-input:focus {
-  outline: none;
-  border-color: rgba(37, 99, 235, 0.55);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-  background: rgba(255, 255, 255, 0.96);
-}
-
-.send-btn {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  border: none;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--gem-accent) 82%, white), var(--gem-accent), color-mix(in srgb, var(--gem-accent) 76%, black));
-  color: #fff;
-  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 15px 25px -16px color-mix(in srgb, var(--gem-accent) 70%, transparent);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  background: var(--chat-brand);
+  color: #fff !important;
+  transition: box-shadow 160ms ease, transform 160ms ease;
 }
-
-.send-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 18px 28px -16px color-mix(in srgb, var(--gem-accent) 80%, transparent);
+.fab {
+  gap: .5rem;
+  padding: .52rem .85rem .52rem .55rem;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px -12px #172041c0;
 }
-
-.chat-error {
-  margin-top: 0.35rem;
-  font-size: 0.78rem;
-  color: var(--gem-error);
+.fab-label, .send-icon { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+.fab-label { font-size: .84rem; font-weight: 800; letter-spacing: .035em; }
+.send-btn { width: 2.65rem; height: 2.65rem; border-radius: .75rem; }
+.send-icon { font-size: 1.17rem; }
+.fab:hover, .send-btn:enabled:hover { background: var(--chat-header); box-shadow: 0 8px 20px -9px #1720419c; }
+.send-btn:disabled { opacity: .56; cursor: not-allowed; }
+.gemini-floating :is(button, textarea, a):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--chat-brand) 65%, #8ba7ff);
+  outline-offset: 2px;
 }
-
-.chat-panel-enter-active,
-.chat-panel-leave-active {
-  transition: opacity 0.16s ease, transform 0.18s ease;
-}
-
-.chat-panel-enter-from,
-.chat-panel-leave-to {
-  opacity: 0;
-  transform: translateY(6px);
-}
-
-@media (max-width: 640px) {
-  .chat-panel {
-    width: calc(100vw - 2rem);
-    height: 70vh;
-  }
-
-  .gemini-floating {
-    right: 1rem;
-    left: 1rem;
-  }
-
-  .fab {
-    width: 100%;
-    justify-content: center;
-  }
+.chat-error { margin: .45rem 0 0; color: #b91c1c; font-size: .76rem; }
+:global(.dark .gemini-floating .chat-error) { color: #fca5a5; }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-panel-enter-active, .chat-panel-leave-active { transition: opacity 150ms ease, transform 180ms ease; }
+  .chat-panel-enter-from, .chat-panel-leave-to { opacity: 0; transform: translateY(.5rem); }
 }
 </style>

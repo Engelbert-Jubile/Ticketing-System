@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AiSourceService;
 use App\Services\GeminiAIService;
+use App\Support\ArithmeticAnswer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -11,7 +13,7 @@ class GeminiAIController extends Controller
 {
     public function __construct(private GeminiAIService $service) {}
 
-    public function respond(Request $request): JsonResponse
+    public function respond(Request $request, AiSourceService $sourceService, ArithmeticAnswer $arithmetic): JsonResponse
     {
         $validated = $request->validate([
             'message' => ['required', 'string', 'max:600'],
@@ -28,13 +30,18 @@ class GeminiAIController extends Controller
             ]);
         }
 
+        $result = $arithmetic->answer($message, app()->getLocale());
+        if ($result !== null) {
+            return response()->json(['reply' => $result, 'sources' => []]);
+        }
+
         try {
-            $sources = app(\App\Services\AiSourceService::class)->find($request->user(), $message);
+            $sources = $sourceService->find($request->user(), $message);
             $reply = $this->service->respond(
                 $request->user(),
                 $message,
                 $validated['history'] ?? [],
-                $sources
+                $sources,
             );
         } catch (\Throwable $e) {
             report($e);

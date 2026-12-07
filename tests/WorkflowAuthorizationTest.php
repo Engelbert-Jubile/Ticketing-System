@@ -156,6 +156,80 @@ function workflowInertiaHeaders(): array
     ];
 }
 
+test('Tickme assistant uses authorized data across portals regardless of the open dashboard', function (?string $workspace, string $message, array $sourceTypes) {
+    $viewer = workflowUserWithRole('user', ['unit' => 'IT']);
+    $outsider = workflowUserWithRole('user', ['unit' => 'Finance']);
+    $dueDate = now()->subDay()->toDateString();
+    foreach ([
+        'ticket' => ['TCK-20261208-', 'requester_id', 'due_date'],
+        'task' => ['TSK2026', 'created_by', 'end_date'],
+        'project' => ['PRJ2026', 'requester_id', 'end_date'],
+    ] as $type => [$prefix, $ownership, $date]) {
+        $defaults = [
+            'description' => 'Replace the printer cable.',
+            $date => $dueDate,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+        $slug = $type !== 'ticket' ? ['public_slug' => 'printer-'.$type] : [];
+        DB::table($type.'s')->insert([
+            [$type.'_no' => $prefix.'0001', 'title' => 'Printer '.$type, 'status' => 'new', $ownership => $viewer->id] + $slug + $defaults,
+            [$type.'_no' => $prefix.'0002', 'title' => 'Completed work', 'status' => 'done', $ownership => $viewer->id]
+                + ($type !== 'ticket' ? ['public_slug' => 'complete-'.$type] : []) + $defaults,
+            [$type.'_no' => $prefix.'0003', 'title' => 'Private printer work', 'status' => 'new', $ownership => $outsider->id]
+                + ($type !== 'ticket' ? ['public_slug' => 'private-'.$type] : []) + $defaults,
+        ]);
+    }
+
+    config(['services.gemini.api_key' => 'test-key']);
+    \Illuminate\Support\Facades\Http::fake([
+        'generativelanguage.googleapis.com/*' => \Illuminate\Support\Facades\Http::response([
+            'candidates' => [['content' => ['parts' => [['text' => 'Printer work is overdue. [S1]']]]]],
+        ]),
+    ]);
+
+    $payload = ['message' => $message] + ($workspace === null ? [] : ['workspace' => $workspace]);
+    $this->actingAs($viewer)->postJson(route('ai.gemini.chat', ['locale' => 'en']), $payload)
+        ->assertOk()->assertJsonPath('reply', 'Printer work is overdue. [S1]')
+        ->assertJsonCount(count($sourceTypes), 'sources')
+        ->assertJsonPath('sources.0.ref', 'S1');
+
+    \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($message, $sourceTypes, $viewer, $dueDate) {
+        [$dataPart, $question] = $request['contents'][0]['parts'];
+        $context = json_decode(explode("\n", $dataPart['text'], 2)[1], true, flags: JSON_THROW_ON_ERROR);
+        expect($question['text'])->toBe($message)
+            ->and(array_keys($context['dashboards']))->toBe(['ticket', 'task', 'project'])
+            ->and(array_column($context['sources'], 'type'))->toBe($sourceTypes)
+            ->and($context['sources'][0]['deadline'])->toBe($dueDate)
+            ->and($context['sources'][0]['title'])->toContain('Printer '.$sourceTypes[0])
+            ->and($dataPart['text'])->not->toContain($viewer->email, 'Private printer work');
+        foreach ($context['dashboards'] as $dashboard) {
+            expect($dashboard['summary'])->toBe(['total' => 2, 'active' => 1, 'done' => 1, 'overdue' => 1, 'completion_rate_percent' => 50]);
+        }
+
+        return true;
+    });
+})->with([
+    ['ticket', 'Status TSK20260001', ['task']],
+    ['task', 'Status PRJ20260001', ['project']],
+    [null, 'Printer', ['ticket', 'task', 'project']],
+]);
+
+test('Tickme assistant calculates arithmetic without calling Gemini', function (string $locale, string $question, string $answer) {
+    \Illuminate\Support\Facades\Http::fake();
+    config(['services.gemini.api_key' => null]);
+    $viewer = workflowUserWithRole('user')->forceFill(['preferred_locale' => $locale]);
+    $this->actingAs($viewer)->postJson(route('ai.gemini.chat', ['locale' => $locale]), [
+        'workspace' => 'ticket', 'message' => $question,
+    ])->assertOk()->assertJsonPath('reply', $answer)->assertJsonPath('sources', []);
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+})->with([
+    ['id', 'Hitung 15% dari 240', '36'],
+    ['en', 'What is (2 + 3) * 4^2?', '80'],
+    ['id', '1.500 + 2,25', '1502,25'],
+    ['en', '10 / (3 - 3)', 'Division by zero is undefined.'],
+]);
+
 test('ticket dashboard ratings respect ticket visibility and keep review details private', function () {
     (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
     (require database_path('migrations/2026_12_02_000000_add_privacy_and_quick_tags_to_ticket_feedback_table.php'))->up();
