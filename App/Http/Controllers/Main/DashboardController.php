@@ -211,22 +211,34 @@ class DashboardController extends Controller
             ->join('ticket_feedback', 'ticket_feedback.ticket_id', '=', 'tickets.id')
             ->whereBetween('ticket_feedback.rating', [1, 5]);
         $summary = (clone $rated)->selectRaw('COUNT(*) AS total, AVG(ticket_feedback.rating) AS average')->toBase()->first();
-        $recent = $rated->select(['tickets.id', 'tickets.ticket_no', 'tickets.title', 'ticket_feedback.rating'])
-            ->selectRaw('COALESCE(ticket_feedback.updated_at, ticket_feedback.created_at) AS rated_at')
-            ->orderByDesc('rated_at')
+        $recent = $rated->leftJoin('users as reviewers', 'reviewers.id', '=', 'ticket_feedback.user_id')
+            ->select([
+                'tickets.id', 'tickets.ticket_no', 'tickets.title', 'ticket_feedback.rating',
+                'reviewers.first_name as reviewer_first_name', 'reviewers.last_name as reviewer_last_name',
+            ])
+            ->selectRaw('COALESCE(ticket_feedback.updated_at, ticket_feedback.created_at) AS rated_at');
+        if (Schema::hasColumn('ticket_feedback', 'hide_name')) {
+            $recent->addSelect('ticket_feedback.hide_name');
+        }
+
+        $recent = $recent->orderByDesc('rated_at')
             ->orderByDesc('tickets.id')
             ->limit(12)
             ->get()
             ->map(function (Ticket $ticket): array {
                 $date = $ticket->rated_at ? CarbonImmutable::parse($ticket->rated_at) : null;
+                $anonymous = (bool) $ticket->hide_name;
+                $name = trim($ticket->reviewer_first_name.' '.$ticket->reviewer_last_name);
 
                 return [
                     'id' => $ticket->id,
-                    'number' => $ticket->ticket_no,
+                    'number' => $ticket->ticket_no ?: '#'.$ticket->id,
                     'title' => $ticket->title,
+                    'reviewer' => $anonymous || $name === '' ? null : $name,
+                    'anonymous' => $anonymous,
                     'rating' => (int) $ticket->rating,
-                    'date' => $date?->translatedFormat('d M Y'),
-                    'datetime' => $date?->toDateString(),
+                    'date' => $date?->translatedFormat('d M Y, H:i'),
+                    'datetime' => $date?->toIso8601String(),
                     'url' => $this->detailUrl('ticket', $ticket).'#ticket-review',
                 ];
             });

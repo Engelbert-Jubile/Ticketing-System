@@ -159,25 +159,27 @@ function workflowInertiaHeaders(): array
 test('ticket dashboard ratings respect ticket visibility and keep review details private', function () {
     (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
     (require database_path('migrations/2026_12_02_000000_add_privacy_and_quick_tags_to_ticket_feedback_table.php'))->up();
+    $this->travelTo(now()->startOfMinute());
     $viewer = workflowUserWithRole('user', ['unit' => 'IT']);
-    $colleague = workflowUserWithRole('user', ['unit' => 'IT']);
+    $colleague = workflowUserWithRole('user', ['unit' => 'IT', 'first_name' => 'Andi', 'last_name' => 'Saputra']);
+    $hiddenReviewer = workflowUserWithRole('user', ['unit' => 'IT', 'first_name' => 'Hidden Reviewer', 'last_name' => null]);
     $outsider = workflowUserWithRole('user', ['unit' => 'Finance']);
 
     $entries = [];
     foreach ([
-        ['TCK-DASH-001', $viewer, 3, 3, false],
-        ['TCK-DASH-002', $colleague, 5, 2, false],
-        ['TCK-DASH-003', $outsider, 2, 1, false],
-        ['TCK-DASH-004', $viewer, 1, 0, true],
-    ] as [$number, $requester, $rating, $daysAgo, $deleted]) {
+        ['TCK-DASH-001', $viewer, $hiddenReviewer, 3, 3, true, false],
+        ['TCK-DASH-002', $viewer, $colleague, 5, 2, false, false],
+        ['TCK-DASH-003', $outsider, $outsider, 2, 1, false, false],
+        ['TCK-DASH-004', $viewer, $viewer, 1, 0, false, true],
+    ] as [$number, $requester, $reviewer, $rating, $daysAgo, $anonymous, $deleted]) {
         $ticket = Ticket::create(['ticket_no' => $number, 'title' => $number.' title', 'status' => 'done', 'requester_id' => $requester->id]);
         DB::table('ticket_feedback')->insert([
             'ticket_id' => $ticket->id,
-            'user_id' => $requester->id,
+            'user_id' => $reviewer->id,
             'rating' => $rating,
             'comment' => 'Private review comment',
-            'hide_name' => true,
-            'created_at' => now()->subDays($daysAgo),
+            'hide_name' => $anonymous,
+            'created_at' => now()->subWeek()->addDays($daysAgo),
             'updated_at' => now()->subDays($daysAgo),
         ]);
         if ($deleted) {
@@ -192,13 +194,18 @@ test('ticket dashboard ratings respect ticket visibility and keep review details
         ->assertJsonPath('props.ratings.average', 4)
         ->assertJsonCount(2, 'props.ratings.recent')
         ->assertJsonPath('props.ratings.recent.0.id', $entries['TCK-DASH-002']->id)
+        ->assertJsonPath('props.ratings.recent.0.reviewer', 'Andi Saputra')
+        ->assertJsonPath('props.ratings.recent.0.anonymous', false)
         ->assertJsonPath('props.ratings.recent.0.rating', 5)
         ->assertJsonPath('props.ratings.recent.0.url', route('tickets.report.detail.view', ['locale' => 'en', 'ticket' => 'TCK-DASH-002'], false).'#ticket-review')
         ->assertJsonPath('props.ratings.recent.1.number', 'TCK-DASH-001')
-        ->assertJsonMissingPath('props.ratings.recent.0.reviewer')
+        ->assertJsonPath('props.ratings.recent.1.reviewer', null)
+        ->assertJsonPath('props.ratings.recent.1.anonymous', true)
+        ->assertDontSee($colleague->email)
+        ->assertDontSee('Hidden Reviewer')
         ->assertDontSee('Private review comment');
 
-    expect($response->json('props.ratings.recent.0.datetime'))->toBe(now()->subDays(2)->toDateString());
+    expect($response->json('props.ratings.recent.0.datetime'))->toBe(now()->subDays(2)->toIso8601String());
 });
 
 test('deleted tickets require a reason and remain visible in the report archive as read-only records', function () {

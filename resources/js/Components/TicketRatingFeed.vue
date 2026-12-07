@@ -15,37 +15,59 @@
     </div>
 
     <div class="rating-toolbar">
-      <h3 id="recent-ticket-ratings">{{ label('recent') }}</h3>
+      <h3 :id="headingId">{{ label('recent') }}</h3>
       <button
-        v-if="hasOverflow && !prefersReducedMotion"
+        v-if="looping"
         type="button"
         :aria-label="label(paused ? 'resume' : 'pause')"
         :title="label(paused ? 'resume' : 'pause')"
-        aria-controls="ticket-rating-list"
+        :aria-controls="listId"
         @click="paused = !paused"
       >
         <span class="material-icons" aria-hidden="true">{{ paused ? 'play_arrow' : 'pause' }}</span>
       </button>
     </div>
     <div
-      id="ticket-rating-list"
-      ref="viewport"
+      :id="listId"
       class="rating-viewport"
-      :tabindex="hasOverflow ? 0 : undefined"
+      :class="{ 'is-looping': looping, 'is-paused': paused }"
+      :style="{ '--visible-rows': visibleRows }"
+      :tabindex="!looping && ratings.recent.length > visibleRows ? 0 : undefined"
       role="region"
-      aria-labelledby="recent-ticket-ratings"
-      @scroll.passive="rememberScroll"
+      :aria-labelledby="headingId"
+      @focusin="revealFocusedRating"
+      @wheel="browseWithWheel"
+      @touchstart.passive="rememberTouch"
+      @touchmove="browseWithTouch"
     >
-      <ul ref="list" class="rating-list">
-        <li v-for="entry in ratings.recent" :key="entry.id">
+      <ul
+        ref="list"
+        class="rating-list"
+        :style="{ '--rating-count': ratings.recent.length, '--cycle-duration': cycleDuration + 'ms' }"
+      >
+        <li
+          v-for="(entry, index) in ratings.recent"
+          :key="entry.id"
+          :style="{ '--start-delay': (index + 1 - ratings.recent.length) * timePerRating + 'ms' }"
+        >
           <Link :href="entry.url" class="rating-entry">
+            <span class="rating-avatar" aria-hidden="true">
+              <template v-if="entry.reviewer">{{ initials(entry.reviewer) }}</template>
+              <span v-else class="material-icons">person_outline</span>
+            </span>
             <span class="rating-ticket">
-              <strong>{{ entry.title }}</strong>
-              <small><span v-if="entry.number">{{ entry.number }}</span><time v-if="entry.date" :datetime="entry.datetime">{{ entry.date }}</time></small>
+              <strong :title="entry.reviewer">{{ entry.reviewer ?? label(entry.anonymous ? 'anonymous' : 'unknownReviewer') }}</strong>
+              <span class="rating-ticket-title" :title="entry.title">{{ entry.title }}</span>
+              <small>
+                <span>{{ entry.number }}</span>
+                <time v-if="entry.date" :datetime="entry.datetime">{{ entry.date }}</time>
+              </small>
             </span>
             <span class="rating-score" role="img" :aria-label="label('stars', { score: entry.rating })">
-              <span class="material-icons" aria-hidden="true">star</span>
-              {{ entry.rating }}<span aria-hidden="true">/5</span>
+              <span class="rating-entry-stars" aria-hidden="true">
+                <span v-for="star in 5" :key="star" :class="{ 'is-filled': star <= entry.rating }">★</span>
+              </span>
+              <span aria-hidden="true">{{ entry.rating }}/5</span>
             </span>
           </Link>
         </li>
@@ -60,7 +82,7 @@
 
 <script setup>
 import { Link } from '@inertiajs/vue3'
-import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 import { useI18n } from '../i18n'
 
 const props = defineProps({
@@ -75,13 +97,22 @@ const average = computed(() => new Intl.NumberFormat(locale.value, {
 }).format(props.ratings.average))
 const reviewCount = computed(() => new Intl.NumberFormat(locale.value).format(props.ratings.count))
 
-const viewport = ref(null)
+const listId = useId()
+const headingId = listId + '-heading'
 const list = ref(null)
-const hasOverflow = ref(false)
 const paused = ref(false)
 const prefersReducedMotion = ref(false)
+const looping = computed(() => props.ratings.recent.length > 1 && !prefersReducedMotion.value)
+const visibleRows = computed(() => Math.max(1, Math.min(2, props.ratings.recent.length - 1)))
+const timePerRating = computed(() => Math.max(4500, 12000 / Math.max(1, props.ratings.recent.length)))
+const cycleDuration = computed(() => props.ratings.recent.length * timePerRating.value)
 let motionPreference
-let lastScroll = 0
+let touchY = null
+
+function initials(name) {
+  return name.trim().split(/\s+/u).slice(0, 2)
+    .map(word => Array.from(word)[0]).join('').toLocaleUpperCase(locale.value)
+}
 
 function syncMotionPreference() {
   prefersReducedMotion.value = motionPreference.matches
@@ -94,40 +125,51 @@ onMounted(() => {
 })
 onUnmounted(() => motionPreference?.removeEventListener('change', syncMotionPreference))
 
-watch([viewport, list], ([element, entries], _, onCleanup) => {
-  if (!element || !entries) {
-    hasOverflow.value = false
-    return
+function seekByPixels(pixels) {
+  const rows = list.value.children
+  const rowHeight = rows[0].getBoundingClientRect().height
+  const delta = pixels / rowHeight * timePerRating.value
+  const duration = cycleDuration.value
+  for (const row of rows) {
+    const [animation] = row.getAnimations()
+    if (animation?.currentTime != null) {
+      animation.currentTime = ((animation.currentTime + delta) % duration + duration) % duration
+    }
   }
-
-  const measure = () => { hasOverflow.value = element.scrollHeight - element.clientHeight > 1 }
-  const observer = new ResizeObserver(measure)
-  observer.observe(element)
-  observer.observe(entries)
-  measure()
-  onCleanup(() => observer.disconnect())
-}, { flush: 'post' })
-
-function rememberScroll() {
-  lastScroll = performance.now()
 }
 
-function advance() {
-  const element = viewport.value
-  if (!element || document.hidden || element.matches(':hover, :focus-within') || performance.now() - lastScroll < 1800) return
+function revealFocusedRating(event) {
+  const row = event.target.closest('li')
+  if (!looping.value || !row || !event.target.matches(':focus-visible')) return
 
-  const end = element.scrollHeight - element.clientHeight
-  const next = Array.from(list.value.children).find(row => row.offsetTop > element.scrollTop + 2)
-  const target = element.scrollTop >= end - 2 ? 0 : Math.min(next?.offsetTop ?? end, end)
-  element.scrollTo({ top: target, behavior: 'smooth' })
+  const viewport = event.currentTarget
+  const top = viewport.getBoundingClientRect().top + viewport.clientTop
+  const bounds = row.getBoundingClientRect()
+  if (bounds.top < top || bounds.bottom > top + viewport.clientHeight) {
+    seekByPixels(bounds.top - top)
+  }
 }
 
-watchEffect(onCleanup => {
-  if (!viewport.value || !list.value || !hasOverflow.value || paused.value || prefersReducedMotion.value) return
+function browseWithWheel(event) {
+  if (!looping.value || !paused.value || event.ctrlKey || !event.deltaY) return
 
-  const timer = window.setInterval(advance, 4000)
-  onCleanup(() => window.clearInterval(timer))
-})
+  event.preventDefault()
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? event.currentTarget.clientHeight : 1
+  seekByPixels(event.deltaY * unit)
+}
+
+function rememberTouch(event) {
+  touchY = event.touches.length === 1 ? event.touches[0].clientY : null
+}
+
+function browseWithTouch(event) {
+  if (!looping.value || !paused.value || touchY === null || event.touches.length !== 1) return
+
+  event.preventDefault()
+  const nextY = event.touches[0].clientY
+  seekByPixels(touchY - nextY)
+  touchY = nextY
+}
 </script>
 
 <style scoped>
@@ -177,8 +219,10 @@ watchEffect(onCleanup => {
 .rating-toolbar button:hover { color: var(--accent); background: var(--header); }
 .rating-toolbar .material-icons { font-size: 1.02rem; }
 .rating-viewport {
-  position: relative;
-  max-height: 14rem;
+  --row-height: 5rem;
+  --viewport-height: calc(var(--visible-rows) * var(--row-height));
+  box-sizing: content-box;
+  max-height: var(--viewport-height);
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
@@ -187,34 +231,79 @@ watchEffect(onCleanup => {
 }
 .rating-viewport:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rating-list { margin: 0; padding: 0; list-style: none; }
-.rating-list li + li { border-top: 1px solid var(--line); }
+.rating-list li { height: var(--row-height); }
 .rating-entry {
   display: flex;
-  min-height: 4.25rem;
+  height: 100%;
   align-items: center;
-  justify-content: space-between;
-  gap: .65rem;
-  padding: .65rem .75rem;
+  gap: clamp(.4rem, 1.5vw, .7rem);
+  padding: .5rem clamp(.45rem, 1.5vw, .8rem);
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
   color: var(--text);
 }
 .rating-entry:is(:hover, :focus-visible) { background: var(--header); }
 .rating-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.rating-ticket { min-width: 0; }
-.rating-ticket strong { display: block; overflow-wrap: anywhere; font-size: .84rem; font-weight: 700; }
-.rating-ticket small { display: flex; flex-wrap: wrap; gap: .12rem .65rem; margin-top: .18rem; color: var(--muted); font-size: .72rem; }
-.rating-score {
-  display: inline-flex;
+.rating-avatar {
+  display: grid;
   flex-shrink: 0;
-  align-items: center;
-  gap: .16rem;
-  padding: .24rem .4rem;
-  border-radius: .45rem;
-  background: var(--star-surface);
-  color: var(--star);
-  font-size: .78rem;
+  width: clamp(1.65rem, 5vw, 2.25rem);
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--header);
+  color: var(--accent);
+  font-size: .76rem;
+  font-weight: 750;
+}
+.rating-avatar .material-icons { font-size: 1rem; }
+.rating-ticket { flex: 1; min-width: 0; line-height: 1.3; }
+.rating-ticket strong, .rating-ticket-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rating-ticket strong { font-size: .84rem; font-weight: 700; }
+.rating-ticket-title { font-size: .74rem; }
+.rating-ticket small { display: flex; flex-wrap: wrap; gap: .08rem .45rem; margin-top: .12rem; color: var(--muted); font-size: .69rem; }
+.rating-ticket small span, .rating-ticket time { white-space: nowrap; }
+.rating-score {
+  display: grid;
+  flex-shrink: 0;
+  justify-items: end;
+  line-height: 1.35;
+  color: var(--muted);
+  font-size: .72rem;
   font-weight: 700;
 }
-.rating-score .material-icons { font-size: .85rem; }
+.rating-entry-stars { display: flex; gap: .06rem; white-space: nowrap; color: var(--line); font-size: clamp(.66rem, 1vw, .9rem); }
+.rating-entry-stars .is-filled { color: var(--star); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rating-viewport.is-looping {
+    height: var(--viewport-height);
+    overflow: clip;
+    mask-image: linear-gradient(to bottom, transparent, #000 .5rem, #000 calc(100% - .5rem), transparent);
+  }
+  .is-looping.is-paused { touch-action: none; }
+  .is-looping .rating-list { position: relative; height: 100%; }
+  /* Setiap item kembali ke bawah setelah sepenuhnya keluar dari area yang terlihat. */
+  .is-looping .rating-list li {
+    position: absolute;
+    inset: 0 0 auto;
+    animation: rating-cycle var(--cycle-duration) linear var(--start-delay) infinite;
+  }
+  .is-looping:is(.is-paused, :focus-within) .rating-list li { animation-play-state: paused; }
+  @media (hover: hover) {
+    .is-looping:hover .rating-list li { animation-play-state: paused; }
+  }
+}
+@keyframes rating-cycle {
+  from { transform: translateY(calc((var(--rating-count) - 1) * 100%)); }
+  to { transform: translateY(-100%); }
+}
+
 .rating-empty {
   display: grid;
   min-height: 15rem;
