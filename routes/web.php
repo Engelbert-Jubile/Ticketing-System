@@ -283,7 +283,7 @@ Route::middleware($emailVerificationEnabled
         Route::get('/{type}/{id}/pdf', [SLAReportController::class, 'downloadDetail'])->where('type', 'ticket')->whereNumber('id')->name('sla.detail.download');
     });
 
-    Route::prefix($ticketPortal)->name('tickets.')->group(function () {
+    Route::prefix($ticketPortal)->name('tickets.')->group(function () use ($redirectPortalRoute) {
         Route::get('/create-ticket', [TicketController::class, 'create'])->name('create');
         Route::get('/{ticket}/collaboration', [TicketCollaborationController::class, 'index'])->withTrashed()->name('collaboration');
         Route::post('/{ticket}/messages', [TicketCollaborationController::class, 'message'])->middleware('throttle:30,1')->name('messages.store');
@@ -294,8 +294,10 @@ Route::middleware($emailVerificationEnabled
         Route::get('/in-progress', [TicketController::class, 'onProgress'])->name('on-progress');
         Route::get('/report', [TicketController::class, 'report'])->name('report');
         Route::get('/report/download', [TicketController::class, 'downloadReport'])->name('report.download');
-        Route::get('/report/deleted-ticket', [TicketController::class, 'report'])->name('report.deleted');
-        Route::get('/report/deleted-ticket/download', [TicketController::class, 'downloadReport'])->name('report.deleted.download');
+        Route::get('/report/deleted-tickets', [TicketController::class, 'report'])->name('report.deleted');
+        Route::get('/report/deleted-tickets/download', [TicketController::class, 'downloadReport'])->name('report.deleted.download');
+        Route::get('/report/deleted-ticket', fn (Request $request) => $redirectPortalRoute($request, 'tickets.report.deleted'));
+        Route::get('/report/deleted-ticket/download', fn (Request $request) => $redirectPortalRoute($request, 'tickets.report.deleted.download'));
         Route::get('/report/detail/{ticket:ticket_no}', [TicketController::class, 'reportDetailView'])->withTrashed()->name('report.detail.view');
         Route::get('/{ticket}/report/pdf', [TicketController::class, 'downloadDetail'])->withTrashed()->name('report.detail');
 

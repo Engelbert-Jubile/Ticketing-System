@@ -175,7 +175,7 @@ test('deleted tickets require a reason and remain visible in the report archive 
     $params = ['locale' => 'en', 'ticket' => $ticket->id];
     $detailUrl = route('tickets.report.detail.view', ['locale' => 'en', 'ticket' => $ticket->ticket_no]);
     $reportUrl = route('tickets.report', ['locale' => 'en']);
-    $deletedUrl = $reportUrl.'/deleted-ticket';
+    $deletedUrl = $reportUrl.'/deleted-tickets';
     $deletedDownload = $deletedUrl.'/download';
     $collaborationUrl = route('tickets.collaboration', $params);
     $attachmentParams = ['locale' => 'en', 'attachment' => $attachment->id];
@@ -199,6 +199,10 @@ test('deleted tickets require a reason and remain visible in the report archive 
         ->assertJsonPath('props.reportLinks.toggleArchive', parse_url($deletedUrl, PHP_URL_PATH));
     $this->get($reportUrl.'?deleted=1&q=Duplicate&page=2')
         ->assertRedirect($deletedUrl.'?q=Duplicate&page=2');
+    $this->get($reportUrl.'/deleted-ticket?q=Duplicate&page=2')
+        ->assertRedirect($deletedUrl.'?q=Duplicate&page=2');
+    $this->get($reportUrl.'/deleted-ticket/download?q=Duplicate')
+        ->assertRedirect($deletedDownload.'?q=Duplicate');
     $this->get(route('tickets.report.download', ['locale' => 'en', 'deleted' => 1, 'q' => 'Duplicate']))
         ->assertRedirect($deletedDownload.'?q=Duplicate');
     $this->get($deletedUrl, $headers)->assertOk()
