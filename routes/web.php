@@ -294,6 +294,8 @@ Route::middleware($emailVerificationEnabled
         Route::get('/in-progress', [TicketController::class, 'onProgress'])->name('on-progress');
         Route::get('/report', [TicketController::class, 'report'])->name('report');
         Route::get('/report/download', [TicketController::class, 'downloadReport'])->name('report.download');
+        Route::get('/report/deleted-ticket', [TicketController::class, 'report'])->name('report.deleted');
+        Route::get('/report/deleted-ticket/download', [TicketController::class, 'downloadReport'])->name('report.deleted.download');
         Route::get('/report/detail/{ticket:ticket_no}', [TicketController::class, 'reportDetailView'])->withTrashed()->name('report.detail.view');
         Route::get('/{ticket}/report/pdf', [TicketController::class, 'downloadDetail'])->withTrashed()->name('report.detail');
 

@@ -560,7 +560,7 @@ class TicketController extends Controller
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
         $this->loadTicketDetailRelations($ticket);
 
-        $reportUrl = routeLocale('tickets.report', $ticket->trashed() ? ['deleted' => 1] : []);
+        $reportUrl = routeLocale($ticket->trashed() ? 'tickets.report.deleted' : 'tickets.report');
         $backUrl = $this->resolveBackUrl($request, $reportUrl);
         $detail = [
             ...$this->transformTicketDetail($ticket),
@@ -865,8 +865,14 @@ class TicketController extends Controller
 
     public function report(Request $request)
     {
+        if ($request->boolean('deleted')) {
+            return redirect()->route('tickets.report.deleted', ['locale' => $request->route('locale')] + $request->except('deleted'));
+        }
+
         $filters = $this->resolveTicketReportFilters($request);
         $actor = $request->user();
+        $archived = $filters['deleted'];
+        $reportRoute = $archived ? 'tickets.report.deleted' : 'tickets.report';
 
         $statusOptions = collect($this->statuses())
             ->map(fn (string $status) => [
@@ -881,12 +887,17 @@ class TicketController extends Controller
 
         return Inertia::render('WorkItemReport', [
             'kind' => 'ticket',
+            'archived' => $archived,
+            'reportLinks' => [
+                'index' => routeLocale($reportRoute, absolute: false),
+                'download' => routeLocale($reportRoute.'.download', $this->ticketReportQueryParams($filters), false),
+                'toggleArchive' => routeLocale($archived ? 'tickets.report' : 'tickets.report.deleted', absolute: false),
+            ],
             'filters' => [
                 'q' => $filters['q'],
                 'status' => $filters['status'],
                 'from' => $filters['from'],
                 'to' => $filters['to'],
-                'deleted' => $filters['deleted'] ? 1 : null,
             ],
             'statusOptions' => $statusOptions,
             'summary' => $summary,
@@ -896,6 +907,10 @@ class TicketController extends Controller
 
     public function downloadReport(Request $request)
     {
+        if ($request->boolean('deleted')) {
+            return redirect()->route('tickets.report.deleted.download', ['locale' => $request->route('locale')] + $request->except('deleted'));
+        }
+
         $filters = $this->resolveTicketReportFilters($request);
         $statusNormalized = $filters['normalized_status'];
         $viewer = $request->user();
@@ -1111,7 +1126,6 @@ class TicketController extends Controller
             'status' => $filters['status'] ?? null,
             'from' => $filters['from'] ?? null,
             'to' => $filters['to'] ?? null,
-            'deleted' => $filters['deleted'] ? 1 : null,
         ], fn ($value) => filled($value));
     }
 
@@ -1134,7 +1148,7 @@ class TicketController extends Controller
             'to' => $to,
             'from_date' => $this->parseTicketReportDate($from, true),
             'to_date' => $this->parseTicketReportDate($to, false),
-            'deleted' => $request->boolean('deleted'),
+            'deleted' => $request->routeIs('tickets.report.deleted', 'tickets.report.deleted.download'),
         ];
     }
 
@@ -1475,7 +1489,7 @@ class TicketController extends Controller
                 'download_url' => $this->attachmentRoute('attachments.download', $attachment),
             ])->values()->all(),
             'links' => [
-                'index' => routeLocale('tickets.report', $ticket->trashed() ? ['deleted' => 1] : [], false),
+                'index' => routeLocale($ticket->trashed() ? 'tickets.report.deleted' : 'tickets.report', absolute: false),
                 'edit' => $ticket->trashed() ? null : routeLocale('tickets.edit', [
                     'ticket' => $ticket->id,
                     'from' => $this->normalizeInternalUrl($this->ticketReportDetailUrl($ticket)),

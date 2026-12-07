@@ -175,7 +175,8 @@ test('deleted tickets require a reason and remain visible in the report archive 
     $params = ['locale' => 'en', 'ticket' => $ticket->id];
     $detailUrl = route('tickets.report.detail.view', ['locale' => 'en', 'ticket' => $ticket->ticket_no]);
     $reportUrl = route('tickets.report', ['locale' => 'en']);
-    $deletedUrl = route('tickets.report', ['locale' => 'en', 'deleted' => 1]);
+    $deletedUrl = $reportUrl.'/deleted-ticket';
+    $deletedDownload = $deletedUrl.'/download';
     $collaborationUrl = route('tickets.collaboration', $params);
     $attachmentParams = ['locale' => 'en', 'attachment' => $attachment->id];
     $deleteUrl = route('tickets.destroy', $params);
@@ -192,16 +193,31 @@ test('deleted tickets require a reason and remain visible in the report archive 
     expect(Ticket::find($ticket->id))->toBeNull()
         ->and(Ticket::onlyTrashed()->findOrFail($ticket->id)->deleted_by)->toBe($actor->id)
         ->and(Ticket::nextTicketNo())->not->toBe($ticket->ticket_no);
-    $this->get($reportUrl, $headers)->assertOk()->assertJsonPath('props.summary.total', 0);
+    $this->get($reportUrl, $headers)->assertOk()
+        ->assertJsonPath('props.archived', false)
+        ->assertJsonPath('props.summary.total', 0)
+        ->assertJsonPath('props.reportLinks.toggleArchive', parse_url($deletedUrl, PHP_URL_PATH));
+    $this->get($reportUrl.'?deleted=1&q=Duplicate&page=2')
+        ->assertRedirect($deletedUrl.'?q=Duplicate&page=2');
+    $this->get(route('tickets.report.download', ['locale' => 'en', 'deleted' => 1, 'q' => 'Duplicate']))
+        ->assertRedirect($deletedDownload.'?q=Duplicate');
     $this->get($deletedUrl, $headers)->assertOk()
+        ->assertJsonPath('props.archived', true)
         ->assertJsonPath('props.summary.total', 1)
+        ->assertJsonPath('props.reportLinks.index', parse_url($deletedUrl, PHP_URL_PATH))
+        ->assertJsonPath('props.reportLinks.download', parse_url($deletedDownload, PHP_URL_PATH))
+        ->assertJsonPath('props.reportLinks.toggleArchive', parse_url($reportUrl, PHP_URL_PATH))
+        ->assertJsonPath('props.items.path', $deletedUrl)
         ->assertJsonPath('props.items.data.0.links.edit', null)
         ->assertJsonPath('props.items.data.0.links.delete', null);
+    $this->get($deletedUrl.'?q=Missing', $headers)->assertOk()
+        ->assertJsonPath('props.summary.total', 0);
     $this->get($detailUrl, $headers)->assertOk()
         ->assertJsonPath('props.ticket.deletion.reason', "Duplicate request\nOriginal ticket stays open.")
         ->assertJsonPath('props.ticket.deletion.by', 'Report Admin')
         ->assertJsonPath('props.ticket.deletion.at', now()->toISOString())
         ->assertJsonPath('props.ticket.links.edit', null)
+        ->assertJsonPath('props.ticket.links.index', parse_url($deletedUrl, PHP_URL_PATH))
         ->assertJsonPath('props.meta.canEditDeadline', false)
         ->assertJsonPath('props.ticket.attachments.0.name', 'keep.txt');
     $this->getJson($collaborationUrl)->assertOk()->assertJsonPath('read_only', true)
@@ -220,6 +236,8 @@ test('deleted tickets require a reason and remain visible in the report archive 
 
     $this->actingAs($actor)->get(route('tickets.report.detail', $params))->assertOk()
         ->assertHeader('Content-Type', 'application/pdf');
+    $this->get($deletedDownload)->assertOk()
+        ->assertDownload('tickets-deleted-'.now()->format('Ymd-His').'.pdf');
     DB::table('tickets')->where('id', $ticket->id)->update(['ticket_no' => null]);
     $this->get(route('tickets.show', $params), $headers)->assertOk()
         ->assertJsonPath('props.ticket.deletion.by', 'Report Admin')

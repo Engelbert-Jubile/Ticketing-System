@@ -4,7 +4,7 @@
     <header class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-bold">{{ heading }}</h1>
       <div class="flex flex-wrap items-center gap-2">
-        <Link v-if="kind === 'ticket'" :href="archiveToggleUrl"
+        <Link v-if="reportLinks?.toggleArchive" :href="reportLinks.toggleArchive"
           class="rounded-lg border px-4 py-2 text-sm font-semibold dark:border-slate-700">
           {{ archived ? $t('Kembali ke Laporan Tiket') : $t('Tiket Dihapus') }}
         </Link>
@@ -144,10 +144,11 @@ const props = defineProps({
   summary: { type: Object, required: true },
   statusOptions: { type: Array, required: true },
   filters: { type: Object, default: () => ({}) },
+  archived: { type: Boolean, default: false },
+  reportLinks: { type: Object, default: null },
 })
 const { t } = useI18n()
-const archived = computed(() => props.kind === 'ticket' && props.filters.deleted === 1)
-const heading = computed(() => t(archived.value ? 'Tiket Dihapus' : { ticket: 'Laporan Tiket', task: 'Laporan Task', project: 'Laporan Project' }[props.kind]))
+const heading = computed(() => t(props.archived ? 'Tiket Dihapus' : { ticket: 'Laporan Tiket', task: 'Laporan Task', project: 'Laporan Project' }[props.kind]))
 const metrics = computed(() => [
   { key: 'total', label: t('Total Data') },
   { key: 'in_progress', label: t('In Progress') },
@@ -155,15 +156,14 @@ const metrics = computed(() => [
 ])
 const form = reactive({ q: '', status: '', from: '', to: '', ...props.filters })
 const report = computed(() => props.kind + 's.report')
-const downloadUrl = computed(() => resolveRoute(report.value + '.download', props.filters))
-const archiveToggleUrl = computed(() => resolveRoute(report.value, archived.value ? {} : { deleted: 1 }))
+const downloadUrl = computed(() => props.reportLinks?.download ?? resolveRoute(report.value + '.download', props.filters))
 const deleteDialog = ref(null)
 const selectedTicket = ref(null)
 const deleteForm = useForm({ deletion_reason: '', from: '' })
 const canDelete = computed(() => Boolean(deleteForm.deletion_reason.trim()) && !deleteForm.processing)
 
 function apply() {
-  router.get(resolveRoute(report.value), { ...form, ...(archived.value ? { deleted: 1 } : {}) }, { preserveState: true, preserveScroll: true })
+  router.get(props.reportLinks?.index ?? resolveRoute(report.value), { ...form }, { preserveState: true, preserveScroll: true })
 }
 
 async function remove(item) {
