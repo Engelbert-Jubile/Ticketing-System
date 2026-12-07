@@ -56,6 +56,7 @@ class DashboardController extends Controller
         $details = $type === 'ticket' ? [
             'priorities' => $this->ticketPriorities($activeQuery),
             'resolutionSla' => $this->ticketResolutionSla($query, $now),
+            'ratings' => $this->ticketRatings($query),
         ] : [
             'timeline' => [
                 'overdue' => $schedule['overdue'],
@@ -198,6 +199,43 @@ class DashboardController extends Controller
         }
 
         return $counts;
+    }
+
+    private function ticketRatings(Builder $tickets): array
+    {
+        if (! Schema::hasTable('ticket_feedback')) {
+            return ['count' => 0, 'average' => null, 'recent' => []];
+        }
+
+        $rated = (clone $tickets)
+            ->join('ticket_feedback', 'ticket_feedback.ticket_id', '=', 'tickets.id')
+            ->whereBetween('ticket_feedback.rating', [1, 5]);
+        $summary = (clone $rated)->selectRaw('COUNT(*) AS total, AVG(ticket_feedback.rating) AS average')->toBase()->first();
+        $recent = $rated->select(['tickets.id', 'tickets.ticket_no', 'tickets.title', 'ticket_feedback.rating'])
+            ->selectRaw('COALESCE(ticket_feedback.updated_at, ticket_feedback.created_at) AS rated_at')
+            ->orderByDesc('rated_at')
+            ->orderByDesc('tickets.id')
+            ->limit(12)
+            ->get()
+            ->map(function (Ticket $ticket): array {
+                $date = $ticket->rated_at ? CarbonImmutable::parse($ticket->rated_at) : null;
+
+                return [
+                    'id' => $ticket->id,
+                    'number' => $ticket->ticket_no,
+                    'title' => $ticket->title,
+                    'rating' => (int) $ticket->rating,
+                    'date' => $date?->translatedFormat('d M Y'),
+                    'datetime' => $date?->toDateString(),
+                    'url' => $this->detailUrl('ticket', $ticket).'#ticket-review',
+                ];
+            });
+
+        return [
+            'count' => (int) $summary->total,
+            'average' => $summary->average === null ? null : round((float) $summary->average, 1),
+            'recent' => $recent,
+        ];
     }
 
     private function ticketResolutionSla(Builder $query, CarbonImmutable $now): array

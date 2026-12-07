@@ -156,6 +156,51 @@ function workflowInertiaHeaders(): array
     ];
 }
 
+test('ticket dashboard ratings respect ticket visibility and keep review details private', function () {
+    (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
+    (require database_path('migrations/2026_12_02_000000_add_privacy_and_quick_tags_to_ticket_feedback_table.php'))->up();
+    $viewer = workflowUserWithRole('user', ['unit' => 'IT']);
+    $colleague = workflowUserWithRole('user', ['unit' => 'IT']);
+    $outsider = workflowUserWithRole('user', ['unit' => 'Finance']);
+
+    $entries = [];
+    foreach ([
+        ['TCK-DASH-001', $viewer, 3, 3, false],
+        ['TCK-DASH-002', $colleague, 5, 2, false],
+        ['TCK-DASH-003', $outsider, 2, 1, false],
+        ['TCK-DASH-004', $viewer, 1, 0, true],
+    ] as [$number, $requester, $rating, $daysAgo, $deleted]) {
+        $ticket = Ticket::create(['ticket_no' => $number, 'title' => $number.' title', 'status' => 'done', 'requester_id' => $requester->id]);
+        DB::table('ticket_feedback')->insert([
+            'ticket_id' => $ticket->id,
+            'user_id' => $requester->id,
+            'rating' => $rating,
+            'comment' => 'Private review comment',
+            'hide_name' => true,
+            'created_at' => now()->subDays($daysAgo),
+            'updated_at' => now()->subDays($daysAgo),
+        ]);
+        if ($deleted) {
+            $ticket->delete();
+        }
+        $entries[$number] = $ticket;
+    }
+
+    $url = route('tickets.dashboard', ['locale' => 'en']);
+    $response = $this->actingAs($viewer)->get($url, workflowInertiaHeaders())->assertOk()
+        ->assertJsonPath('props.ratings.count', 2)
+        ->assertJsonPath('props.ratings.average', 4)
+        ->assertJsonCount(2, 'props.ratings.recent')
+        ->assertJsonPath('props.ratings.recent.0.id', $entries['TCK-DASH-002']->id)
+        ->assertJsonPath('props.ratings.recent.0.rating', 5)
+        ->assertJsonPath('props.ratings.recent.0.url', route('tickets.report.detail.view', ['locale' => 'en', 'ticket' => 'TCK-DASH-002'], false).'#ticket-review')
+        ->assertJsonPath('props.ratings.recent.1.number', 'TCK-DASH-001')
+        ->assertJsonMissingPath('props.ratings.recent.0.reviewer')
+        ->assertDontSee('Private review comment');
+
+    expect($response->json('props.ratings.recent.0.datetime'))->toBe(now()->subDays(2)->toDateString());
+});
+
 test('deleted tickets require a reason and remain visible in the report archive as read-only records', function () {
     (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
     (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();

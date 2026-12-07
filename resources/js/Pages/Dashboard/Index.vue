@@ -9,9 +9,20 @@
           <span class="workspace-icon material-icons" aria-hidden="true">{{ workspaceIcon }}</span>
           <h1>{{ label(workspace + '.title') }}</h1>
         </div>
-        <p class="hero-description">{{ label(workspace + '.description') }}</p>
+        <p v-if="workspace !== 'ticket'" class="hero-description">{{ label(workspace + '.description') }}</p>
       </div>
-      <div class="hero-completion">
+      <div v-if="workspace === 'ticket'" class="ticket-completion">
+        <div class="ticket-completion-heading">
+          <p>{{ label('completionRate') }}</p>
+          <strong>{{ completionLabel }}</strong>
+        </div>
+        <progress :value="summary.done" :max="summary.total || 1" :aria-label="label('completionRate')"></progress>
+        <p class="ticket-completion-detail">{{ summary.total ? label('completionDetail', {
+          done: formatNumber(summary.done),
+          total: formatNumber(summary.total),
+        }) : label('noRecords') }}</p>
+      </div>
+      <div v-else class="hero-completion">
         <div class="completion-ring" :style="{ '--completion': percent(summary.done, summary.total) + '%' }">
           <strong>{{ completionLabel }}</strong>
         </div>
@@ -118,6 +129,14 @@
           <span class="material-icons" aria-hidden="true">bar_chart</span>
           <p>{{ label('noActivity') }}</p>
         </div>
+      </section>
+
+      <section v-if="ratings" class="dashboard-card ratings" aria-labelledby="ratings-heading">
+        <div class="panel-heading">
+          <span class="panel-icon rating-panel-icon material-icons" aria-hidden="true">star_outline</span>
+          <h2 id="ratings-heading">{{ label('ticket.ratings.title') }}</h2>
+        </div>
+        <TicketRatingFeed :ratings="ratings" />
       </section>
 
       <section v-if="timeline" class="dashboard-card timeline" aria-labelledby="timeline-heading">
@@ -275,6 +294,7 @@
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import TicketRatingFeed from '../../Components/TicketRatingFeed.vue'
 import { useI18n } from '../../i18n'
 
 const props = defineProps({
@@ -286,6 +306,7 @@ const props = defineProps({
   activity: { type: Array, default: null },
   priorities: { type: Object, default: null },
   resolutionSla: { type: Object, default: null },
+  ratings: { type: Object, default: null },
   timeline: { type: Object, default: null },
 })
 
@@ -998,5 +1019,98 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   .dashboard-heading { align-items: flex-start; }
   .stat dt, .timeline-cell dt { font-size: .75rem; }
   .chart-month { font-size: .65rem; }
+}
+
+.workspace-dashboard--ticket {
+  max-width: 85rem;
+  container: ticket-dashboard / inline-size;
+}
+.workspace-dashboard--ticket .dashboard-header {
+  min-height: auto;
+  padding: clamp(1rem, 2.5vw, 1.6rem);
+  border-color: var(--line);
+  border-radius: 1.2rem;
+  background: linear-gradient(110deg, var(--surface) 50%, color-mix(in srgb, var(--header) 55%, var(--surface)));
+  color: var(--text);
+  box-shadow: none;
+}
+.workspace-dashboard--ticket .dashboard-header::before { content: none; }
+.workspace-dashboard--ticket .workspace-icon {
+  width: 2.9rem;
+  background: var(--header);
+  border-color: var(--line);
+  color: var(--accent);
+}
+.workspace-dashboard--ticket .dashboard-heading h1 {
+  color: var(--text);
+  font-size: clamp(1.65rem, 3vw, 2.45rem);
+}
+.workspace-dashboard--ticket .dashboard-date {
+  width: fit-content;
+  margin: 0 0 .65rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.workspace-dashboard--ticket .dashboard-date .material-icons { color: var(--accent); }
+.ticket-completion {
+  flex: 0 1 20rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: .85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+  background: var(--surface);
+}
+.ticket-completion-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .65rem; }
+.ticket-completion-heading p { margin: 0; color: var(--muted); font-size: .81rem; font-weight: 700; }
+.ticket-completion-heading strong { color: var(--completed); font-size: 1.35rem; line-height: 1; letter-spacing: -.04em; }
+.ticket-completion progress {
+  display: block;
+  width: 100%;
+  height: .42rem;
+  margin: .7rem 0 .45rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--track);
+  appearance: none;
+}
+.ticket-completion progress::-webkit-progress-bar { background: var(--track); }
+.ticket-completion progress::-webkit-progress-value { border-radius: 1rem; background: var(--completed); }
+.ticket-completion progress::-moz-progress-bar { border-radius: 1rem; background: var(--completed); }
+.ticket-completion-detail { margin: 0; color: var(--muted); font-size: .76rem; }
+.workspace-dashboard--ticket .dashboard-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  padding: 1px;
+  border-radius: 1.2rem;
+  background: var(--line);
+}
+.workspace-dashboard--ticket .stat { border: 0; border-radius: 0; background: var(--surface); box-shadow: none; }
+.workspace-dashboard--ticket .stat dt { flex-direction: row; justify-content: flex-start; }
+.workspace-dashboard--ticket .stat dd { margin-top: .6rem; }
+.workspace-dashboard--ticket .dashboard-grid {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'activity' 'ratings' 'statuses' 'deadlines' 'sla' 'priorities';
+}
+.ratings { grid-area: ratings; --panel-delay: 205ms; }
+.rating-panel-icon {
+  background: color-mix(in srgb, var(--warning-bg) 85%, var(--surface));
+  color: var(--warning);
+}
+@container ticket-dashboard (min-width: 47rem) {
+  .workspace-dashboard--ticket .dashboard-grid {
+    grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+    grid-template-areas: 'activity ratings' 'statuses deadlines' 'sla priorities';
+  }
+  .workspace-dashboard--ticket .dashboard-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container ticket-dashboard (max-width: 37rem) {
+  .workspace-dashboard--ticket .ticket-completion { flex: 1 1 100%; }
 }
 </style>
