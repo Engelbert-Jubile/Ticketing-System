@@ -277,14 +277,19 @@
         </div>
       </section>
     </div>
+    <Teleport to="body">
+      <GeminiChatWidget :endpoint="assistantEndpoint" />
+    </Teleport>
   </div>
 </template>
 
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import GeminiChatWidget from '../../Components/GeminiChatWidget.vue'
 import TicketRatingFeed from '../../Components/TicketRatingFeed.vue'
 import { useI18n } from '../../i18n'
+import resolveRoute from '../../utils/resolveRoute'
 
 const props = defineProps({
   workspace: { type: String, required: true },
@@ -304,6 +309,7 @@ const label = (key, params) => t('dashboard.workspace.' + key, params)
 const workspaceIcons = { ticket: 'confirmation_number', task: 'task_alt', project: 'folder' }
 const workspaceIcon = computed(() => workspaceIcons[props.workspace])
 const page = usePage()
+const assistantEndpoint = computed(() => resolveRoute('ai.gemini.chat', { locale: page.props.locale || 'en' }, false))
 const locale = computed(() => page.props.locale === 'id' ? 'id-ID' : 'en-US')
 const numberFormat = computed(() => new Intl.NumberFormat(locale.value))
 const rateFormat = computed(() => new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 1 }))
