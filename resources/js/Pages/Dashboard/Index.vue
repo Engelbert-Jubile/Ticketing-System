@@ -191,14 +191,6 @@
         </div>
       </section>
 
-      <section v-if="ratings" class="dashboard-card ratings" aria-labelledby="ratings-heading">
-        <div class="panel-heading">
-          <span class="panel-icon rating-panel-icon material-icons" aria-hidden="true">star_outline</span>
-          <h2 id="ratings-heading">{{ label('ticket.ratings.title') }}</h2>
-        </div>
-        <TicketRatingFeed :ratings="ratings" />
-      </section>
-
       <section v-if="resolutionSla" class="dashboard-card sla" aria-labelledby="sla-heading">
         <div class="panel-heading">
           <span class="panel-icon material-icons" aria-hidden="true">timer</span>
@@ -208,11 +200,11 @@
           </div>
         </div>
         <ul v-if="slaTotal" class="bar-list">
-          <li v-for="key in slaBuckets" :key="key">
+          <li v-for="key in slaRows" :key="key">
             <span>{{ label('ticket.sla.' + key) }}</span>
-            <strong>{{ formatNumber(resolutionSla[key]) }}</strong>
+            <strong>{{ formatNumber(resolutionSla[key] ?? 0) }}</strong>
             <span class="bar-track" aria-hidden="true">
-              <span :class="'sla--' + key" :style="{ width: percent(resolutionSla[key], slaTotal) + '%' }"></span>
+              <span :class="'sla--' + key" :style="{ width: percent(resolutionSla[key] ?? 0, slaTotal) + '%' }"></span>
             </span>
           </li>
         </ul>
@@ -220,10 +212,6 @@
           <span class="material-icons" aria-hidden="true">timer</span>
           <p>{{ label('ticket.noResolved') }}</p>
         </div>
-        <dl class="sla-work-status">
-          <dt>{{ label('ticket.sla.closedWithoutWork') }}</dt>
-          <dd>{{ formatNumber(resolutionSla.closedWithoutWork ?? 0) }}</dd>
-        </dl>
       </section>
 
       <section class="dashboard-card deadlines" aria-labelledby="deadlines-heading">
@@ -256,6 +244,14 @@
           <span class="material-icons" aria-hidden="true">event_available</span>
           <p>{{ label('noDeadlines') }}</p>
         </div>
+      </section>
+
+      <section v-if="ratings" class="dashboard-card ratings" aria-labelledby="ratings-heading">
+        <div class="panel-heading">
+          <span class="panel-icon rating-panel-icon material-icons" aria-hidden="true">star_outline</span>
+          <h2 id="ratings-heading">{{ label('ticket.ratings.title') }}</h2>
+        </div>
+        <TicketRatingFeed :ratings="ratings" />
       </section>
 
       <section v-if="priorities" class="dashboard-card priorities" aria-labelledby="priority-heading">
@@ -397,6 +393,7 @@ const previewStatusSlice = event => {
   hoveredStatusKey.value = statusSlices.value.find(slice => position >= slice.start && position < slice.end)?.key ?? null
 }
 const slaBuckets = ['met', 'breached', 'missing']
+const slaRows = [...slaBuckets, 'closedWithoutWork']
 const slaTotal = computed(() => slaBuckets.reduce((total, key) => total + (props.resolutionSla?.[key] ?? 0), 0))
 const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   .filter(key => key !== 'other' || props.priorities?.other))
@@ -929,21 +926,10 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .bar-track { grid-column: 1 / -1; height: .55rem; overflow: hidden; border-radius: 1rem; background: var(--track); }
 .bar-track span { display: block; height: 100%; border-radius: inherit; background: var(--bar-color); }
 .priority--high, .sla--breached { --bar-color: var(--status-cancelled); }
-.priority--medium { --bar-color: var(--status-in_progress); }
+.priority--medium, .sla--closedWithoutWork { --bar-color: var(--status-in_progress); }
 .priority--low { --bar-color: var(--status-new); }
 .priority--other, .sla--missing { --bar-color: var(--status-on_hold); }
 .sla--met { --bar-color: var(--status-done); }
-.sla-work-status {
-  display: flex;
-  justify-content: space-between;
-  gap: .5rem;
-  margin: .65rem 0 0;
-  padding: .65rem .45rem 0;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: .86rem;
-}
-.sla-work-status dd { margin: 0; color: var(--text); font-weight: 700; }
 
 @media (prefers-reduced-motion: no-preference) {
   .workspace-dashboard { --motion-ease: cubic-bezier(.22, 1, .36, 1); }
@@ -1048,7 +1034,7 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .workspace-dashboard--ticket .stat dd { margin-top: .6rem; }
 .workspace-dashboard--ticket .dashboard-grid {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'activity' 'statuses' 'ratings' 'deadlines' 'sla' 'priorities';
+  grid-template-areas: 'activity' 'statuses' 'sla' 'deadlines' 'ratings' 'priorities';
 }
 .ratings { grid-area: ratings; --panel-delay: 205ms; }
 .rating-panel-icon {
@@ -1058,7 +1044,7 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 @container ticket-dashboard (min-width: 47rem) {
   .workspace-dashboard--ticket .dashboard-grid {
     grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
-    grid-template-areas: 'activity statuses' 'ratings deadlines' 'sla priorities';
+    grid-template-areas: 'activity statuses' 'sla deadlines' 'ratings priorities';
   }
   .workspace-dashboard--ticket .dashboard-stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
