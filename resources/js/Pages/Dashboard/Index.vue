@@ -214,6 +214,14 @@
         </div>
       </section>
 
+      <section v-if="ratings" class="dashboard-card ratings" aria-labelledby="ratings-heading">
+        <div class="panel-heading">
+          <span class="panel-icon rating-panel-icon material-icons" aria-hidden="true">star_outline</span>
+          <h2 id="ratings-heading">{{ label('ticket.ratings.title') }}</h2>
+        </div>
+        <TicketRatingFeed :ratings="ratings" />
+      </section>
+
       <section class="dashboard-card deadlines" aria-labelledby="deadlines-heading">
         <div class="panel-heading">
           <span class="panel-icon material-icons" aria-hidden="true">event</span>
@@ -244,14 +252,6 @@
           <span class="material-icons" aria-hidden="true">event_available</span>
           <p>{{ label('noDeadlines') }}</p>
         </div>
-      </section>
-
-      <section v-if="ratings" class="dashboard-card ratings" aria-labelledby="ratings-heading">
-        <div class="panel-heading">
-          <span class="panel-icon rating-panel-icon material-icons" aria-hidden="true">star_outline</span>
-          <h2 id="ratings-heading">{{ label('ticket.ratings.title') }}</h2>
-        </div>
-        <TicketRatingFeed :ratings="ratings" />
       </section>
 
       <section v-if="priorities" class="dashboard-card priorities" aria-labelledby="priority-heading">
@@ -1034,7 +1034,7 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .workspace-dashboard--ticket .stat dd { margin-top: .6rem; }
 .workspace-dashboard--ticket .dashboard-grid {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'activity' 'statuses' 'sla' 'deadlines' 'ratings' 'priorities';
+  grid-template-areas: 'activity' 'statuses' 'sla' 'ratings' 'deadlines' 'priorities';
 }
 .ratings { grid-area: ratings; --panel-delay: 205ms; }
 .rating-panel-icon {
@@ -1044,8 +1044,13 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 @container ticket-dashboard (min-width: 47rem) {
   .workspace-dashboard--ticket .dashboard-grid {
     grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
-    grid-template-areas: 'activity statuses' 'sla deadlines' 'ratings priorities';
+    grid-template-areas: 'activity statuses' 'sla ratings' 'deadlines priorities';
   }
+  .workspace-dashboard--ticket :is(.sla, .deadlines, .priorities) {
+    display: flex;
+    flex-direction: column;
+  }
+  .workspace-dashboard--ticket :is(.sla, .deadlines, .priorities) > .empty-panel { flex: 1; }
   .workspace-dashboard--ticket .dashboard-stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
