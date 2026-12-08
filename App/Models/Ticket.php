@@ -113,6 +113,7 @@ class Ticket extends Model
         'worked_on_at' => 'datetime',
         'confirmation_at' => 'datetime',
         'completed_at' => 'datetime',
+        'closed_without_work' => 'boolean',
         'review_required' => 'boolean',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
@@ -193,6 +194,22 @@ class Ticket extends Model
     public function deadline(): ?Carbon
     {
         return $this->due_at ?? $this->due_date?->copy()->endOfDay()->setMicrosecond(0);
+    }
+
+    public function hasNotStartedWork(): bool
+    {
+        return in_array($this->status, [WorkflowStatus::NEW, WorkflowStatus::ON_HOLD], true)
+            && $this->worked_on_at === null;
+    }
+
+    public function isLockedForEditing(): bool
+    {
+        return $this->closed_without_work || ($this->hasNotStartedWork() && $this->deadline()?->isPast());
+    }
+
+    public function ensureEditable(): void
+    {
+        abort_if($this->isLockedForEditing(), 403, __('Tiket ditutup otomatis karena tidak dikerjakan sebelum deadline.'));
     }
 
     protected function sla(): Attribute
@@ -308,6 +325,10 @@ class Ticket extends Model
 
     public function canUserSetStatus(User $user, string $status): bool
     {
+        if ($this->isLockedForEditing()) {
+            return false;
+        }
+
         $status = WorkflowStatus::normalize($status);
 
         if ($this->userHasStatusOverride($user)) {

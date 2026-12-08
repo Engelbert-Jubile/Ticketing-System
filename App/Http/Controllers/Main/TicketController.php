@@ -558,6 +558,7 @@ class TicketController extends Controller
     private function renderTicketDetailPage(Request $request, Ticket $ticket): Response
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
+        $this->closeExpiredForDetail($ticket);
         $this->loadTicketDetailRelations($ticket);
 
         $reportUrl = routeLocale($ticket->trashed() ? 'tickets.report.deleted' : 'tickets.report');
@@ -579,6 +580,7 @@ class TicketController extends Controller
     public function edit(Request $request, string $locale, Ticket $ticket): Response
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
+        $ticket->ensureEditable();
         $ticket->load([
             'attachments',
             'assignedUsers',
@@ -667,6 +669,7 @@ class TicketController extends Controller
     public function manageAttachments(Request $request, string $locale, Ticket $ticket): Response
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
+        $ticket->ensureEditable();
         $ticket->load('attachments');
 
         $ticketPayload = [
@@ -697,6 +700,7 @@ class TicketController extends Controller
         }
         DB::transaction(function () use ($attachIds, $ticket) {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
+            $current->ensureEditable();
             $this->attachments->adoptFromServerIds($attachIds, $current);
         });
 
@@ -729,6 +733,7 @@ class TicketController extends Controller
         $attachIds = $data['attachments'] ?? $request->input('attachment_ids');
         [$ticket, $previousStatus, $previousAssigned, $deadlineChange] = DB::transaction(function () use ($ticket, $data, $actor, $attachIds) {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
+            $current->ensureEditable();
             $current->load('assignedUsers');
             $previousStatus = $current->status;
             $previousAssigned = $this->collectTicketAssignedIds($current);
@@ -873,6 +878,7 @@ class TicketController extends Controller
         $actor = $request->user();
         $archived = $filters['deleted'];
         $reportRoute = $archived ? 'tickets.report.deleted' : 'tickets.report';
+        $this->closeExpiredForReport($filters, $actor);
 
         $statusOptions = collect($this->statuses())
             ->map(fn (string $status) => [
@@ -914,6 +920,7 @@ class TicketController extends Controller
         $filters = $this->resolveTicketReportFilters($request);
         $statusNormalized = $filters['normalized_status'];
         $viewer = $request->user();
+        $this->closeExpiredForReport($filters, $viewer);
         $tickets = $this->buildTicketReportQuery($filters, false, $viewer)
             ->with('requester')
             ->get();
@@ -932,7 +939,7 @@ class TicketController extends Controller
                 WorkflowStatus::label($status),
                 $this->reportValueLabel($ticket->priority),
                 $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
-                $this->formatDate($ticket->worked_on_at, 'd M Y H:i', $tz),
+                $this->workedOnDisplay($ticket, $tz),
                 $this->formatDate($ticket->created_at, 'd M Y H:i', $tz),
                 $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
                 $stars ?? ($status === WorkflowStatus::DONE ? __('Belum dinilai') : '—'),
@@ -976,6 +983,14 @@ class TicketController extends Controller
             detailView: 'reports.pdf.ticket-record',
             details: $this->ticketPdfEntries($tickets, $feedback, $viewer),
         );
+    }
+
+    private function closeExpiredForReport(array $filters, ?User $viewer): void
+    {
+        if (! $filters['deleted']) {
+            $filters['normalized_status'] = null;
+            $this->lifecycle->closeExpired($this->buildTicketReportQuery($filters, false, $viewer)->reorder(), onlyUnworked: true);
+        }
     }
 
     private function ticketReportSummary(array $filters, ?User $viewer = null): array
@@ -1093,7 +1108,7 @@ class TicketController extends Controller
             'reason' => $ticket->reason,
             'letter_no' => $ticket->letter_no,
             'due_display' => $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
-            'worked_on_display' => $this->formatDate($ticket->worked_on_at, 'd M Y H:i', $tz),
+            'worked_on_display' => $this->workedOnDisplay($ticket, $tz),
             'feedback_rating' => $ticket->feedback_rating !== null ? (int) $ticket->feedback_rating : null,
             'created_display' => $this->formatDate($ticket->created_at, 'd M Y H:i', $tz),
             'updated_display' => $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
@@ -1108,7 +1123,7 @@ class TicketController extends Controller
             'attachments' => $attachments,
             'links' => [
                 'show' => $this->ticketReportDetailUrl($ticket, $origin),
-                'edit' => $ticket->trashed() ? null : routeLocale('tickets.edit', [
+                'edit' => $ticket->trashed() || $ticket->isLockedForEditing() ? null : routeLocale('tickets.edit', [
                     'ticket' => $ticket->id,
                     'from' => $origin,
                 ]),
@@ -1197,11 +1212,20 @@ class TicketController extends Controller
     {
         $viewer = $request->user();
         UnitVisibility::ensureTicketAccess($viewer, $ticket);
+        $this->closeExpiredForDetail($ticket);
         $feedback = $this->ticketFeedbackForPdf([$ticket->id], $viewer);
         $detail = $this->ticketPdfEntries($ticket->newCollection([$ticket]), $feedback, $viewer)->first();
         $filename = sprintf('ticket-%s-detail.pdf', $ticket->ticket_no ? Str::slug($ticket->ticket_no) : $ticket->id);
 
         return $this->reportExport->downloadViewPdf('reports.pdf.ticket-detail', $detail, $filename);
+    }
+
+    private function closeExpiredForDetail(Ticket $ticket): void
+    {
+        if (! $ticket->trashed() && ! $ticket->closed_without_work && $ticket->isLockedForEditing()) {
+            $this->lifecycle->closeExpired(Ticket::query()->whereKey($ticket->id), onlyUnworked: true);
+            $ticket->refresh();
+        }
     }
 
     private function ticketFeedbackForPdf(array $ticketIds, ?User $viewer): Collection
@@ -1264,7 +1288,7 @@ class TicketController extends Controller
             'created_at' => $this->formatReportDate($detail['timeline']['created_at']),
             'updated_at' => $this->formatReportDate($detail['timeline']['updated_at']),
             'due_at' => $this->formatReportDate($detail['timeline']['due_at']),
-            'worked_on_at' => $this->formatReportDate($detail['timeline']['worked_on_at']),
+            'worked_on_at' => $ticket->closed_without_work ? __('Tidak dikerjakan') : $this->formatReportDate($detail['timeline']['worked_on_at']),
             'finish_at' => $this->formatReportDate($detail['timeline']['finish_at']),
         ];
 
@@ -1449,6 +1473,7 @@ class TicketController extends Controller
             'status_id' => $ticket->status_id,
             'status_id_label' => $statusLabel,
             'sla' => $ticket->sla,
+            'closed_without_work' => (bool) $ticket->closed_without_work,
             'reason' => $ticket->reason,
             'letter_no' => $ticket->letter_no,
             'deletion' => $ticket->trashed() ? [
@@ -1490,7 +1515,7 @@ class TicketController extends Controller
             ])->values()->all(),
             'links' => [
                 'index' => routeLocale($ticket->trashed() ? 'tickets.report.deleted' : 'tickets.report', absolute: false),
-                'edit' => $ticket->trashed() ? null : routeLocale('tickets.edit', [
+                'edit' => $ticket->trashed() || $ticket->isLockedForEditing() ? null : routeLocale('tickets.edit', [
                     'ticket' => $ticket->id,
                     'from' => $this->normalizeInternalUrl($this->ticketReportDetailUrl($ticket)),
                 ]),
@@ -1608,6 +1633,11 @@ class TicketController extends Controller
             'late' => __('Late'),
             default => null,
         };
+    }
+
+    private function workedOnDisplay(Ticket $ticket, ?string $tz): string
+    {
+        return $ticket->closed_without_work ? __('Tidak dikerjakan') : $this->formatDate($ticket->worked_on_at, 'd M Y H:i', $tz);
     }
 
     private function formatDate($value, string $format, ?string $tz = null): string

@@ -53,7 +53,7 @@
         </div>
         <div>
           <dt class="font-semibold text-slate-500 dark:text-slate-400">{{ $t("Mulai dikerjakan") }}</dt>
-          <dd>{{ formatDate(ticket.timeline?.worked_on_at, true) }}</dd>
+          <dd>{{ ticket.closed_without_work ? $t('Tidak dikerjakan') : formatDate(ticket.timeline?.worked_on_at, true) }}</dd>
         </div>
         <div>
           <dt class="font-semibold text-slate-500 dark:text-slate-400">SLA</dt>

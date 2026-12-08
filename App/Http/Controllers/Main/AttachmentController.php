@@ -216,7 +216,7 @@ class AttachmentController extends BaseController
 
         if ($attachment->attachable_type === (new Ticket)->getMorphClass()) {
             return DB::transaction(function () use ($attachment) {
-                Ticket::lockForUpdate()->findOrFail($attachment->attachable_id);
+                Ticket::lockForUpdate()->findOrFail($attachment->attachable_id)->ensureEditable();
 
                 return $this->deleteAttachment($attachment);
             });

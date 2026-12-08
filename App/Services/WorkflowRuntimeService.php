@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Ticket;
 use App\Models\Workflow;
 use App\Models\WorkflowInstance;
 use App\Support\WorkflowStatus;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 
 class WorkflowRuntimeService
@@ -22,6 +24,7 @@ class WorkflowRuntimeService
             return;
         }
         $model = $subjects[$type];
+        $actorId = $subject instanceof Ticket && $subject->wasChanged('closed_without_work') ? null : Auth::id();
 
         $instance = WorkflowInstance::query()
             ->where('subject_type', $model)->where('subject_id', $subject->getKey())
@@ -49,7 +52,7 @@ class WorkflowRuntimeService
             if ($instance->wasRecentlyCreated && Schema::hasTable('workflow_instance_histories')) {
                 $instance->histories()->create([
                     'workflow_id' => $workflow->id,
-                    'user_id' => \Illuminate\Support\Facades\Auth::id(),
+                    'user_id' => $actorId,
                     'event' => 'started',
                     'to_status' => $first->status_key,
                     'to_stage_name' => $first->name,
@@ -81,7 +84,7 @@ class WorkflowRuntimeService
         if ($stageChanged && \Illuminate\Support\Facades\Schema::hasTable('workflow_instance_histories')) {
             $instance->histories()->create([
                 'workflow_id' => $instance->workflow_id,
-                'user_id' => \Illuminate\Support\Facades\Auth::id(),
+                'user_id' => $actorId,
                 'event' => 'status_changed',
                 'from_status' => $previousStage?->status_key,
                 'to_status' => $stage->status_key,

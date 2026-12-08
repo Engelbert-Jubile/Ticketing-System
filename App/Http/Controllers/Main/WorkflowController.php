@@ -407,6 +407,9 @@ class WorkflowController extends Controller
             $subject = $instance->subject;
             abort_unless($subject instanceof Ticket || $subject instanceof Task || $subject instanceof Project, 422);
             $subject = $subject->newQuery()->lockForUpdate()->findOrFail($subject->getKey());
+            if ($subject instanceof Ticket) {
+                $subject->ensureEditable();
+            }
             $instance->refresh()->load(['workflow.stages', 'currentStage']);
             abort_unless($instance->workflow?->is_active, 422, __('Workflow sedang nonaktif.'));
             $from = $subject->status;
@@ -467,7 +470,7 @@ class WorkflowController extends Controller
 
     private function rejectionStatus(WorkflowInstance $instance, Ticket|Task|Project $subject, User $actor): ?string
     {
-        if (! $instance->workflow?->is_active) {
+        if (! $instance->workflow?->is_active || ($subject instanceof Ticket && $subject->isLockedForEditing())) {
             return null;
         }
 
@@ -699,6 +702,12 @@ class WorkflowController extends Controller
 
         $stage->instances()->with('subject')->get()->each(function (WorkflowInstance $instance) use ($from, $to): void {
             $subject = $instance->subject;
+            if ($subject instanceof Ticket) {
+                $subject = Ticket::lockForUpdate()->find($subject->id);
+                if ($subject?->isLockedForEditing()) {
+                    return;
+                }
+            }
             if ($subject && WorkflowStatus::normalize($subject->status) === $from) {
                 $subject->status = $to;
                 if ($subject instanceof Project) {
@@ -1028,7 +1037,7 @@ class WorkflowController extends Controller
             'status_options' => $statusOptions,
             'status_update_url' => $instance ? route($this->workspaceRoute($type, 'instances.status'), $instanceParams) : null,
             'can_view_workflow' => $workflow && $viewer->can('view', $workflow),
-            'can_edit' => $viewer->can('update '.$type.'s'),
+            'can_edit' => $viewer->can('update '.$type.'s') && ! ($subject instanceof Ticket && $subject->isLockedForEditing()),
             'can_update_status' => $statusOptions->isNotEmpty(),
             'can_reject' => $instance && $this->rejectionStatus($instance, $subject, $viewer) !== null,
             'can_update_workflow' => $workflow && $viewer->can('update', $workflow),

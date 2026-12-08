@@ -1191,6 +1191,8 @@
   "Close appearance settings": "Close appearance settings",
   "Bukti konfirmasi": "Confirmation evidence",
   "Mulai dikerjakan": "Worked on",
+  "Tidak dikerjakan": "Not worked on",
+  "Tiket ditutup otomatis karena tidak dikerjakan sebelum deadline.": "The ticket was closed automatically because work had not started by the deadline.",
   "Detail tiket": "Ticket details",
   "Deadline wajib diisi.": "Deadline is required.",
   "Deadline tidak boleh sebelum hari ini.": "Deadline cannot be before today.",
