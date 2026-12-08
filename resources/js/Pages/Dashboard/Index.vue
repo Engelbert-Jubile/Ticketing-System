@@ -220,6 +220,10 @@
           <span class="material-icons" aria-hidden="true">timer</span>
           <p>{{ label('ticket.noResolved') }}</p>
         </div>
+        <dl class="sla-work-status">
+          <dt>{{ label('ticket.sla.closedWithoutWork') }}</dt>
+          <dd>{{ formatNumber(resolutionSla.closedWithoutWork ?? 0) }}</dd>
+        </dl>
       </section>
 
       <section class="dashboard-card deadlines" aria-labelledby="deadlines-heading">
@@ -929,6 +933,17 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .priority--low { --bar-color: var(--status-new); }
 .priority--other, .sla--missing { --bar-color: var(--status-on_hold); }
 .sla--met { --bar-color: var(--status-done); }
+.sla-work-status {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  margin: .65rem 0 0;
+  padding: .65rem .45rem 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .86rem;
+}
+.sla-work-status dd { margin: 0; color: var(--text); font-weight: 700; }
 
 @media (prefers-reduced-motion: no-preference) {
   .workspace-dashboard { --motion-ease: cubic-bezier(.22, 1, .36, 1); }

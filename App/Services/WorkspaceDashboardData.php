@@ -242,12 +242,14 @@ class WorkspaceDashboardData
         $sla = SlaClock::expression($query, 'ticket');
         $rows = WorkflowStatus::filterStatus(clone $query, WorkflowStatus::DONE)
             ->selectRaw("CASE WHEN completed_at IS NULL THEN 'missing' ELSE ($sla) END AS sla_status, COUNT(*) AS aggregate", [$now])
-            ->groupBy('sla_status')->toBase()->pluck('aggregate', 'sla_status');
+            ->selectRaw('COUNT(CASE WHEN closed_without_work = 1 THEN 1 END) AS closed_without_work')
+            ->groupBy('sla_status')->toBase()->get()->keyBy('sla_status');
 
         return [
-            'met' => (int) ($rows['met'] ?? 0),
-            'breached' => (int) ($rows['breached'] ?? 0),
-            'missing' => (int) ($rows['missing'] ?? 0),
+            'met' => (int) ($rows['met']->aggregate ?? 0),
+            'breached' => (int) ($rows['breached']->aggregate ?? 0),
+            'missing' => (int) ($rows['missing']->aggregate ?? 0),
+            'closedWithoutWork' => (int) $rows->sum('closed_without_work'),
         ];
     }
 
