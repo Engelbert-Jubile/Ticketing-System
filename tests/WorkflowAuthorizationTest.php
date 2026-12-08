@@ -181,30 +181,34 @@ test('Tickme assistant uses authorized data across portals regardless of the ope
         ]);
     }
 
+    $answer = $sourceTypes === [] ? 'Each portal has two records.' : 'Printer work is overdue. [S1]';
     config(['services.gemini.api_key' => 'test-key']);
     \Illuminate\Support\Facades\Http::fake([
         'generativelanguage.googleapis.com/*' => \Illuminate\Support\Facades\Http::response([
-            'candidates' => [['content' => ['parts' => [['text' => 'Printer work is overdue. [S1]']]]]],
+            'candidates' => [['content' => ['parts' => [['text' => $answer]]]]],
         ]),
     ]);
 
     $payload = ['message' => $message] + ($workspace === null ? [] : ['workspace' => $workspace]);
     $this->actingAs($viewer)->postJson(route('ai.gemini.chat', ['locale' => 'en']), $payload)
-        ->assertOk()->assertJsonPath('reply', 'Printer work is overdue. [S1]')
-        ->assertJsonCount(count($sourceTypes), 'sources')
-        ->assertJsonPath('sources.0.ref', 'S1');
+        ->assertOk()->assertJsonPath('reply', $answer)
+        ->assertJsonCount(count($sourceTypes), 'sources');
 
     \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($message, $sourceTypes, $viewer, $dueDate) {
         [$dataPart, $question] = $request['contents'][0]['parts'];
         $context = json_decode(explode("\n", $dataPart['text'], 2)[1], true, flags: JSON_THROW_ON_ERROR);
         expect($question['text'])->toBe($message)
-            ->and(array_keys($context['dashboards']))->toBe(['ticket', 'task', 'project'])
-            ->and(array_column($context['sources'], 'type'))->toBe($sourceTypes)
-            ->and($context['sources'][0]['deadline'])->toBe($dueDate)
-            ->and($context['sources'][0]['title'])->toContain('Printer '.$sourceTypes[0])
+            ->and(array_column($context['sources'] ?? [], 'type'))->toBe($sourceTypes)
             ->and($dataPart['text'])->not->toContain($viewer->email, 'Private printer work');
-        foreach ($context['dashboards'] as $dashboard) {
-            expect($dashboard['summary'])->toBe(['total' => 2, 'active' => 1, 'done' => 1, 'overdue' => 1, 'completion_rate_percent' => 50]);
+        if ($sourceTypes === []) {
+            expect(array_keys($context['dashboards']))->toBe(['ticket', 'task', 'project']);
+            foreach ($context['dashboards'] as $dashboard) {
+                expect($dashboard['summary'])->toBe(['total' => 2, 'active' => 1, 'done' => 1, 'overdue' => 1, 'completion_rate_percent' => 50]);
+            }
+        } else {
+            expect($context)->not->toHaveKey('dashboards')
+                ->and($context['sources'][0]['deadline'])->toBe($dueDate)
+                ->and($context['sources'][0]['title'])->toContain('Printer '.$sourceTypes[0]);
         }
 
         return true;
@@ -213,7 +217,32 @@ test('Tickme assistant uses authorized data across portals regardless of the ope
     ['ticket', 'Status TSK20260001', ['task']],
     ['task', 'Status PRJ20260001', ['project']],
     [null, 'Printer', ['ticket', 'task', 'project']],
+    [null, 'Summarize all work', []],
 ]);
+
+test('Tickme assistant passes the latest general question without dashboard data', function () {
+    config(['services.gemini.api_key' => 'test-key']);
+    \Illuminate\Support\Facades\Http::fake([
+        'generativelanguage.googleapis.com/*' => \Illuminate\Support\Facades\Http::response([
+            'candidates' => [['content' => ['parts' => [['text' => 'Tokyo.']]]]],
+        ]),
+    ]);
+    $this->actingAs(workflowUserWithRole('user'))->postJson(route('ai.gemini.chat', ['locale' => 'en']), [
+        'message' => 'What is the capital of Japan?',
+        'history' => [
+            ['role' => 'user', 'text' => 'Summarize all work'],
+            ['role' => 'assistant', 'text' => 'There are two tickets.'],
+        ],
+    ])->assertOk()->assertJsonPath('reply', 'Tokyo.')->assertJsonPath('sources', []);
+
+    \Illuminate\Support\Facades\Http::assertSent(function ($request) {
+        expect($request['contents'])->toBe([
+            ['role' => 'user', 'parts' => [['text' => 'What is the capital of Japan?']]],
+        ]);
+
+        return true;
+    });
+});
 
 test('Tickme assistant calculates arithmetic without calling Gemini', function (string $locale, string $question, string $answer) {
     \Illuminate\Support\Facades\Http::fake();
@@ -221,6 +250,10 @@ test('Tickme assistant calculates arithmetic without calling Gemini', function (
     $viewer = workflowUserWithRole('user')->forceFill(['preferred_locale' => $locale]);
     $this->actingAs($viewer)->postJson(route('ai.gemini.chat', ['locale' => $locale]), [
         'workspace' => 'ticket', 'message' => $question,
+        'history' => [
+            ['role' => 'user', 'text' => 'Summarize all work'],
+            ['role' => 'assistant', 'text' => 'There are two tickets.'],
+        ],
     ])->assertOk()->assertJsonPath('reply', $answer)->assertJsonPath('sources', []);
     \Illuminate\Support\Facades\Http::assertNothingSent();
 })->with([
@@ -228,6 +261,16 @@ test('Tickme assistant calculates arithmetic without calling Gemini', function (
     ['en', 'What is (2 + 3) * 4^2?', '80'],
     ['id', '1.500 + 2,25', '1502,25'],
     ['en', '10 / (3 - 3)', 'Division by zero is undefined.'],
+    ['id', '500x450:22', '112500/11 ≈ 10227,272727272727'],
+    ['id', '500x450:22 berapa hasilnya?', '112500/11 ≈ 10227,272727272727'],
+    ['en', '999999999999999999999 + 1', '1000000000000000000000'],
+    ['en', '2^100', '1267650600228229401496703205376'],
+    ['en', '30!', '265252859812191058636308480000000'],
+    ['en', 'sqrt(9)! + abs(-2) + 2^-3', '8.125'],
+    ['en', 'sqrt(2)', '√(2) ≈ 1.414213562373'],
+    ['id', '0.125 + 0.25', '0,375'],
+    ['id', 'Berapa 18 dikali 5 dibagi 4?', '22,5'],
+    ['en', 'Calculate the integral of x^2 from 0 to 3', 'I can’t verify this calculation yet. Try entering a complete numerical expression.'],
 ]);
 
 test('ticket dashboard ratings respect ticket visibility and keep review details private', function () {

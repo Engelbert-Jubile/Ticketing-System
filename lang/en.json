@@ -1108,6 +1108,7 @@
   "Gemini API key belum dikonfigurasi.": "The AI service has not been configured.",
   "Pembagian dengan nol tidak terdefinisi.": "Division by zero is undefined.",
   "Hasilnya di luar rentang perhitungan.": "The result is outside the supported range.",
+  "Perhitungan ini belum bisa saya verifikasi. Coba tulis sebagai operasi numerik yang lengkap.": "I can’t verify this calculation yet. Try entering a complete numerical expression.",
   "Pesan tidak boleh kosong.": "Message cannot be empty.",
   "Gagal terhubung ke Gemini: ": "Unable to connect to the AI service: ",
   "Gemini tidak mengembalikan jawaban.": "The AI service returned no answer.",

@@ -78,7 +78,7 @@ const props = defineProps({
 
 const { t } = useI18n()
 const label = (key) => t('dashboard.assistant.' + key)
-const headerBackground = inject('saveButtonBackground', '#4338ca')
+const headerBackground = inject('saveButtonBackground', '#267570')
 const brandMark = '/branding/tickme-mark.svg'
 const suggestions = ['summaryQuestion', 'mathQuestion']
 const panelId = useId()
@@ -153,7 +153,7 @@ async function sendMessage(value = draft.value) {
 
 <style scoped>
 .gemini-floating {
-  --chat-brand: #4338a5;
+  --chat-control: linear-gradient(#0b122099, #0b122099), var(--chat-header);
   --chat-surface: #fff;
   --chat-body: #f6f8fc;
   --chat-line: #e0e5ef;
@@ -242,7 +242,7 @@ async function sendMessage(value = draft.value) {
 }
 .chat-suggestions button { padding: .48rem .65rem; text-align: left; }
 .chat-suggestions button:hover, .chat-sources a:hover {
-  background: color-mix(in srgb, var(--chat-surface) 90%, var(--chat-brand));
+  background: color-mix(in srgb, var(--chat-surface) 90%, var(--chat-muted));
 }
 .chat-bubble {
   max-width: 93%;
@@ -258,8 +258,12 @@ async function sendMessage(value = draft.value) {
   align-self: flex-end;
   border-color: transparent;
   border-radius: .85rem .85rem .2rem .85rem;
-  background: var(--chat-brand);
+  background: var(--chat-control);
   color: #fff;
+}
+.chat-bubble--user > p {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
 }
 .chat-pending { color: var(--chat-muted); }
 .chat-sources { display: grid; gap: .3rem; margin-top: .6rem; color: var(--chat-muted); font-size: .72rem; }
@@ -288,7 +292,7 @@ async function sendMessage(value = draft.value) {
   flex: none;
   align-items: center;
   justify-content: center;
-  background: var(--chat-brand);
+  background: var(--chat-control);
   color: #fff !important;
   transition: box-shadow 160ms ease, transform 160ms ease;
 }
@@ -302,10 +306,14 @@ async function sendMessage(value = draft.value) {
 .fab-label { font-size: .84rem; font-weight: 800; letter-spacing: .035em; }
 .send-btn { width: 2.65rem; height: 2.65rem; border-radius: .75rem; }
 .send-icon { font-size: 1.17rem; }
-.fab:hover, .send-btn:enabled:hover { background: var(--chat-header); box-shadow: 0 8px 20px -9px #1720419c; }
+.gemini-floating .fab:is(:hover, :focus-visible),
+.gemini-floating .send-btn:enabled:is(:hover, :focus-visible) {
+  background: var(--chat-header) !important;
+  box-shadow: 0 8px 20px -9px #1720419c;
+}
 .send-btn:disabled { opacity: .56; cursor: not-allowed; }
 .gemini-floating :is(button, textarea, a):focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--chat-brand) 65%, #8ba7ff);
+  outline: 2px solid var(--chat-muted);
   outline-offset: 2px;
 }
 .chat-error { margin: .45rem 0 0; color: #b91c1c; font-size: .76rem; }

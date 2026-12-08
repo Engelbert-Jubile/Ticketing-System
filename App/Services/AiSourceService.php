@@ -19,7 +19,8 @@ class AiSourceService
     {
         $words = preg_split('/[^\pL\pN_-]+/u', Str::lower($message), -1, PREG_SPLIT_NO_EMPTY);
         $stopWords = ['ticket', 'tickets', 'tiket', 'task', 'tasks', 'tugas', 'project', 'projects', 'proyek', 'saya', 'yang', 'dan', 'apa', 'berapa',
-            'tolong', 'untuk', 'dengan', 'bagaimana', 'ringkas', 'jelaskan', 'the', 'and', 'for', 'about', 'what', 'please', 'show', 'status'];
+            'tolong', 'untuk', 'dengan', 'bagaimana', 'ringkas', 'jelaskan', 'semua', 'pekerjaan', 'the', 'and', 'for', 'about', 'what', 'please',
+            'show', 'status', 'summarize', 'summarise', 'summary', 'all', 'work'];
         $terms = array_slice(array_values(array_filter(array_unique($words), fn ($word) => mb_strlen($word) >= 3 && ! in_array($word, $stopWords, true))), 0, 8);
         if (! $terms) {
             return [];
