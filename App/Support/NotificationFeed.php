@@ -88,6 +88,7 @@ final class NotificationFeed
                 },
                 'category' => $type,
                 'category_label' => $label,
+                'event' => $event,
                 'title' => in_array($type, ['ticket', 'task', 'project'], true) && trans()->has($eventKey)
                     ? __($eventKey, ['type' => $label])
                     : NotificationText::display($data['title'] ?? 'Activity'),

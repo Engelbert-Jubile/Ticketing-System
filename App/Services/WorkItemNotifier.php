@@ -417,7 +417,7 @@ class WorkItemNotifier
             'Nomor Ticket' => $ticket->ticket_no ?? '—',
             'Status' => $status,
             'Prioritas' => $priority,
-            'Jatuh Tempo' => $this->formatDateTime($ticket->due_at ?? $ticket->due_date),
+            'Jatuh Tempo' => $this->formatDateTime($ticket->deadline()),
         ];
 
         if ($ticket->requester) {

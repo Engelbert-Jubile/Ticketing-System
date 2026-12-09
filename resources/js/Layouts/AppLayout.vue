@@ -1,6 +1,11 @@
 <template>
   <Head :title="documentTitle" />
-  <FlashNotifications :flash="flashNotice" />
+  <FlashNotifications
+    :flash="flashNotice"
+    :notifications="notifications.items"
+    :notification-user-id="authUser?.id"
+    @open-deadline="openNotification"
+  />
   <div class="app-shell" :class="{ 'app-shell--dark': theme === 'dark' }" :style="shellStyle">
     <LegacyTopbar
       :user="authUser"

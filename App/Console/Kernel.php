@@ -3,6 +3,7 @@
 namespace App\Console;
 
 use App\Console\Commands\SendWorkItemReminders;
+use App\Services\ReminderService;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 
@@ -21,8 +22,11 @@ class Kernel extends ConsoleKernel
         $hours = (int) (env('TMP_UPLOAD_RETENTION_HOURS', 24));
         $schedule->command("attachments:cleanup-tmp --hours={$hours}")->hourly();
 
-        // Kirim pengingat work item secara berkala (setiap pagi)
-        $schedule->command('reminders:send')->dailyAt('08:00');
+        $schedule->command('reminders:send')->dailyAt('08:00')->withoutOverlapping();
+        foreach (array_keys(ReminderService::TICKET_SLOTS) as $slot) {
+            $schedule->command('reminders:send', ['--ticket-slot' => $slot])
+                ->dailyAt($slot)->timezone(ReminderService::TICKET_TIMEZONE)->withoutOverlapping();
+        }
     }
 
     protected function commands(): void

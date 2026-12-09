@@ -6,11 +6,14 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowInstance;
+use App\Notifications\WorkItemNotification;
+use App\Services\ReminderService;
 use App\Services\ReportExportService;
 use App\Support\WorkflowStatus;
 use Database\Seeders\WorkflowSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -1032,6 +1035,56 @@ test('related runtime actions enforce transitions scope and audit history', func
     $this->actingAs($unrelated)->patch(route('workflows.instances.status', [
         'locale' => 'id', 'instance' => $instance,
     ]), ['status' => 'confirmation'])->assertForbidden();
+});
+
+test('ticket reminders follow priority and deadline for each requester and assignee', function () {
+    (require database_path('migrations/2025_11_13_000001_create_reminder_logs_table.php'))->up();
+    (require database_path('migrations/2026_12_10_000000_add_delivery_key_to_reminder_logs_table.php'))->up();
+    config(['services.workitems.mail_domains' => '*']);
+    Notification::fake();
+
+    $requester = workflowUserWithRole('user');
+    $assigned = workflowUserWithRole('user');
+    $primary = workflowUserWithRole('user');
+    $agent = workflowUserWithRole('admin');
+    $counts = [];
+    foreach ([
+        ['low', 'confirmation', '2026-12-10 23:59:59', 1],
+        ['medium', 'revision', '2026-12-10 23:59:59', 2],
+        ['high', 'confirmation', '2026-12-10 23:59:59', 3],
+        ['high', 'revision', '2026-12-10 11:30:00', 1],
+        ['high', 'done', '2026-12-10 23:59:59', 0],
+        ['high', 'in_progress', '2026-12-10 23:59:59', 0],
+    ] as [$priority, $status, $deadline, $expected]) {
+        $ticket = Ticket::create([
+            'title' => 'Reminder '.$priority.' '.$status,
+            'priority' => $priority,
+            'status' => $status,
+            'due_at' => $deadline,
+            'requester_id' => $requester->id,
+            'assigned_id' => $primary->id,
+            'agent_id' => $agent->id,
+        ]);
+        $ticket->assignedUsers()->attach([$assigned->id, $requester->id]);
+        $counts[$ticket->id] = $expected;
+    }
+
+    foreach (['07:30', '11:30', '15:30'] as $slot) {
+        $this->travelTo(now(ReminderService::TICKET_TIMEZONE)->setDate(2026, 12, 10)->setTimeFromTimeString($slot));
+        Artisan::call('reminders:send', ['--ticket-slot' => $slot]);
+        Artisan::call('reminders:send', ['--ticket-slot' => $slot]);
+    }
+
+    foreach ([$requester, $assigned, $primary] as $recipient) {
+        $logs = DB::table('reminder_logs')->where('user_id', $recipient->id)
+            ->selectRaw('item_id, count(*) as reminders')->groupBy('item_id')->pluck('reminders', 'item_id');
+        foreach ($counts as $ticketId => $expected) {
+            expect((int) $logs->get($ticketId, 0))->toBe($expected);
+        }
+        expect(Notification::sent($recipient, WorkItemNotification::class)->count())->toBe(array_sum($counts));
+        Notification::assertSentTo($recipient, WorkItemNotification::class, fn ($notification, $channels) => in_array('mail', $channels, true));
+    }
+    Notification::assertNotSentTo($agent, WorkItemNotification::class);
 });
 
 test('the requester must rate after completing a ticket and can submit without a note', function (string $entryPoint) {

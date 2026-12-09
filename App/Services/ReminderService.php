@@ -13,45 +13,69 @@ use Illuminate\Support\Collection;
 
 class ReminderService
 {
+    public const TICKET_TIMEZONE = 'Asia/Jakarta';
+
+    public const TICKET_SLOTS = [
+        '07:30' => ['low', 'medium', 'high'],
+        '11:30' => ['high'],
+        '15:30' => ['medium', 'high'],
+    ];
+
     public function __construct(private readonly WorkItemNotifier $notifier) {}
 
-    public function run(): void
+    public function run(?string $ticketSlot = null): void
     {
         $now = Carbon::now();
 
-        $this->processTickets($now);
+        if ($ticketSlot !== null) {
+            $this->processTickets($now, $ticketSlot);
+
+            return;
+        }
+
         $this->processTasks($now);
         $this->processProjects($now);
     }
 
-    private function processTickets(Carbon $now): void
+    private function processTickets(Carbon $now, string $slot): void
     {
-        $statusScope = $this->reminderStatuses();
+        $date = $now->copy()->setTimezone(self::TICKET_TIMEZONE)->toDateString();
 
         Ticket::query()
-            ->whereIn('status', $statusScope)
-            ->with(['assignedUsers:id,first_name,last_name,username,email', 'requester:id,first_name,last_name,username,email', 'agent:id,first_name,last_name,username,email'])
-            ->chunkById(50, function ($tickets) use ($now) {
+            ->where(fn ($query) => WorkflowStatus::filterStatus($query, WorkflowStatus::CONFIRMATION)
+                ->orWhere(fn ($revision) => WorkflowStatus::filterStatus($revision, WorkflowStatus::REVISION)))
+            ->whereIn('priority', self::TICKET_SLOTS[$slot])
+            ->with([
+                'assignedUsers:id,first_name,last_name,username,email',
+                'assignee:id,first_name,last_name,username,email',
+                'requester:id,first_name,last_name,username,email',
+                'agent:id,first_name,last_name,username,email',
+            ])
+            ->chunkById(50, function ($tickets) use ($date, $slot) {
                 foreach ($tickets as $ticket) {
-                    if (! $this->hasActiveDeadline($ticket, $now)) {
+                    $attemptedAt = Carbon::now();
+                    if ($ticket->deadline()?->lte($attemptedAt)) {
                         continue;
                     }
 
-                    $recipients = $this->notifier->ticketRecipients($ticket);
-                    $eligible = $this->filterEligibleRecipients(
-                        $recipients,
-                        'ticket',
-                        $ticket->id,
-                        $ticket->created_at ?? $ticket->updated_at ?? $now,
-                        $now
-                    );
+                    $recipients = collect([
+                        $ticket->requester,
+                        $ticket->assignee,
+                        ...$ticket->assignedUsers,
+                    ])->filter()->unique('id');
 
-                    if ($eligible->isEmpty()) {
-                        continue;
-                    }
+                    $eligible = $recipients->filter(fn (User $user) => ReminderLog::query()->insertOrIgnore([
+                        'user_id' => $user->id,
+                        'item_type' => 'ticket',
+                        'item_id' => $ticket->id,
+                        'event' => 'reminder',
+                        'delivery_key' => "ticket:{$ticket->id}:{$user->id}:{$date}:{$slot}",
+                        'sent_at' => $attemptedAt,
+                        'created_at' => $attemptedAt,
+                        'updated_at' => $attemptedAt,
+                    ]) === 1);
 
                     $this->notifier->notifyTicketReminder($ticket, $eligible);
-                    $this->logRecipients($eligible, 'ticket', $ticket->id, $now);
                 }
             });
     }
@@ -196,17 +220,11 @@ class ReminderService
         ));
     }
 
-    private function hasActiveDeadline(Ticket|Task|Project $item, Carbon $now): bool
+    private function hasActiveDeadline(Task|Project $item, Carbon $now): bool
     {
-        $deadline = null;
-
-        if ($item instanceof Ticket) {
-            $deadline = $item->due_at ?? $item->due_date ?? $item->finish_date;
-        } elseif ($item instanceof Task) {
-            $deadline = $item->due_at ?? $item->due_date ?? $item->end_date;
-        } else {
-            $deadline = $item->end_date ?? $item->due_at ?? $item->due_date;
-        }
+        $deadline = $item instanceof Task
+            ? $item->due_at ?? $item->due_date ?? $item->end_date
+            : $item->end_date ?? $item->due_at ?? $item->due_date;
 
         if (! $deadline) {
             return true;

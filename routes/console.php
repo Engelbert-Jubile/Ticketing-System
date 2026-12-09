@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\ReminderService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -7,6 +8,10 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('notifications:prune-read --days=7')->dailyAt('01:30')->withoutOverlapping();
 Schedule::command('attachments:cleanup-tmp --hours='.max(1, (int) env('TMP_UPLOAD_RETENTION_HOURS', 24)))->hourly()->withoutOverlapping();
 Schedule::command('reminders:send')->dailyAt('08:00')->withoutOverlapping();
+foreach (array_keys(ReminderService::TICKET_SLOTS) as $slot) {
+    Schedule::command('reminders:send', ['--ticket-slot' => $slot])
+        ->dailyAt($slot)->timezone(ReminderService::TICKET_TIMEZONE)->withoutOverlapping();
+}
 Schedule::command('deadlines:notify')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('tickets:close-expired')->everyMinute()->withoutOverlapping();
 
