@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\SessionExpiry;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -14,6 +15,10 @@ class Authenticate
         $locale = $this->resolveLocale($request);
 
         if (Auth::guard()->guest()) {
+            if (SessionExpiry::wasSignedIn($request)) {
+                return SessionExpiry::response($request, $locale);
+            }
+
             if ($request->header('X-Inertia')) {
                 $request->session()->put('url.intended', $request->fullUrl());
 

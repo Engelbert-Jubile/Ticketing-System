@@ -822,6 +822,7 @@
   "The requester needs further help. Review the rating and contact them.": "Requester memerlukan bantuan kembali. Tinjau penilaian dan hubungi requester.",
   "Invalid role.": "Role tidak valid.",
   "Your session expired due to inactivity. Please sign in again.": "Sesi berakhir karena tidak ada aktivitas. Silakan login ulang.",
+  "Your session has expired. Please sign in again.": "Sesi Anda telah berakhir. Silakan login ulang.",
   "You do not have permission to perform this action.": "Anda tidak memiliki izin untuk melakukan aksi ini.",
   "Back to dashboard": "Kembali ke Dashboard",
   "You do not have permission to access this page.": "Anda tidak memiliki izin untuk mengakses halaman ini.",

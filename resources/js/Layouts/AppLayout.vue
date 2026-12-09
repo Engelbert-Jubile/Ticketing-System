@@ -747,14 +747,17 @@ const openNotification = item => {
   }
 }
 
-const refreshNotifications = async () => {
+const refreshNotifications = async (background = false) => {
   if (document.hidden || notificationBusy.value) return
   const revision = ++notificationRevision
   try {
-    const { data } = await axios.get(resolveRouteName('notifications.index'))
+    const { data } = await axios.get(resolveRouteName('notifications.index'), {
+      headers: background ? { 'X-Background-Poll': '1' } : {},
+    })
     if (!notificationBusy.value && revision === notificationRevision) notificationsState.value = cloneNotifications(data.notifications)
   } catch (_) { /* Keep current notifications during a temporary connection failure. */ }
 }
+const pollNotifications = () => refreshNotifications(true)
 
 const stopImpersonation = () => {
   router.post(resolveRouteName('settings.impersonate.stop'), {}, { preserveScroll: true })
@@ -821,8 +824,8 @@ const contentStyle = computed(() => {
 
 onMounted(() => {
   window.addEventListener('tickora:theme-updated', syncAccountTheme)
-  notificationTimer = window.setInterval(refreshNotifications, 30000)
-  window.addEventListener('focus', refreshNotifications)
+  notificationTimer = window.setInterval(pollNotifications, 30000)
+  window.addEventListener('focus', pollNotifications)
   loadSidebarState()
   initBreakpoint()
   if (isDesktop.value) {
@@ -835,7 +838,7 @@ onBeforeUnmount(() => {
   themeMounted = false
   window.removeEventListener('tickora:theme-updated', syncAccountTheme)
   window.clearInterval(notificationTimer)
-  window.removeEventListener('focus', refreshNotifications)
+  window.removeEventListener('focus', pollNotifications)
   cleanupBreakpoint()
   if (headerColorSaveTimer !== null) {
     window.clearTimeout(headerColorSaveTimer)

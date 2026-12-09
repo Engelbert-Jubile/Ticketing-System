@@ -7,6 +7,7 @@ use App\Domains\Project\Models\Status;
 use App\Domains\Project\Repositories\ProjectRepository;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\RegisterUser;
+use App\Support\SessionExpiry;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;         // Komponen Login kita
 use Illuminate\Routing\Events\RouteMatched;
@@ -24,7 +25,16 @@ class AppServiceProvider extends ServiceProvider
     {
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class, function ($event) {
             if ($event->guard === 'web') {
+                SessionExpiry::remember();
+                if (request()->hasSession()) {
+                    request()->session()->put('last_activity', time());
+                }
                 app(\App\Services\UsageMetrics::class)->recordLogin((int) $event->user->getAuthIdentifier());
+            }
+        });
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Logout::class, function ($event) {
+            if ($event->guard === 'web') {
+                SessionExpiry::forget();
             }
         });
         // Daftarkan alias Livewire untuk RegisterUser (sesuaikan jika namespace berbeda)

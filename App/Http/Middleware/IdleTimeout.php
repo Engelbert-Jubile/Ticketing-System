@@ -4,15 +4,15 @@ namespace App\Http\Middleware;
 
 use Closure;
 use App\Services\SettingsService;
+use App\Support\SessionExpiry;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Inertia\Inertia;
 
 class IdleTimeout
 {
     public function handle(Request $request, Closure $next)
     {
-        if (! Auth::check()) {
+        if (! Auth::check() || $request->routeIs('logout')) {
             return $next($request);
         }
 
@@ -24,39 +24,23 @@ class IdleTimeout
             'session_timeout_minutes',
             (int) config('session.idle_timeout', (int) env('SESSION_IDLE_TIMEOUT', 30))
         );
-        if ($idleMinutes > 0) {
-            $now = time();
-            $lastActivity = (int) $request->session()->get('last_activity', $now);
+        $now = time();
+        $lastActivity = $request->session()->get('last_activity');
 
-            if (($now - $lastActivity) > ($idleMinutes * 60)) {
-                Auth::guard('web')->logout();
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
+        if ($idleMinutes > 0 && $lastActivity !== null && $now - (int) $lastActivity >= $idleMinutes * 60) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            SessionExpiry::remember();
 
-                $statusMessage = __('Sesi berakhir karena tidak ada aktivitas. Silakan login ulang.');
-
-                // If this was an Inertia visit, a normal 302 redirect will be treated as an invalid
-                // Inertia response and shown as an iframe/modal ("double page"). Force a hard visit.
-                if ($request->header('X-Inertia')) {
-                    $request->session()->flash('status', $statusMessage);
-                    $request->session()->put('url.intended', $request->fullUrl());
-
-                    return Inertia::location(route('login', ['locale' => $locale]));
-                }
-
-                if ($request->expectsJson()) {
-                    return response()->json([
-                        'message' => 'Session expired due to inactivity.',
-                    ], 401);
-                }
-
-                return redirect()
-                    ->route('login', ['locale' => $locale])
-                    ->with('status', $statusMessage);
-            }
+            return SessionExpiry::response($request, $locale);
         }
 
-        $request->session()->put('last_activity', time());
+        $backgroundPoll = $request->routeIs('notifications.index') && $request->header('X-Background-Poll') === '1';
+        if ($lastActivity === null || ! $backgroundPoll) {
+            $request->session()->put('last_activity', $now);
+            SessionExpiry::refresh($request);
+        }
 
         return $next($request);
     }

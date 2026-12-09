@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Project\Models\Project;
+use App\Http\Middleware\VerifyCsrfToken;
 use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
@@ -9,6 +10,7 @@ use App\Models\WorkflowInstance;
 use App\Notifications\WorkItemNotification;
 use App\Services\ReminderService;
 use App\Services\ReportExportService;
+use App\Support\SessionExpiry;
 use App\Support\WorkflowStatus;
 use Database\Seeders\WorkflowSeeder;
 use Illuminate\Support\Facades\Artisan;
@@ -1035,6 +1037,63 @@ test('related runtime actions enforce transitions scope and audit history', func
     $this->actingAs($unrelated)->patch(route('workflows.instances.status', [
         'locale' => 'id', 'instance' => $instance,
     ]), ['status' => 'confirmation'])->assertForbidden();
+});
+
+test('notification polling does not extend the idle session', function () {
+    config(['session.idle_timeout' => 30]);
+    $lastActivity = time() - 60;
+    $url = route('notifications.index', ['locale' => 'en']);
+
+    $this->actingAs(workflowUserWithRole('user'))->withSession(['last_activity' => $lastActivity])
+        ->getJson($url, ['X-Background-Poll' => '1'])->assertOk()
+        ->assertSessionHas('last_activity', $lastActivity);
+});
+
+test('session expiry shows a consistent login notice after inactivity', function (string $transport) {
+    config(['session.idle_timeout' => 30]);
+    $this->withoutVite();
+    $url = route('notifications.index', ['locale' => 'en']);
+    $login = route('login', ['locale' => 'en']);
+    $this->actingAs(workflowUserWithRole('user'))->withSession(['last_activity' => time() - 3600]);
+
+    $response = match ($transport) {
+        'json' => $this->getJson($url)->assertUnauthorized()->assertJsonPath('code', 'session_expired')
+            ->assertJsonPath('login_url', '/en/login'),
+        'inertia' => $this->get($url, workflowInertiaHeaders())->assertStatus(409)
+            ->assertHeader('X-Inertia-Location', $login),
+        default => $this->get($url)->assertRedirect($login),
+    };
+
+    $this->assertGuest();
+    $this->withCookie('tickme_recent_session', $response->getCookie('tickme_recent_session')->getValue());
+    $this->get($login)->assertOk()->assertSee(__(SessionExpiry::MESSAGE));
+    $this->get($login)->assertOk()->assertSee(__(SessionExpiry::MESSAGE));
+})->with(['json', 'inertia', 'browser']);
+
+test('session expiry survives missing session data and clears on explicit logout', function () {
+    $this->withoutVite();
+    $login = route('login', ['locale' => 'en']);
+    $this->get($login)->assertOk()->assertDontSee(__(SessionExpiry::MESSAGE));
+
+    $this->withCredentials()->withCookie('tickme_recent_session', (string) time())
+        ->getJson(route('notifications.index', ['locale' => 'en']))
+        ->assertUnauthorized()->assertJsonPath('code', 'session_expired');
+    $this->get($login)->assertOk()->assertSee(__(SessionExpiry::MESSAGE));
+
+    $this->app->instance(VerifyCsrfToken::class, new class($this->app, $this->app['encrypter']) extends VerifyCsrfToken
+    {
+        protected function runningUnitTests()
+        {
+            return false;
+        }
+    });
+    $this->postJson(route('notifications.read-all', ['locale' => 'en']))
+        ->assertUnauthorized()->assertJsonPath('code', 'session_expired');
+    $this->app->forgetInstance(VerifyCsrfToken::class);
+
+    $this->actingAs(workflowUserWithRole('user'))->withSession(['last_activity' => time() - 3600])
+        ->post(route('logout', ['locale' => 'en']))->assertRedirect(route('home', ['locale' => 'en']))
+        ->assertCookieExpired('tickme_recent_session');
 });
 
 test('ticket reminders follow priority and deadline for each requester and assignee', function () {
