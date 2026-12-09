@@ -3,7 +3,7 @@
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t('Create Ticket') }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Lengkapi detail ticket dan pilih PIC utama untuk tugas ini.") }}</p>
+        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Lengkapi detail tiket dan pilih pengguna yang ditugaskan.") }}</p>
       </div>
     </header>
     <DraftNotice :draft="draft" />
@@ -71,7 +71,7 @@
           <div>
             <label class="block text-sm font-semibold text-slate-600 dark:text-slate-300">{{ $t("Prioritas") }} <span class="text-red-500">*</span></label>
             <div class="mt-1 w-full">
-              <FancySelect :aria-label="$t(&quot;Prioritas ticket&quot;)" v-model="form.priority" :options="priorityOptions" accent="subtle" />
+              <FancySelect :aria-label="$t(&quot;Prioritas ticket&quot;)" v-model="form.priority" :options="priorityOptions" :auto-highlight="false" accent="subtle" />
             </div>
             <p v-if="form.errors.priority" class="mt-1 text-xs text-red-500">{{ form.errors.priority }}</p>
           </div>
@@ -157,8 +157,8 @@
               <div ref="picCardRef" class="relative overflow-visible rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
                 <div class="flex items-start justify-between gap-3">
                   <div>
-                    <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Penanggung Jawab Utama") }}</p>
-                    <p class="text-xs text-slate-400">{{ $t('Select the primary assignee from any Unit/Plant.') }}</p>
+                    <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t('Assigned Users') }}</p>
+                    <p class="text-xs text-slate-400">{{ $t('Pilih satu atau lebih pengguna dari Unit/Plant mana pun.') }}</p>
                   </div>
                   <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {{ picSelections.length ? $t(':count PIC dipilih', { count: picSelections.length }) : $t("Belum ada pilihan") }}
@@ -245,7 +245,7 @@
               <div class="rounded-xl border border-emerald-200/60 bg-white p-3 dark:border-emerald-500/30 dark:bg-slate-900">
                 <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-200">
                   <span class="material-icons text-base">verified_user</span>
-                  <span>PIC ({{ selectedPicDetails.length }})</span>
+                  <span>{{ $t('Assigned Users') }} ({{ selectedPicDetails.length }})</span>
                 </div>
                 <div class="flex flex-wrap gap-1">
                   <span
@@ -266,12 +266,17 @@
       <section>
         <div class="flex items-center justify-between">
           <label class="text-sm font-semibold text-slate-600 dark:text-slate-300">{{ $t("Deskripsi") }}</label>
-          <span class="text-xs text-slate-400">{{ $t("Maksimal 20.000 karakter.") }}</span>
+          <span class="text-xs tabular-nums" :class="descriptionOverLimit ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'">
+            {{ $t(':count / :max karakter', descriptionCountLabel) }}
+          </span>
         </div>
         <div class="mt-2 overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-          <RichTextQuill v-model="form.description" inline-images @image-processing="descriptionImageProcessing = $event" />
+          <RichTextQuill v-model="form.description" :aria-label="$t('Deskripsi')" inline-images count-characters
+            @character-count="descriptionCharacterCount = $event" @image-processing="descriptionImageProcessing = $event" />
         </div>
-        <p v-if="form.errors.description" class="mt-1 text-xs text-red-500">{{ form.errors.description }}</p>
+        <p v-if="descriptionOverLimit || form.errors.description" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
+          {{ descriptionOverLimit ? $t('Deskripsi maksimal :max karakter.', { max: descriptionCountLabel.max }) : form.errors.description }}
+        </p>
       </section>
 
       <section class="space-y-3">
@@ -324,7 +329,7 @@
         >
           {{ $t("Reset") }}
         </button>
-        <SaveButton type="submit" :processing="form.processing" :disabled="descriptionImageProcessing">
+        <SaveButton type="submit" :processing="form.processing" :disabled="descriptionImageProcessing || descriptionOverLimit">
           {{ $t("Simpan Ticket") }}
         </SaveButton>
       </div>
@@ -333,7 +338,7 @@
 </template>
 
 <script setup>
-import { translateUi as uiText } from '../../i18n'
+import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import { useFormDraft } from '@/composables/useFormDraft';
 import DraftNotice from '@/Components/DraftNotice.vue';
@@ -351,6 +356,7 @@ const props = defineProps({
   defaults: { type: Object, default: () => ({}) },
   statusOptions: { type: Array, default: () => [] },
   priorityOptions: { type: Array, default: () => [] },
+  descriptionMaxLength: { type: Number, required: true },
   userOptions: { type: Array, default: () => [] },
   meta: { type: Object, default: () => ({}) },
 });
@@ -402,6 +408,12 @@ const isDateBefore = (left, right) => Boolean(left && right && left < right);
 
 const uploadError = ref('');
 const descriptionImageProcessing = ref(false);
+const descriptionCharacterCount = ref(0);
+const descriptionOverLimit = computed(() => descriptionCharacterCount.value > props.descriptionMaxLength);
+const descriptionCountLabel = computed(() => {
+  const format = new Intl.NumberFormat(uiLocale.value);
+  return { count: format.format(descriptionCharacterCount.value), max: format.format(props.descriptionMaxLength) };
+});
 const attachmentIds = ref([]);
 const attachmentFilterChoices = localizedAttachmentFilterOptions;
 const selectedAttachmentFilter = ref('');
@@ -772,7 +784,7 @@ function prepareSubmission() {
 }
 
 function submit() {
-  if (descriptionImageProcessing.value) return;
+  if (descriptionImageProcessing.value || descriptionOverLimit.value) return;
   uploadError.value = '';
   submitError.value = '';
   prepareSubmission();

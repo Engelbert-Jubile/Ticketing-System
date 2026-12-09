@@ -391,6 +391,7 @@ class TicketController extends Controller
         return Inertia::render('Tickets/Create', [
             'statusOptions' => $statusOptions,
             'priorityOptions' => $priorityOptions,
+            'descriptionMaxLength' => WorkItemDescriptionImages::MAX_NEW_TICKET_DESCRIPTION_LENGTH,
             'defaults' => $defaults,
             'userOptions' => $userOptions,
             'meta' => [

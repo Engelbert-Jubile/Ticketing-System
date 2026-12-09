@@ -48,7 +48,7 @@
           :class="optionClasses(option, index)"
           :aria-selected="String(option.value) === String(modelValue)"
           :disabled="option.disabled"
-          @mouseenter="activeIndex = index"
+          @mouseenter="autoHighlight && (activeIndex = index)"
           @click="select(option)"
         >
           <span class="truncate">{{ option.label }}</span>
@@ -71,6 +71,7 @@ const props = defineProps({
   accent: { type: String, default: 'indigo' },
   ariaLabel: { type: String, default: () => uiText("Pilih opsi") },
   clearOnReselect: { type: Boolean, default: false },
+  autoHighlight: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -139,7 +140,9 @@ function toggle() {
 function openMenu() {
   open.value = true;
   const selected = props.options.findIndex(option => !option.disabled && String(option.value) === String(props.modelValue));
-  activeIndex.value = selected >= 0 ? selected : props.options.findIndex(option => !option.disabled);
+  activeIndex.value = selected < 0 && props.autoHighlight
+    ? props.options.findIndex(option => !option.disabled)
+    : selected;
   nextTick(updatePlacement);
 }
 
@@ -178,7 +181,9 @@ function moveActive(step) {
     .filter(index => index >= 0);
   if (!enabled.length) return;
   const current = enabled.indexOf(activeIndex.value);
-  const next = current < 0 ? 0 : (current + step + enabled.length) % enabled.length;
+  const next = current < 0
+    ? (step > 0 ? 0 : enabled.length - 1)
+    : (current + step + enabled.length) % enabled.length;
   activeIndex.value = enabled[next];
 }
 
@@ -194,8 +199,11 @@ function handleKeydown(event) {
   }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
-    if (!open.value) openMenu();
-    else moveActive(event.key === 'ArrowDown' ? 1 : -1);
+    if (!open.value) {
+      openMenu();
+      if (activeIndex.value >= 0) return;
+    }
+    moveActive(event.key === 'ArrowDown' ? 1 : -1);
     return;
   }
   if (event.key === 'Home' || event.key === 'End') {

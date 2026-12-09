@@ -15,9 +15,10 @@ use Throwable;
 
 class WorkItemDescriptionImages
 {
-    public const MAX_DESCRIPTION_LENGTH = 20000;
+    public const MAX_NEW_TICKET_DESCRIPTION_LENGTH = 3000;
     public const MAX_CONFIRMATION_NOTE_LENGTH = 4000;
 
+    private const MAX_STORED_TICKET_HTML_BYTES = 65535;
     private const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
     public const MAX_REQUEST_LENGTH = 6 * 1024 * 1024;
@@ -50,6 +51,12 @@ class WorkItemDescriptionImages
         $count = 0;
         $disk = Storage::disk('local');
         [$document, $body] = $this->safeRichText($html ?? '');
+        if ($ticket instanceof Ticket && ! $ticket->exists && mb_strlen($body->textContent, 'UTF-8') > self::MAX_NEW_TICKET_DESCRIPTION_LENGTH) {
+            throw ValidationException::withMessages([
+                'description' => __('Deskripsi maksimal :max karakter.', ['max' => self::MAX_NEW_TICKET_DESCRIPTION_LENGTH]),
+            ]);
+        }
+
         $result = $this->rewriteImages($this->innerHtml($document, $body), function (string $src) use ($ticket, $previous, $disk, &$kept, &$uploads, &$bytes, &$count): string {
             if (++$count > 5) {
                 $this->imageLimitExceeded();
@@ -76,8 +83,10 @@ class WorkItemDescriptionImages
             return $this->imageUrl($ticket, $name);
         });
 
-        if ($ticket instanceof Ticket) {
-            validator(['description' => $result], ['description' => 'string|max:'.self::MAX_DESCRIPTION_LENGTH])->validate();
+        if ($ticket instanceof Ticket && strlen($result) > self::MAX_STORED_TICKET_HTML_BYTES) {
+            throw ValidationException::withMessages([
+                'description' => __('Format deskripsi terlalu panjang. Sederhanakan format teks.'),
+            ]);
         }
 
         foreach ($uploads as $path => $contents) {

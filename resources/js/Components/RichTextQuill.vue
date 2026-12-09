@@ -22,6 +22,7 @@ const props = defineProps({
   modelValue: { type: String, default: '' },
   placeholder: { type: String, default: () => uiText("Tulis deskripsi di sini…") },
   inlineImages: { type: Boolean, default: false },
+  countCharacters: Boolean,
   disabled: Boolean,
   ariaLabel: String,
   toolbar: {
@@ -37,7 +38,7 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['update:modelValue', 'blur', 'image-processing']);
+const emit = defineEmits(['update:modelValue', 'blur', 'image-processing', 'character-count']);
 
 const container = ref(null);
 const editorFrame = ref(null);
@@ -223,6 +224,13 @@ function syncValue() {
   if (selectedImage.value && imageIndex() === null) selectedImage.value = null;
   const html = quillInstance.root.innerHTML;
   emit('update:modelValue', html === '<p><br></p>' ? '' : html);
+  emitCharacterCount();
+}
+
+function emitCharacterCount() {
+  if (props.countCharacters) {
+    emit('character-count', Array.from(quillInstance.root.textContent).length);
+  }
 }
 
 onMounted(async () => {
@@ -247,6 +255,7 @@ onMounted(async () => {
   if (props.modelValue) {
     quillInstance.clipboard.dangerouslyPasteHTML(props.modelValue);
   }
+  emitCharacterCount();
 
   quillInstance.on('text-change', syncValue);
 
@@ -269,6 +278,7 @@ watch(
     const selection = quillInstance.getSelection();
     selectedImage.value = null;
     quillInstance.clipboard.dangerouslyPasteHTML(incoming, 'silent');
+    emitCharacterCount();
     if (selection) {
       quillInstance.setSelection(selection, 'silent');
     }
