@@ -63,13 +63,8 @@
     <p v-if="hideName" class="text-xs text-slate-600 dark:text-slate-300">{{ $t('Nama tetap terlihat oleh superadmin.') }}</p>
 
     <p v-if="error" role="alert" class="text-sm text-rose-700 dark:text-rose-300">{{ error }}</p>
-    <div class="flex gap-2">
-      <button
-        v-if="cancellable" type="button" :disabled="saving" class="rounded-xl border border-slate-200 px-4 text-sm dark:border-slate-700"
-        @click="emit('cancel')"
-      >{{ $t('Batal') }}</button>
-      <SaveButton :disabled="!rating" :processing="saving" class="flex-1">{{ $t('Kirim ulasan') }}</SaveButton>
-    </div>
+    <p class="text-sm text-slate-600 dark:text-slate-300">{{ $t('Penilaian hanya dapat dikirim satu kali.') }}</p>
+    <SaveButton :disabled="!rating" :processing="saving" class="w-full">{{ $t('Kirim ulasan') }}</SaveButton>
   </form>
 </template>
 
@@ -82,19 +77,17 @@ import resolveRoute from '../utils/resolveRoute'
 
 const props = defineProps({
   ticketId: { type: Number, required: true },
-  initialReview: { type: Object, default: null },
-  cancellable: Boolean,
   autofocus: Boolean,
 })
-const emit = defineEmits(['saved', 'cancel'])
+const emit = defineEmits(['saved'])
 const page = usePage()
 const ratingLabels = ['Sangat buruk', 'Buruk', 'Cukup', 'Baik', 'Sangat baik']
-const rating = ref(props.initialReview?.rating ?? null)
+const rating = ref(null)
 const hoverRating = ref(0)
-const comment = ref(props.initialReview?.comment ?? '')
-const selectedTags = ref([...(props.initialReview?.quick_tags ?? [])])
-const hideName = ref(props.initialReview?.hide_name ?? false)
-const reopenRequested = ref(props.initialReview?.reopen_requested ?? false)
+const comment = ref('')
+const selectedTags = ref([])
+const hideName = ref(false)
+const reopenRequested = ref(false)
 const saving = ref(false)
 const error = ref('')
 const availableTags = computed(() => page.props.ticketReviewTags?.[rating.value >= 4 ? 'positive' : 'negative'] ?? [])
@@ -125,6 +118,10 @@ async function save() {
     })
     emit('saved', data.feedback)
   } catch (e) {
+    if (e.response?.status === 409 && e.response.data?.feedback) {
+      emit('saved', e.response.data.feedback)
+      return
+    }
     error.value = Object.values(e.response?.data?.errors ?? {}).flat().join(' ')
       || translateUi('Penilaian gagal disimpan.')
   } finally {

@@ -565,7 +565,7 @@ class TicketController extends Controller
         $reportUrl = routeLocale($ticket->trashed() ? 'tickets.report.deleted' : 'tickets.report');
         $backUrl = $this->resolveBackUrl($request, $reportUrl);
         $detail = [
-            ...$this->transformTicketDetail($ticket),
+            ...$this->transformTicketDetail($ticket, $request->user()),
             ...$this->lifecycle->history($ticket),
         ];
 
@@ -581,7 +581,7 @@ class TicketController extends Controller
     public function edit(Request $request, string $locale, Ticket $ticket): Response
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
-        $ticket->ensureEditable();
+        $ticket->ensureEditable($request->user());
         $ticket->load([
             'attachments',
             'assignedUsers',
@@ -670,7 +670,7 @@ class TicketController extends Controller
     public function manageAttachments(Request $request, string $locale, Ticket $ticket): Response
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
-        $ticket->ensureEditable();
+        $ticket->ensureEditable($request->user());
         $ticket->load('attachments');
 
         $ticketPayload = [
@@ -699,9 +699,9 @@ class TicketController extends Controller
         if (empty($attachIds)) {
             $attachIds = $request->input('attachment_ids');
         }
-        DB::transaction(function () use ($attachIds, $ticket) {
+        DB::transaction(function () use ($attachIds, $ticket, $request) {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
-            $current->ensureEditable();
+            $current->ensureEditable($request->user());
             $this->attachments->adoptFromServerIds($attachIds, $current);
         });
 
@@ -712,6 +712,7 @@ class TicketController extends Controller
     {
         $actor = $request->user();
         UnitVisibility::ensureTicketAccess($actor, $ticket);
+        $ticket->ensureEditable($actor);
         $backTo = $this->resolveBackUrl($request, routeLocale('tickets.report'));
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:100'],
@@ -734,7 +735,7 @@ class TicketController extends Controller
         $attachIds = $data['attachments'] ?? $request->input('attachment_ids');
         [$ticket, $previousStatus, $previousAssigned, $deadlineChange] = DB::transaction(function () use ($ticket, $data, $actor, $attachIds) {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
-            $current->ensureEditable();
+            $current->ensureEditable($actor);
             $current->load('assignedUsers');
             $previousStatus = $current->status;
             $previousAssigned = $this->collectTicketAssignedIds($current);
@@ -773,12 +774,8 @@ class TicketController extends Controller
             $notifier->notifyTicketAssigned($ticket, $assignedDiff, $actor);
         }
 
-        if ($ticket->review_required && $ticket->isRequester($actor)) {
-            $backTo = route('tickets.edit', [
-                'locale' => $locale,
-                'ticket' => $ticket->id,
-                'from' => $request->query('from') !== null ? $backTo : null,
-            ], false);
+        if ($ticket->review_required && $ticket->canBeRatedBy($actor)) {
+            $backTo = $this->ticketReportDetailUrl($ticket, $request->query('from') !== null ? $backTo : null).'#ticket-review';
         }
 
         return redirect()->to($backTo)->with('success', __('Ticket updated successfully.'));
@@ -1023,7 +1020,7 @@ class TicketController extends Controller
         return $query
             ->paginate($perPage, ['*'], $pageName)
             ->appends($this->ticketReportQueryParams($filters))
-            ->through(fn (Ticket $ticket) => $this->transformTicketReportRow($ticket, $origin));
+            ->through(fn (Ticket $ticket) => $this->transformTicketReportRow($ticket, $origin, $viewer));
     }
 
     private function buildTicketReportQuery(array $filters, bool $withRelations = false, ?User $viewer = null): Builder
@@ -1068,7 +1065,7 @@ class TicketController extends Controller
         return $query->orderByDesc('created_at')->orderByDesc('id');
     }
 
-    private function transformTicketReportRow(Ticket $ticket, string $origin): array
+    private function transformTicketReportRow(Ticket $ticket, string $origin, ?User $viewer): array
     {
         $status = WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW);
         $tz = config('app.timezone');
@@ -1114,6 +1111,7 @@ class TicketController extends Controller
             'completed_display' => $this->formatDate($completedAt, 'd M Y H:i', $tz),
             'worked_on_display' => $this->workedOnDisplay($ticket, $tz),
             'feedback_rating' => $ticket->feedback_rating !== null ? (int) $ticket->feedback_rating : null,
+            'can_rate' => $viewer && $ticket->feedback_rating === null && $ticket->canBeRatedBy($viewer),
             'created_display' => $this->formatDate($ticket->created_at, 'd M Y H:i', $tz),
             'updated_display' => $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
             'sla' => $sla,
@@ -1127,10 +1125,10 @@ class TicketController extends Controller
             'attachments' => $attachments,
             'links' => [
                 'show' => $this->ticketReportDetailUrl($ticket, $origin),
-                'edit' => $ticket->trashed() || $ticket->isLockedForEditing() ? null : routeLocale('tickets.edit', [
+                'edit' => $viewer && $ticket->canBeEditedBy($viewer) ? routeLocale('tickets.edit', [
                     'ticket' => $ticket->id,
                     'from' => $origin,
-                ]),
+                ]) : null,
                 'delete' => $ticket->trashed() ? null : routeLocale('tickets.destroy', [
                     'ticket' => $ticket->id,
                 ]),
@@ -1424,7 +1422,9 @@ class TicketController extends Controller
             'updated_diff' => $ticket->updated_at?->diffForHumans(),
             'links' => [
                 'show' => $this->ticketReportDetailUrl($ticket),
-                'edit' => routeLocale('tickets.edit', ['ticket' => $ticket->id, 'from' => $normalizedOrigin]),
+                'edit' => $actor && $ticket->canBeEditedBy($actor)
+                    ? routeLocale('tickets.edit', ['ticket' => $ticket->id, 'from' => $normalizedOrigin])
+                    : null,
             ],
             'status_actions' => $statusActions,
         ];
@@ -1461,7 +1461,7 @@ class TicketController extends Controller
         return $this->normalizeInternalUrl(route($fallbackRoute));
     }
 
-    private function transformTicketDetail(Ticket $ticket): array
+    private function transformTicketDetail(Ticket $ticket, ?User $viewer = null): array
     {
         $normalizedStatus = WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW);
         $statusLabel = WorkflowStatus::label($normalizedStatus);
@@ -1519,10 +1519,10 @@ class TicketController extends Controller
             ])->values()->all(),
             'links' => [
                 'index' => routeLocale($ticket->trashed() ? 'tickets.report.deleted' : 'tickets.report', absolute: false),
-                'edit' => $ticket->trashed() || $ticket->isLockedForEditing() ? null : routeLocale('tickets.edit', [
+                'edit' => $viewer && $ticket->canBeEditedBy($viewer) ? routeLocale('tickets.edit', [
                     'ticket' => $ticket->id,
                     'from' => $this->normalizeInternalUrl($this->ticketReportDetailUrl($ticket)),
-                ]),
+                ]) : null,
                 'detail' => $this->ticketReportDetailUrl($ticket),
                 'pdf' => route('tickets.report.detail', ['locale' => app()->getLocale(), 'ticket' => $ticket->id]),
             ],

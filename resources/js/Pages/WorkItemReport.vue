@@ -79,16 +79,18 @@
               </template>
               <td v-else class="whitespace-nowrap px-4 py-3">{{ item.created_display || '—' }}</td>
               <td v-if="kind === 'ticket'" class="whitespace-nowrap px-4 py-3">
-                <Link v-if="item.feedback_rating != null || item.status === 'done'" :href="item.links.show + '#ticket-review'"
-                  :aria-label="item.feedback_rating != null ? $t(':count dari 5 bintang', { count: item.feedback_rating }) : undefined"
+                <Link v-if="item.feedback_rating != null" :href="item.links.show + '#ticket-review'"
+                  :aria-label="$t(':count dari 5 bintang', { count: item.feedback_rating })"
                   class="inline-flex items-center font-medium text-indigo-700 hover:underline dark:text-indigo-300">
-                  <template v-if="item.feedback_rating != null">
-                    <span v-for="star in 5" :key="star" aria-hidden="true" class="material-icons text-base"
-                      :class="star <= item.feedback_rating ? 'text-amber-500 dark:text-amber-300' : 'text-slate-400 dark:text-slate-500'"
-                    >{{ star <= item.feedback_rating ? 'star' : 'star_outline' }}</span>
-                  </template>
-                  <template v-else>{{ $t('Belum dinilai') }}</template>
+                  <span v-for="star in 5" :key="star" aria-hidden="true" class="material-icons text-base"
+                    :class="star <= item.feedback_rating ? 'text-amber-500 dark:text-amber-300' : 'text-slate-400 dark:text-slate-500'"
+                  >{{ star <= item.feedback_rating ? 'star' : 'star_outline' }}</span>
                 </Link>
+                <Link v-else-if="item.can_rate" :href="item.links.show + '#ticket-review'"
+                  class="inline-flex items-center font-medium text-indigo-700 hover:underline dark:text-indigo-300">
+                  {{ $t('Beri penilaian') }}
+                </Link>
+                <span v-else-if="item.status === 'done'" class="text-slate-500 dark:text-slate-400">{{ $t('Belum dinilai') }}</span>
                 <span v-else>—</span>
               </td>
               <td v-if="!archived" class="whitespace-nowrap px-4 py-3" :class="kind === 'ticket' ? 'space-x-1.5' : 'space-x-3'">

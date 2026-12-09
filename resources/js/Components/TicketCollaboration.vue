@@ -5,10 +5,6 @@
         <span aria-hidden="true" class="material-icons text-lg text-amber-600 dark:text-amber-300">star_outline</span>
         {{ $t('Ulasan penyelesaian') }}
       </h2>
-      <button v-if="state?.feedback && state.can_feedback && !editingReview" type="button" @click="editReview"
-        class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
-        {{ $t('Ubah penilaian') }}
-      </button>
     </div>
 
     <template v-if="state">
@@ -51,9 +47,7 @@
       </article>
       <p v-else-if="!state.can_feedback" class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Belum ada penilaian.') }}</p>
 
-      <TicketReviewForm v-if="state.can_feedback && (!state.feedback || editingReview)"
-        :ticket-id="ticketId" :initial-review="state.feedback" :cancellable="editingReview"
-        @saved="onReviewSaved" @cancel="editingReview = false" />
+      <TicketReviewForm v-if="state.can_feedback && !state.feedback" :ticket-id="ticketId" @saved="onReviewSaved" />
       <p v-if="reviewSaved" role="status" class="text-sm text-emerald-700 dark:text-emerald-300">{{ $t('Penilaian tersimpan.') }}</p>
     </template>
     <p v-else-if="error" role="alert" class="text-sm text-rose-700 dark:text-rose-300">
@@ -105,7 +99,7 @@ const state = ref(null), error = ref(''), success = ref(''), busy = ref(false), 
 const savedReview = ref(null)
 const savedTicketReview = inject('savedTicketReview')
 const reviewDate = computed(() => state.value?.feedback?.updated_at || state.value?.feedback?.created_at)
-const editingReview = ref(false), reviewSaved = ref(false)
+const reviewSaved = ref(false)
 const url = name => resolveRoute(name, { ticket: props.ticketId })
 async function load(href) {
   const reviewAtStart = savedReview.value
@@ -121,11 +115,6 @@ async function save(name, data, after) { if (busy.value) return; busy.value = tr
 const send = () => save('tickets.messages.store', { body: body.value, internal: internal.value }, () => body.value = '')
 const addItem = () => save('tickets.checklist.store', { title: checkTitle.value }, () => checkTitle.value = '')
 const toggleItem = (item, done) => save('tickets.checklist.store', { id: item.id, done })
-function editReview() {
-  reviewSaved.value = false
-  editingReview.value = true
-}
-
 function formatReviewDate(value) {
   return new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
@@ -133,7 +122,6 @@ function formatReviewDate(value) {
 function onReviewSaved(feedback) {
   savedReview.value = feedback
   if (state.value) state.value.feedback = feedback
-  editingReview.value = false
   reviewSaved.value = true
 }
 

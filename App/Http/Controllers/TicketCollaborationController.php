@@ -7,7 +7,6 @@ use App\Models\TicketFeedback;
 use App\Models\User;
 use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
-use App\Support\WorkflowStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -23,14 +22,15 @@ class TicketCollaborationController extends Controller
             ->where('ticket_id', $ticket->id)->when(! $internal, fn ($q) => $q->where('internal', false))
             ->select('ticket_messages.*', 'users.first_name', 'users.last_name')->orderByDesc('ticket_messages.id')
             ->paginate(20)->withQueryString();
+        $feedback = TicketFeedback::where('ticket_id', $ticket->id)->first();
 
         return response()->json([
             'messages' => $messages,
             'checklist' => DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->orderBy('id')->get(),
-            'feedback' => $this->presentFeedback(TicketFeedback::where('ticket_id', $ticket->id)->first(), $request->user()),
+            'feedback' => $this->presentFeedback($feedback, $request->user()),
             'can_internal' => $internal,
             'read_only' => $ticket->trashed(),
-            'can_feedback' => ! $ticket->trashed() && $this->canRate($ticket, $request->user()),
+            'can_feedback' => $feedback === null && $ticket->canBeRatedBy($request->user()),
         ]);
     }
 
@@ -91,7 +91,7 @@ class TicketCollaborationController extends Controller
     public function feedback(Request $request, string $locale, Ticket $ticket)
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
-        abort_unless($this->canRate($ticket, $request->user()), 403);
+        abort_unless($ticket->canBeRatedBy($request->user()), 403);
         $data = $request->validate([
             'rating' => ['required', 'integer', 'between:1,5'],
             'comment' => ['nullable', 'string', 'max:2000'],
@@ -100,17 +100,20 @@ class TicketCollaborationController extends Controller
             'hide_name' => ['sometimes', 'boolean'],
             'reopen_requested' => ['required', 'boolean'],
         ]);
-        $feedback = DB::transaction(function () use ($request, $ticket, $data, $locale) {
+        [$feedback, $created] = DB::transaction(function () use ($request, $ticket, $data, $locale): array {
             $current = Ticket::whereKey($ticket->id)->lockForUpdate()->firstOrFail();
-            abort_unless($this->canRate($current, $request->user()), 403);
-            $feedback = TicketFeedback::firstOrNew(['ticket_id' => $current->id]);
-            $alreadyRequested = $feedback->reopen_requested;
-            $feedback->fill($data + ['user_id' => $request->user()->id])->save();
+            abort_unless($current->canBeRatedBy($request->user()), 403);
+            $existing = TicketFeedback::where('ticket_id', $current->id)->first();
+            if ($existing) {
+                return [$existing, false];
+            }
+
+            $feedback = TicketFeedback::create($data + ['ticket_id' => $current->id, 'user_id' => $request->user()->id]);
             if ($current->review_required) {
                 DB::table('tickets')->where('id', $current->id)->update(['review_required' => false]);
             }
-            if (! $feedback->reopen_requested || $alreadyRequested) {
-                return $feedback;
+            if (! $feedback->reopen_requested) {
+                return [$feedback, true];
             }
             $participants = $current->assignedUsers()->pluck('users.id')->push($current->agent_id, $current->assigned_id)->filter()->unique();
             foreach (User::whereIn('id', $participants)->get() as $user) {
@@ -127,15 +130,13 @@ class TicketCollaborationController extends Controller
                 ]]);
             }
 
-            return $feedback;
+            return [$feedback, true];
         });
 
-        return response()->json(['success' => true, 'feedback' => $this->presentFeedback($feedback, $request->user())]);
-    }
-
-    private function canRate(Ticket $ticket, User $user): bool
-    {
-        return $ticket->isRequester($user) && WorkflowStatus::normalize($ticket->status) === WorkflowStatus::DONE;
+        return response()->json([
+            'success' => $created,
+            'feedback' => $this->presentFeedback($feedback, $request->user()),
+        ], $created ? 200 : 409);
     }
 
     private function presentFeedback(?TicketFeedback $feedback, User $viewer): ?array

@@ -207,9 +207,27 @@ class Ticket extends Model
         return $this->closed_without_work || ($this->hasNotStartedWork() && $this->deadline()?->isPast());
     }
 
-    public function ensureEditable(): void
+    public function canBeEditedBy(User $actor): bool
     {
-        abort_if($this->isLockedForEditing(), 403, __('Tiket ditutup otomatis karena tidak dikerjakan sebelum deadline.'));
+        if ($this->trashed()) {
+            return false;
+        }
+
+        return $this->status === WorkflowStatus::DONE
+            ? RoleHelpers::userIsSuperAdmin($actor)
+            : ! $this->isLockedForEditing();
+    }
+
+    public function ensureEditable(User $actor): void
+    {
+        abort_unless($this->canBeEditedBy($actor), 403, $this->status === WorkflowStatus::DONE
+            ? __('Tiket sudah selesai.')
+            : __('Tiket ditutup otomatis karena tidak dikerjakan sebelum deadline.'));
+    }
+
+    public function canBeRatedBy(User $actor): bool
+    {
+        return ! $this->trashed() && $this->status === WorkflowStatus::DONE && $this->isRequester($actor);
     }
 
     protected function sla(): Attribute
@@ -325,7 +343,7 @@ class Ticket extends Model
 
     public function canUserSetStatus(User $user, string $status): bool
     {
-        if ($this->isLockedForEditing()) {
+        if (! $this->canBeEditedBy($user)) {
             return false;
         }
 

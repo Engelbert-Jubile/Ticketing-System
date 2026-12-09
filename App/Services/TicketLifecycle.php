@@ -30,7 +30,7 @@ class TicketLifecycle
 
     public function changeStatus(Ticket $ticket, User $actor, string $status, array $input = [], bool $rejecting = false): void
     {
-        $ticket->ensureEditable();
+        $ticket->ensureEditable($actor);
 
         if ($ticket->status === $status) {
             return;
@@ -61,14 +61,15 @@ class TicketLifecycle
 
     public function requiredReviews(User $requester): array
     {
-        if (! Schema::hasColumn('tickets', 'review_required')) {
+        if (! Schema::hasColumn('tickets', 'review_required') || ! Schema::hasTable('ticket_feedback')) {
             return [];
         }
 
-        return Ticket::query()
+        return WorkflowStatus::filterStatus(Ticket::query(), WorkflowStatus::DONE)
             ->where('requester_id', $requester->id)
             ->where('review_required', true)
-            ->where('status', WorkflowStatus::DONE)
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('ticket_feedback')
+                ->whereColumn('ticket_feedback.ticket_id', 'tickets.id'))
             ->orderBy('id')
             ->get(['id', 'ticket_no', 'title'])
             ->map(fn (Ticket $ticket) => $ticket->only(['id', 'ticket_no', 'title']))

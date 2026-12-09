@@ -1036,6 +1036,8 @@ test('related runtime actions enforce transitions scope and audit history', func
 
 test('the requester must rate after completing a ticket and can submit without a note', function (string $entryPoint) {
     (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
+    (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
+    (require database_path('migrations/2026_11_30_000001_add_ticket_deadline_and_confirmation_history.php'))->up();
     (require database_path('migrations/2026_12_02_000000_add_privacy_and_quick_tags_to_ticket_feedback_table.php'))->up();
     Artisan::call('db:seed', ['--class' => WorkflowSeeder::class, '--force' => true]);
     $requester = workflowUserWithRole('user');
@@ -1052,23 +1054,31 @@ test('the requester must rate after completing a ticket and can submit without a
     $workflowParams = ['locale' => 'en', 'instance' => $ticket->ticket_no];
     $reportUrl = route('tickets.report', ['locale' => 'en']);
     $feedbackUrl = route('tickets.feedback.store', $ticketParams);
+    $detailParams = ['locale' => 'en', 'ticket' => $ticket->ticket_no];
+    $detailUrl = route('tickets.report.detail.view', $detailParams);
 
     $this->actingAs($requester);
     if ($entryPoint === 'edit') {
-        $editParams = [...$ticketParams, 'from' => route('tickets.report', ['locale' => 'en'], false)];
+        $from = ['from' => route('tickets.report', ['locale' => 'en'], false)];
+        $editParams = $ticketParams + $from;
         $this->put(route('tickets.update', $editParams), ['status' => 'done'])
-            ->assertRedirect(route('tickets.edit', $editParams, false));
-        $this->get(route('tickets.edit', $editParams), workflowInertiaHeaders())->assertOk()
-            ->assertJsonPath('component', 'Tickets/Edit')
+            ->assertRedirect(route('tickets.report.detail.view', $detailParams + $from).'#ticket-review');
+        $this->get($detailUrl, workflowInertiaHeaders())->assertOk()
+            ->assertJsonPath('component', 'Tickets/Show')
             ->assertJsonPath('props.ticket.status', 'done')
+            ->assertJsonPath('props.ticket.links.edit', null)
             ->assertJsonPath('props.requiredTicketReviews', [$review]);
     } else {
         $this->patchJson(route('workflows.instances.status', $workflowParams), ['status' => 'done'])
             ->assertOk()->assertJsonPath('required_ticket_review', $review);
-        $this->get($reportUrl, workflowInertiaHeaders())->assertOk()
-            ->assertJsonPath('props.requiredTicketReviews', [$review]);
     }
     expect($ticket->fresh()->status)->toBe('done');
+    $this->get(route('tickets.edit', $ticketParams))->assertForbidden();
+    $this->putJson(route('tickets.update', $ticketParams), ['title' => 'Requester edit'])->assertForbidden();
+    $this->get($reportUrl, workflowInertiaHeaders())->assertOk()
+        ->assertJsonPath('props.requiredTicketReviews', [$review])
+        ->assertJsonPath('props.items.data.0.links.edit', null)
+        ->assertJsonPath('props.items.data.0.can_rate', true);
     $this->postJson($feedbackUrl, ['reopen_requested' => false])->assertUnprocessable()
         ->assertJsonValidationErrors('rating');
     $this->actingAs($pic)->postJson($feedbackUrl, ['rating' => 5, 'reopen_requested' => false])->assertForbidden();
@@ -1079,7 +1089,13 @@ test('the requester must rate after completing a ticket and can submit without a
         ->assertJsonPath('feedback.quick_tags', ['Respons cepat']);
     $this->get($reportUrl, workflowInertiaHeaders())->assertOk()
         ->assertJsonPath('props.requiredTicketReviews', [])
+        ->assertJsonPath('props.items.data.0.can_rate', false)
         ->assertJsonPath('props.items.data.0.feedback_rating', 4);
+
+    $superadmin = workflowUserWithRole('superadmin');
+    $this->actingAs($superadmin)->put(route('tickets.update', $ticketParams), ['title' => 'Superadmin edit'])
+        ->assertRedirect();
+    expect($ticket->fresh()->title)->toBe('Superadmin edit');
 })->with(['edit', 'workflow']);
 
 test('anonymous reviews expose private details across users only to superadmins', function () {
@@ -1089,6 +1105,13 @@ test('anonymous reviews expose private details across users only to superadmins'
     $requester = workflowUserWithRole('user');
     $agent = workflowUserWithRole('admin');
     $superadmin = workflowUserWithRole('superadmin');
+    $legacy = Ticket::create([
+        'ticket_no' => 'TCK-LEGACY-REVIEW',
+        'title' => 'Ticket with legacy feedback',
+        'status' => 'done',
+        'requester_id' => $requester->id,
+        'assigned_id' => $agent->id,
+    ]);
     $ticket = Ticket::create([
         'ticket_no' => 'TCK-PRIVATE',
         'title' => 'Ticket with private feedback',
@@ -1107,18 +1130,21 @@ test('anonymous reviews expose private details across users only to superadmins'
     $this->actingAs($requester)->postJson($feedbackUrl, [...$review, 'quick_tags' => ['Invalid choice']])
         ->assertUnprocessable()->assertJsonValidationErrors('quick_tags.0');
 
-    DB::table('ticket_feedback')->insert(['ticket_id' => $ticket->id, 'user_id' => $requester->id, 'rating' => 3]);
+    DB::table('ticket_feedback')->insert(['ticket_id' => $legacy->id, 'user_id' => $requester->id, 'rating' => 3]);
     (require database_path('migrations/2026_12_02_000000_add_privacy_and_quick_tags_to_ticket_feedback_table.php'))->up();
-    $this->actingAs($agent)->getJson($collaborationUrl)->assertOk()
+    $this->actingAs($agent)->getJson(route('tickets.collaboration', ['locale' => 'en', 'ticket' => $legacy->id]))->assertOk()
         ->assertJsonPath('feedback.reviewer', $requester->display_name)->assertJsonPath('feedback.hide_name', false);
 
-    $this->actingAs($requester)->postJson($feedbackUrl, $review)->assertOk()
+    $this->actingAs($requester)->getJson($collaborationUrl)->assertOk()->assertJsonPath('can_feedback', true);
+    $this->postJson($feedbackUrl, $review)->assertOk()
         ->assertJsonPath('feedback.reviewer', null)
         ->assertJsonPath('feedback.comment', $review['comment'])
         ->assertJsonPath('feedback.quick_tags', $review['quick_tags']);
 
-    $this->actingAs($requester)->postJson($feedbackUrl, ['rating' => 4, 'reopen_requested' => true])->assertOk()
+    $this->postJson($feedbackUrl, ['rating' => 1, 'hide_name' => false, 'reopen_requested' => false])->assertStatus(409)
+        ->assertJsonPath('feedback.rating', 4)
         ->assertJsonPath('feedback.hide_name', true)->assertJsonPath('feedback.quick_tags', $review['quick_tags']);
+    $this->getJson($collaborationUrl)->assertOk()->assertJsonPath('can_feedback', false);
 
     $this->actingAs($agent)->getJson($collaborationUrl)->assertOk()
         ->assertJsonPath('feedback.rating', 4)
@@ -1145,7 +1171,7 @@ test('anonymous reviews expose private details across users only to superadmins'
             return response(view($detailView, $details->first())->render());
         });
     app()->instance(ReportExportService::class, $export);
-    foreach ([route('tickets.report.detail', $params), route('tickets.report.download', ['locale' => 'en'])] as $url) {
+    foreach ([route('tickets.report.detail', $params), route('tickets.report.download', ['locale' => 'en', 'q' => $ticket->ticket_no])] as $url) {
         $this->actingAs($agent)->get($url)->assertOk()->assertSee('★★★★☆')->assertDontSee('4 / 5')
             ->assertDontSee($review['comment'])->assertDontSee('Quick response');
         $this->actingAs($superadmin)->get($url)->assertOk()->assertSee($review['comment'])->assertSee('Quick response');
