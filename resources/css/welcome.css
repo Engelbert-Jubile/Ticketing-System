@@ -275,6 +275,61 @@ input.welcome-field::-ms-clear {
     cursor: not-allowed;
 }
 
+.welcome-login-progress {
+    position: fixed;
+    inset: 0;
+    width: min(24rem, calc(100% - 2rem));
+    margin: auto;
+    padding: clamp(1rem, 5vw, 1.5rem);
+    border: 1px solid var(--welcome-line);
+    border-radius: 1.125rem;
+    background: #fff;
+    color: var(--welcome-ink);
+    box-shadow: 0 20px 60px -25px #101b38;
+}
+
+.welcome-login-progress::backdrop {
+    background: rgb(24 35 65 / 0.48);
+}
+
+.welcome-login-progress__header {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.welcome-login-progress__icon {
+    display: grid;
+    flex: 0 0 2.75rem;
+    place-items: center;
+    height: 2.75rem;
+    border-radius: 0.625rem;
+    background: var(--welcome-navy);
+    color: var(--welcome-accent);
+    font-size: 1.25rem;
+}
+
+.welcome-login-progress__track {
+    height: 0.25rem;
+    margin-top: 1.25rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e9eef9;
+}
+
+.welcome-login-progress__track::after {
+    display: block;
+    width: 36%;
+    height: 100%;
+    margin-inline: auto;
+    border-radius: inherit;
+    background: var(--welcome-navy);
+    content: "";
+}
+
 .welcome-maintenance-note {
     color: var(--welcome-muted);
     font-size: 0.8125rem;
@@ -377,6 +432,20 @@ input.welcome-field::-ms-clear {
     .welcome-action--primary:is(:hover, :focus-visible) i {
         transform: translateX(0.1875rem);
     }
+
+    .welcome-login-progress[open] {
+        animation: welcome-enter 180ms ease-out;
+    }
+
+    .welcome-login-progress[open] .welcome-login-progress__track::after {
+        margin-inline: 0;
+        animation: welcome-login-progress 1.25s ease-in-out infinite;
+    }
+}
+
+@keyframes welcome-login-progress {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(280%); }
 }
 
 @keyframes welcome-enter {

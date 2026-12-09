@@ -27,11 +27,6 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
 </head>
 
 <body class="welcome-page antialiased">
-<!-- Loading Overlay -->
-<div id="bgLoadingOverlay" style="display:none;">
-  <div class="spinner"></div>
-</div>
-
   <x-welcome-shell :welcome-url="$welcomeUrl">
     <div class="welcome-panel welcome-panel--auth">
       <div class="welcome-auth-form">
@@ -73,7 +68,7 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
                     <path d="m5.5 7 6.1 4.07a1 1 0 0 0 1.1 0L18.8 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 </span>
-                <input id="email" type="hidden" name="email" value="{{ ($oldEmailLocal ?? '') ? (($oldEmailLocal ?? '') . ($lockedDomain ?? '@kftd.co.id')) : '' }}" />
+                <input id="email" type="hidden" name="email" data-domain="{{ $lockedDomain }}" value="{{ $oldEmailLocal ? $oldEmailLocal.$lockedDomain : '' }}" />
                 <input id="email_local" type="text" inputmode="email" autocapitalize="none" spellcheck="false" value="{{ $oldEmailLocal ?? '' }}" required autofocus autocomplete="username"
                   aria-label="{{ __('Email (without domain)') }}"
                   class="welcome-field pl-10 pr-28" />
@@ -122,6 +117,7 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
                   <!-- reCAPTCHA v3: tidak menggunakan widget -->
               </div>
               @error('g-recaptcha-response') <p class="text-center text-sm text-red-600">{{ $message }}</p> @enderror
+              <p id="login-verification-error" role="alert" class="text-sm text-red-600" hidden>{{ __('Security verification failed. Please try again.') }}</p>
             </div>
             @endif
 
@@ -149,157 +145,13 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
     </div>
   </x-welcome-shell>
 
-  <script nonce="{{ $nonce }}">
-    (function () {
-      window.showBgLoading = function () {
-        var ov = document.getElementById("loginOverlay");
-        if (ov) { ov.classList.add("show"); ov.setAttribute('aria-hidden', 'false'); }
-      };
-      window.hideBgLoading = function () {
-        var ov = document.getElementById("loginOverlay");
-        if (ov) { ov.classList.remove("show", "visible"); ov.setAttribute('aria-hidden', 'true'); }
-      };
-    })();
-  </script>
-
-
-    <style>
-      :root {
-        --lo-primary: #6366f1;
-        --lo-cyan: #38bdf8;
-        --lo-text: #0f172a;
-        --lo-muted: #475569;
-      }
-
-      #loginOverlay {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        background: rgba(255,255,255,0.75);
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-        z-index: 1050;
-        opacity: 0;
-        visibility: hidden;
-        pointer-events: none;
-        transition: opacity .18s ease, visibility .18s ease;
-      }
-      #loginOverlay.show { opacity: 1; visibility: visible; pointer-events: auto; }
-
-      #loginOverlay .panel {
-        min-width: 300px;
-        min-height: 190px;
-        padding: 26px 26px 22px;
-        border-radius: 28px;
-        background: linear-gradient(180deg, rgba(255,255,255,0.75), rgba(255,255,255,0.48));
-        box-shadow: 0 30px 90px rgba(2,6,23,0.55), 0 0 0 1px rgba(99,102,241,0.18) inset;
-        text-align: center;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-        position: relative;
-        overflow: hidden;
-      }
-      #loginOverlay .panel::before {
-        content: "";
-        position: absolute;
-        inset: -2px;
-        background: transparent;
-        pointer-events: none;
-      }
-      #loginOverlay .panel::after {
-        content: "";
-        position: absolute;
-        top: -60%;
-        left: -60%;
-        width: 220%;
-        height: 220%;
-        background: transparent;
-        animation: lo-sheen 2.4s linear infinite;
-        opacity: 0.55;
-        mix-blend-mode: soft-light;
-        pointer-events: none;
-      }
-
-      #loginOverlay .loader {
-        width: 78px;
-        height: 78px;
-        position: relative;
-        filter: drop-shadow(0 14px 22px rgba(56,189,248,0.22));
-        z-index: 1;
-      }
-      #loginOverlay .loader .ring {
-        position: absolute;
-        inset: 0;
-        border-radius: 50%;
-        background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0.06), rgba(0,0,0,0.0) 55%), conic-gradient(from 180deg, 
-rgba(0,0,0,0.15), rgba(0,0,0,0.55), rgba(0,0,0,0.15));
-        -webkit-mask: radial-gradient(circle, transparent 56%, #000 57%);
-                mask: radial-gradient(circle, transparent 56%, #000 57%);
-        animation: lo-spin 0.95s linear infinite;
-      }
-      #loginOverlay .loader .ring::after {
-        content: "";
-        position: absolute;
-        inset: 10px;
-        border-radius: 50%;
-        border: 1px solid rgba(99,102,241,0.22);
-        box-shadow: 0 0 0 1px rgba(56,189,248,0.16) inset;
-      }
-
-      #loginOverlay .title {
-        margin: 0;
-        font-size: 14px;
-        font-weight: 750;
-        color: var(--lo-text);
-        letter-spacing: 0.2px;
-        z-index: 1;
-      }
-      #loginOverlay .subtitle {
-        margin: 2px 0 0;
-        font-size: 12.5px;
-        color: var(--lo-muted);
-        z-index: 1;
-      }
-
-      @keyframes lo-spin { to { transform: rotate(360deg); } }
-      @keyframes lo-sheen { to { transform: rotate(360deg); } }
-
-/* Background Loading Overlay */
-#bgLoadingOverlay{
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,.55);
-  backdrop-filter: blur(2px);
-  z-index: 9999;
-  display: none;
-  align-items: center;
-  justify-content: center;
-}
-
-#bgLoadingOverlay .spinner{
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border: 6px solid rgba(255,255,255,.35);
-  border-top-color: rgba(255,255,255,.95);
-  animation: bgspin 0.9s linear infinite;
-}
-
-@keyframes bgspin { to { transform: rotate(360deg); } }
-    
-</style>
-
-
-  
-
-
-
-
-<!-- Livewire Scripts -->
+  <dialog id="login-progress" class="welcome-login-progress" aria-labelledby="login-progress-title">
+    <div class="welcome-login-progress__header">
+      <i class="ri-lock-2-line welcome-login-progress__icon" aria-hidden="true"></i>
+      <p id="login-progress-title">{{ __('Signing in, please wait...') }}</p>
+    </div>
+    <div class="welcome-login-progress__track" aria-hidden="true"></div>
+  </dialog>
 <script nonce="{{ $nonce }}">
 (function () {
   // Forgot password -> WhatsApp (confirm + open new tab)
@@ -397,60 +249,7 @@ rgba(0,0,0,0.15), rgba(0,0,0,0.55), rgba(0,0,0,0.15));
   });
 })();
 </script>
-@if ($recaptcha->isEnabled())
-<script nonce="{{ $nonce }}">
-(function() {
-  var waLink = document.getElementById("forgot-wa");
-  if (waLink && !waLink.dataset.waBound) {
-    waLink.dataset.waBound = "1";
-    waLink.addEventListener("click", function (e) {
-      e.preventDefault();
-      var url = waLink.getAttribute("data-wa");
-      if (!url) return;
-      if (confirm(@json(__('You will be redirected to WhatsApp to request a password reset. Continue?')))) {
-        window.open(url, "_blank", "noopener");
-      }
-    });
-  }
-
-      var lockedDomain = '@kftd.co.id';
-      var form = document.getElementById('login-form');
-      if (!form) return;
-      var localInput = document.getElementById('email_local');
-      var hiddenInput = document.getElementById('email');
-      if (!localInput || !hiddenInput) return;
-
-      function normalizeLocal(value) {
-        var v = String(value || '').trim().toLowerCase();
-        if (!v) return '';
-        if (v.includes('@')) v = v.split('@')[0];
-        v = v.replace(/\s+/g, '');
-        return v;
-      }
-
-      function syncHidden() {
-        var local = normalizeLocal(localInput.value);
-        localInput.value = local;
-        hiddenInput.value = local ? (local + lockedDomain) : '';
-      }
-
-      localInput.addEventListener('input', syncHidden);
-      localInput.addEventListener('blur', syncHidden);
-      form.addEventListener('submit', function() {
-        syncHidden();
-      });
-
-      syncHidden();
-    })();
-  </script>
-
-  
-
-
-@endif
-  @if ($recaptcha->isEnabled())
-  <script nonce="{{ $nonce }}" src="{{ asset('login-recaptcha.js') }}" defer></script>
-  @endif
+  <script nonce="{{ $nonce }}" src="{{ asset('js/login-overlay.js') }}?v={{ filemtime(public_path('js/login-overlay.js')) }}" defer></script>
 
 </body>
 

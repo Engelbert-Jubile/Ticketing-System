@@ -41,7 +41,6 @@ $app = Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Http\Middleware\SetLocaleFromUrl::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
-            \App\Http\Middleware\InjectLoginLoadingOverlay::class,
         ]);
 
         // ✅ Middleware group: api (tanpa Sanctum)
