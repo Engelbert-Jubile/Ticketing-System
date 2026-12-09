@@ -7,7 +7,7 @@
           <p>{{ tr('Preview lampiran', 'Attachment preview') }}</p>
           <h2 :title="name">{{ name || tr('Memuat lampiran…', 'Loading attachment…') }}</h2>
         </div>
-        <a v-if="attachment" :href="attachment.downloadUrl" class="attachment-preview__download" :aria-label="tr('Unduh file asli', 'Download original file')">
+        <a v-if="attachment" :href="attachment.downloadUrl" class="btn-download attachment-preview__download" :aria-label="tr('Unduh file asli', 'Download original file')">
           <span class="material-icons" aria-hidden="true">download</span><span>{{ tr('Unduh', 'Download') }}</span>
         </a>
         <button type="button" class="attachment-preview__icon-button attachment-preview__expand" :aria-label="expanded ? tr('Perkecil', 'Restore size') : tr('Perbesar', 'Expand')" :title="expanded ? tr('Perkecil', 'Restore size') : tr('Perbesar', 'Expand')" @click="expanded = !expanded"><span class="material-icons" aria-hidden="true">{{ expanded ? 'close_fullscreen' : 'open_in_full' }}</span></button>

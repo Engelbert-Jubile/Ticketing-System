@@ -20,7 +20,7 @@
             :href="project.links.pdf"
             target="_blank"
             rel="noopener"
-            class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-blue-700"
+            class="btn-download"
           >
             <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
             {{ $t("Unduh PDF") }}

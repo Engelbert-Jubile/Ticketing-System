@@ -6,8 +6,8 @@
         <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Kelola dan telusuri daftar ticket terbaru.") }}</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <a :href="downloadUrl" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-800 dark:text-blue-300 dark:hover:bg-slate-700">
-          <span class="material-icons text-[18px]">picture_as_pdf</span>
+        <a :href="downloadUrl" class="btn-download">
+          <span class="material-icons text-[18px]" aria-hidden="true">picture_as_pdf</span>
           {{ $t("Download PDF") }}
         </a>
         <Link :href="createUrl" class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-blue-700">
@@ -35,7 +35,7 @@
           </option>
         </select>
         <div class="flex gap-2">
-          <button type="submit" class="inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-blue-700">
+          <button type="submit" class="btn-filter-apply shadow">
             {{ $t("Terapkan") }}
           </button>
           <button type="button" class="inline-flex items-center rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" @click="reset">

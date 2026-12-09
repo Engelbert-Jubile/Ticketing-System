@@ -74,7 +74,7 @@
             <option value="">{{ $t('Semua Status') }}</option>
             <option v-for="(label, status) in statusLabels" :key="status" :value="status">{{ label }}</option>
           </select>
-          <button type="submit" class="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold !text-white hover:bg-indigo-800 dark:bg-indigo-600">{{ $t('Terapkan') }}</button>
+          <button type="submit" class="btn-filter-apply rounded-xl">{{ $t('Terapkan') }}</button>
         </form>
       </div>
       <div class="overflow-x-auto border-t border-slate-200 dark:border-slate-700">

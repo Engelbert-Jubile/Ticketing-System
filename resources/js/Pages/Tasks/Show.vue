@@ -13,7 +13,7 @@
             :href="task.links.pdf"
             target="_blank"
             rel="noopener"
-            class="action-chip"
+            class="btn-download"
           >
             <span class="material-icons text-sm" aria-hidden="true">picture_as_pdf</span>
             {{ $t("Unduh PDF") }}

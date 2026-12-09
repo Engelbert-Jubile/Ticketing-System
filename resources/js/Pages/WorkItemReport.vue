@@ -9,8 +9,8 @@
           <span class="material-icons" aria-hidden="true">{{ archived ? 'arrow_back' : 'delete_outline' }}</span>
           {{ archived ? $t('Kembali ke Laporan Tiket') : $t('Tiket Dihapus') }}
         </Link>
-        <a :href="downloadUrl" class="report-button report-button--download rounded-lg border px-4 py-2 text-sm font-semibold dark:border-slate-700">
-          <span v-if="kind === 'ticket'" class="material-icons" aria-hidden="true">file_download</span>
+        <a :href="downloadUrl" class="btn-download min-h-10 shadow-sm">
+          <span class="material-icons !text-base" aria-hidden="true">file_download</span>
           {{ $t('Unduh PDF') }}
         </a>
       </div>
@@ -31,7 +31,7 @@
       <label class="text-sm">{{ $t('Sampai') }}
         <input v-model="form.to" type="date" class="mt-1 w-full rounded-lg border-slate-300 bg-transparent text-sm dark:border-slate-600" />
       </label>
-      <button class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">{{ $t('Terapkan') }}</button>
+      <button type="submit" class="btn-filter-apply">{{ $t('Terapkan') }}</button>
     </form>
     <dl class="grid grid-cols-3 gap-3">
       <div v-for="metric in metrics" :key="metric.key" class="rounded-xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
@@ -256,11 +256,6 @@ function deleteTicket() {
 .ticket-report .report-button--archive {
   @apply min-h-10 border-slate-300 bg-white text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-100
     dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-500 dark:hover:bg-slate-700;
-}
-
-.ticket-report .report-button--download {
-  @apply min-h-10 border-indigo-600 bg-indigo-600 text-white shadow-sm hover:border-indigo-700 hover:bg-indigo-700
-    dark:border-indigo-500 dark:hover:border-indigo-400;
 }
 
 .ticket-report :is(.report-button--edit, .report-button--delete) {

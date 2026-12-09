@@ -67,7 +67,7 @@
 
     <div class="col-span-12 lg:col-span-2">
       <div class="flex justify-end gap-2">
-        <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white font-medium hover:bg-blue-700">
+        <button type="submit" class="btn-filter-apply">
           Filter
         </button>
         <a href="{{ route('tasks.report') }}"

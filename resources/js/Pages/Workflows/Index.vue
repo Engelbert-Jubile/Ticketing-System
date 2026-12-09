@@ -17,7 +17,7 @@
       <div class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-[1fr_190px_auto] dark:border-slate-700">
         <label class="relative"><span class="material-icons pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span><input v-model="search" :aria-label="searchLabel" type="search" :placeholder="searchLabel" class="input !pl-12" @keyup.enter="applyFilters" /></label>
         <WorkflowSelect v-model="status" :options="statusOptions" accent="blue" :aria-label="$t(&quot;Filter tahap item&quot;)" />
-        <button type="button" class="secondary" @click="applyFilters">{{ $t("Terapkan") }}</button>
+        <button type="button" class="btn-filter-apply rounded-xl" @click="applyFilters">{{ $t("Terapkan") }}</button>
       </div>
       <div v-if="loading" class="flex min-h-64 items-center justify-center"><span class="spinner"></span></div>
       <div v-else-if="!items.data.length" class="flex min-h-72 flex-col items-center justify-center p-8 text-center"><span class="material-icons mb-3 text-6xl text-slate-300">account_tree</span><h2 class="text-lg font-semibold text-slate-700 dark:text-slate-200">{{ $t("Tidak ada item workflow") }}</h2></div>

@@ -197,7 +197,7 @@ textarea {
     @apply text-slate-900 dark:text-slate-100;
   }
   p,
-  span,
+  span:where(:not(:is(a, button, [role='button']) *)),
   li,
   dt,
   dd,
@@ -272,6 +272,22 @@ textarea {
 
 /* Sidebar khusus + theme toggle animation */
 @layer components {
+  .btn-download {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300
+      bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors
+      hover:border-slate-400 hover:bg-slate-100 hover:no-underline
+      focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500
+      dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100
+      dark:hover:border-slate-500 dark:hover:bg-slate-700 dark:focus-visible:outline-slate-300;
+  }
+
+  .btn-filter-apply {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2
+      text-sm font-semibold text-white transition-colors enabled:hover:bg-blue-700
+      focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600
+      dark:focus-visible:outline-blue-400;
+  }
+
   .sidebar {
     @apply bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100;
   }

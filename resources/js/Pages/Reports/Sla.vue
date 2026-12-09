@@ -11,16 +11,16 @@
       <div class="flex flex-wrap gap-2">
         <a
           :href="downloadUrl('csv')"
-          class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          class="btn-download"
         >
-          <span class="material-icons text-base">download</span>
+          <span class="material-icons text-base" aria-hidden="true">download</span>
           {{ $t("Download CSV") }}
         </a>
         <a
           :href="downloadUrl('pdf')"
-          class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-slate-800"
+          class="btn-download"
         >
-          <span class="material-icons text-base">picture_as_pdf</span>
+          <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
           {{ $t("Download PDF") }}
         </a>
       </div>
@@ -63,8 +63,8 @@
         <button type="button" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800" @click="resetFilters">
           {{ $t("Reset") }}
         </button>
-        <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900">
-          <span class="material-icons text-base">filter_alt</span>
+        <button type="submit" class="btn-filter-apply rounded-xl px-5 shadow-sm">
+          <span class="material-icons text-base" aria-hidden="true">filter_alt</span>
           {{ $t("Terapkan") }}
         </button>
       </div>
@@ -122,7 +122,7 @@
                       :href="row.links.pdf"
                       target="_blank"
                       rel="noopener"
-                      class="action-btn action-btn--pdf"
+                      class="action-btn btn-download text-xs"
                     >PDF</a>
                     <Link v-if="row.links.view" :href="row.links.view" class="action-btn action-btn--view">{{ $t("View") }}</Link>
                     <Link v-if="row.links.edit" :href="row.links.edit" class="action-btn action-btn--edit">{{ $t("Edit") }}</Link>
@@ -488,26 +488,6 @@ onMounted(() => {
   padding: 0.35rem 0.85rem;
   font-weight: 600;
   transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.action-btn--pdf {
-  border: 1px solid rgba(15, 23, 42, 0.2);
-  color: #0f172a;
-}
-
-.action-btn--pdf:hover {
-  background: rgba(37, 99, 235, 0.08);
-  color: #2563eb;
-}
-
-.dark .action-btn--pdf {
-  border-color: rgba(248, 113, 113, 0.35);
-  color: #fecdd3;
-}
-
-.dark .action-btn--pdf:hover {
-  background: rgba(248, 113, 113, 0.12);
-  color: #ffe4e6;
 }
 
 .action-btn--view {

@@ -50,7 +50,7 @@
              class="w-full rounded-lg border px-3 py-2 border-gray-300 bg-white text-gray-900 placeholder-gray-400
                     dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-400 flatpickr-field transition-colors duration-300"
              placeholder="dd/mm/yyyy" autocomplete="off">
-      <button class="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 transition-colors duration-300">Filter</button>
+      <button type="submit" class="btn-filter-apply">Filter</button>
     </div>
   </form>
 

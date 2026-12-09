@@ -654,7 +654,7 @@
             </div>
 
             <div class="mt-6 flex flex-wrap items-center gap-3">
-              <button type="button" class="btn-primary" @click="runExport">
+              <button type="button" class="btn-download" @click="runExport">
                 {{ $t("Export data") }}
               </button>
             </div>
