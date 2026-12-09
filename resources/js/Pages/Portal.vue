@@ -34,7 +34,7 @@
           <p>{{ workspace.description }}</p>
           <span class="portal-card__action">
             {{ workspace.open }}
-            <span v-if="workspace.key !== 'server-room'" class="material-icons" aria-hidden="true">arrow_forward</span>
+            <span class="material-icons" aria-hidden="true">arrow_forward</span>
           </span>
         </div>
       </Link>
@@ -49,7 +49,6 @@ import { useI18n } from '../i18n'
 import resolveRoute from '../utils/resolveRoute'
 
 const page = usePage()
-const props = defineProps({ serverRoom: Object })
 const { t } = useI18n()
 const greeting = computed(() => {
   const user = page.props.auth?.user
@@ -63,25 +62,21 @@ const workspaces = [
   { key: 'project', route: 'projects.dashboard', icon: 'folder' },
 ]
 
-const cards = computed(() => {
-  const cards = workspaces.map(workspace => {
-    const title = t(`portal.${workspace.key}`)
-    return {
-      ...workspace,
-      title,
-      description: t(`portal.${workspace.key}Description`),
-      open: t('portal.open', { module: title }),
-      href: resolveRoute(workspace.route, { locale: page.props.locale }),
-    }
-  })
-  if (props.serverRoom) cards.push({ ...props.serverRoom, key: 'server-room', icon: 'thermostat' })
-  return cards
-})
+const cards = computed(() => workspaces.map(workspace => {
+  const title = t(`portal.${workspace.key}`)
+  return {
+    ...workspace,
+    title,
+    description: t(`portal.${workspace.key}Description`),
+    open: t('portal.open', { module: title }),
+    href: resolveRoute(workspace.route, { locale: page.props.locale }),
+  }
+}))
 </script>
 
 <style scoped>
 .portal {
-  max-width: 72rem;
+  max-width: 68rem;
   margin: 0 auto;
   padding: clamp(0.5rem, 3vw, 3rem) 0 3rem;
 }
@@ -90,8 +85,8 @@ const cards = computed(() => {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  padding: clamp(2rem, 5.5vw, 4.75rem) clamp(1.5rem, 5vw, 4.25rem);
-  padding-bottom: clamp(4.75rem, 9vw, 7.25rem);
+  padding: clamp(2rem, 5vw, 4rem) clamp(1.5rem, 5vw, 4rem);
+  padding-bottom: clamp(3.75rem, 8vw, 6rem);
   border-radius: clamp(1.5rem, 3vw, 2.5rem);
   color: #fff;
   background: radial-gradient(ellipse at 95% 20%, #145f7b, transparent 65%),
@@ -161,9 +156,9 @@ const cards = computed(() => {
 .portal-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(0.85rem, 2vw, 1.4rem);
-  margin: -2.5rem clamp(0.75rem, 3vw, 2rem) 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.85rem, 2.5vw, 1.75rem);
+  margin: -2rem clamp(0.75rem, 3vw, 2rem) 0;
 }
 
 .portal-card {
@@ -197,13 +192,6 @@ const cards = computed(() => {
   --accent: #cd662a;
   --wash: #fff0e2;
   --delay: 150ms;
-}
-
-.portal-card--server-room {
-  --ink: #61339a;
-  --accent: #8456c7;
-  --wash: #f1e9ff;
-  --delay: 225ms;
 }
 
 .portal-card:is(:hover, :focus-visible) {
@@ -297,11 +285,7 @@ const cards = computed(() => {
   to { opacity: 1; transform: translateY(0); }
 }
 
-@media (max-width: 1023px) {
-  .portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   .portal-grid { grid-template-columns: 1fr; }
   .portal-hero__art { left: 18%; opacity: 0.65; }
   .portal-card { flex-direction: row; }
