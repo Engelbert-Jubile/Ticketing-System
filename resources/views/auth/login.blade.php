@@ -1,6 +1,8 @@
 ﻿@php
 $recaptcha = app(\App\Services\Security\RecaptchaVerifier::class);
 $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
+$currentLocale = app()->getLocale();
+$welcomeUrl = route('welcome', ['locale' => $currentLocale]);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
@@ -8,27 +10,6 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 <head>
   @include('partials.public-theme-bootstrap')
 
-  <style>
-    input[type="password"]::-ms-reveal,
-    input[type="password"]::-ms-clear { display: none; }
-
-    /* Keep the insertion caret stable in the selected colour mode. */
-    #login-form .auth-input-stable,
-    .dark #login-form .auth-input-stable,
-    #email_local,
-    #password {
-      color: var(--auth-text, #0f172a) !important;
-      -webkit-text-fill-color: var(--auth-text, #0f172a) !important;
-      caret-color: var(--auth-text, #0f172a) !important;
-      text-shadow: none !important;
-    }
-
-    /* Let the browser select the matching system text cursor. */
-    #login-form input[type="text"],
-    #login-form input[type="password"] {
-      cursor: text;
-    }
-  </style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -37,80 +18,36 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
   <meta name="apple-mobile-web-app-title" content="TICKME!">
   @include('partials.browser-icons')
 
-  <link rel="preconnect" href="https://fonts.bunny.net">
-  <link href="https://fonts.bunny.net/css?family=inter:400,500,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ asset('fonts/remixicon/remixicon.css') }}">
   @vite(['resources/css/app.css', 'resources/css/public.css'])
   @livewireStyles
-  <style>
-    :root {
-      --brand-blue: #123b7a;
-      --brand-orange: #f5862a;
-      --brand-k-stem: 38%;
-      --brand-k-epsilon: 1px;
-    }
-
-    .brand-accent-k {
-      position: relative;
-      display: inline-block;
-      color: var(--brand-orange);
-      -webkit-text-fill-color: currentColor;
-      line-height: 1;
-    }
-
-    .brand-accent-k::after {
-      content: attr(data-letter);
-      position: absolute;
-      inset: 0;
-      color: var(--brand-blue);
-      -webkit-text-fill-color: currentColor;
-      clip-path: inset(0 calc(100% - (var(--brand-k-stem) + var(--brand-k-epsilon))) 0 0);
-      pointer-events: none;
-    }
-  </style>
   @if ($recaptcha->isEnabled())
     <script nonce="{{ $nonce }}" src="https://www.google.com/recaptcha/api.js?render={{ $recaptcha->siteKey() }}" async defer></script>
   @endif
 </head>
 
-<body class="font-sans antialiased">
+<body class="welcome-page antialiased">
 <!-- Loading Overlay -->
 <div id="bgLoadingOverlay" style="display:none;">
   <div class="spinner"></div>
 </div>
 
-  <div class="public-page relative min-h-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-    <div aria-hidden="true" class="public-ambient pointer-events-none absolute inset-0">
-      <div class="absolute -top-24 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-blue-200/70 blur-3xl dark:bg-blue-900/30"></div>
-      <div class="absolute -bottom-28 -left-28 h-80 w-80 rounded-full bg-amber-200/70 blur-3xl dark:bg-amber-900/25"></div>
-      <div class="absolute top-1/3 -right-28 h-96 w-96 rounded-full bg-indigo-200/60 blur-3xl dark:bg-indigo-900/25"></div>
-    </div>
-
-    <div class="relative flex min-h-screen items-center justify-center p-4">
-      <div class="w-full max-w-md">
-        <div class="mb-7 flex flex-col items-center text-center">
-          <h1 class="w-full max-w-sm">
-            <x-brand-logo :single-line="true" />
-          </h1>
-        </div>
-
-        <div class="public-card auth-gpu-safe-surface rounded-3xl bg-white/85 p-8 shadow-xl shadow-blue-200/40 ring-1 ring-slate-200/70 backdrop-blur dark:bg-slate-900/70 dark:ring-slate-800/70 dark:shadow-none sm:p-10">
-          <div class="mb-8 space-y-2 text-center">
-            <h2 class="text-2xl font-semibold tracking-tight">{{ __('Sign in to your account') }}</h2>
-            <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('Manage tickets, tasks, and projects in one dashboard.') }}</p>
+  <x-welcome-shell :welcome-url="$welcomeUrl">
+    <div class="welcome-panel welcome-panel--auth">
+      <div class="welcome-auth-form">
+          <div class="welcome-auth-heading">
+            <h1 id="welcome-title">{{ __('Sign in to your account') }}</h1>
+            <p class="welcome-intro">{{ __('Manage tickets, tasks, and projects in one dashboard.') }}</p>
           </div>
 
           @if (session('status'))
-          <div class="mb-5 rounded-2xl border border-amber-200/70 bg-amber-50/80 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-200/60 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
+          <div class="welcome-notice welcome-notice--maintenance mb-5" role="status">
             {{ session('status') }}
           </div>
           @endif
 
-          @php
-            $currentLocale = app()->getLocale() ?? config('app.locale', 'en');
-          @endphp
-          <form id="login-form" method="POST" action="{{ route('login.store', ['locale' => $currentLocale]) }}" 
-            @if ($recaptcha->isEnabled()) data-recaptcha-sitekey="{{ $recaptcha->siteKey() }}" @endif
-class="space-y-6" >
+          <form id="login-form" method="POST" action="{{ route('login.store', ['locale' => $currentLocale]) }}" class="space-y-5"
+            @if ($recaptcha->isEnabled()) data-recaptcha-sitekey="{{ $recaptcha->siteKey() }}" @endif>
             @csrf
             @php
             $lockedDomain = '@kftd.co.id';
@@ -139,7 +76,7 @@ class="space-y-6" >
                 <input id="email" type="hidden" name="email" value="{{ ($oldEmailLocal ?? '') ? (($oldEmailLocal ?? '') . ($lockedDomain ?? '@kftd.co.id')) : '' }}" />
                 <input id="email_local" type="text" inputmode="email" autocapitalize="none" spellcheck="false" value="{{ $oldEmailLocal ?? '' }}" required autofocus autocomplete="username"
                   aria-label="{{ __('Email (without domain)') }}"
-                  class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 pr-28 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
+                  class="welcome-field pl-10 pr-28" />
                 <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-300">{{ $lockedDomain ?? '@kftd.co.id' }}</span>
               </div>
               @error('email') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
@@ -155,9 +92,9 @@ class="space-y-6" >
                   </svg>
                 </span>
                 <input id="password" type="password" name="password" required autocomplete="current-password"
-                  class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 pr-12 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
+                  class="welcome-field pl-10 pr-12" />
                 <button type="button"
-                  class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-zinc-600 transition hover:text-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-zinc-300 dark:hover:text-white"
+                  class="welcome-password-toggle"
                   data-password-toggle="password"
                   aria-label="{{ __('Show password') }}" aria-pressed="false" title="{{ __('Show password') }}">
                   <svg data-eye="closed" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -175,9 +112,9 @@ class="space-y-6" >
               @error('password') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
  
-<div class="mt-2 mb-3 text-right">
-  <a href="{{ route('password.request', ['locale' => request()->route('locale') ?? app()->getLocale()]) }}" class="text-sm font-semibold text-blue-600 hover:underline">{{ __('Forgot password?') }}</a>
-</div>
+            <div class="text-right text-sm">
+              <a href="{{ route('password.request', ['locale' => request()->route('locale') ?? $currentLocale]) }}" class="welcome-auth-link">{{ __('Forgot password?') }}</a>
+            </div>
 
             @if ($recaptcha->isEnabled())
             <div class="space-y-2">
@@ -188,14 +125,9 @@ class="space-y-6" >
             </div>
             @endif
 
-            <button type="submit"
-              class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-600/30 transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:opacity-70 dark:focus-visible:ring-offset-slate-900">
-              <span class="!text-white">{{ __('Login') }}</span>
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                <path d="M10 17l5-5-5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                <path d="M15 12H3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+            <button type="submit" class="welcome-action welcome-action--primary w-full">
+              {{ __('Login') }}
+              <i class="ri-arrow-right-line" aria-hidden="true"></i>
             </button>
             @if ($recaptcha->isEnabled())
               <input type="hidden" name="g-recaptcha-response" id="g-recaptcha-response">
@@ -203,17 +135,19 @@ class="space-y-6" >
 
           </form>
 
-          <div class="mt-6 flex flex-col items-center gap-3 text-center text-sm text-slate-600 dark:text-slate-300">
-            <a href="{{ route('welcome', ['locale' => $currentLocale]) }}" class="font-medium text-slate-700 underline-offset-4 hover:underline dark:text-slate-200">{{ __('Back to welcome page') }}</a>
+          <div class="welcome-auth-links">
             <p>
               {{ __('Don’t have an account?') }}
-              <a href="{{ route('register', ['locale' => $currentLocale]) }}" class="font-semibold text-blue-700 underline-offset-4 hover:underline dark:text-blue-300">{{ __('Register here') }}</a>
+              <a href="{{ route('register', ['locale' => $currentLocale]) }}" class="welcome-auth-link">{{ __('Register here') }}</a>
             </p>
+            <a href="{{ $welcomeUrl }}" class="welcome-auth-link">
+              <i class="ri-arrow-left-line" aria-hidden="true"></i> {{ __('Back to welcome page') }}
+            </a>
           </div>
-        </div>
       </div>
+      @include('partials.welcome-modules')
     </div>
-  </div>
+  </x-welcome-shell>
 
   <script nonce="{{ $nonce }}">
     (function () {

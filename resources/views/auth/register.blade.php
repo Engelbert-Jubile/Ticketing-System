@@ -2,6 +2,12 @@
 $recaptcha = app(\App\Services\Security\RecaptchaVerifier::class);
 $unitGroups = $unitGroups ?? \App\Support\UserUnitOptions::groups();
 $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
+$currentLocale = app()->getLocale();
+$welcomeUrl = route('welcome', ['locale' => $currentLocale]);
+$selectedUnit = old('unit');
+$selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
+    ? \Illuminate\Support\Str::upper($selectedUnit)
+    : $selectedUnit;
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
@@ -10,29 +16,6 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
   @include('partials.public-theme-bootstrap')
 
 <style>
-  input[type="password"]::-ms-reveal,
-  input[type="password"]::-ms-clear { display: none; }
-
-  /* Keep the insertion caret stable in the selected colour mode. */
-  #register-form .auth-input-stable,
-  .dark #register-form .auth-input-stable,
-  #username,
-  #first_name,
-  #last_name,
-  #email_local,
-  #password,
-  #password_confirmation {
-    color: var(--auth-text, #0f172a) !important;
-    -webkit-text-fill-color: var(--auth-text, #0f172a) !important;
-    caret-color: var(--auth-text, #0f172a) !important;
-    text-shadow: none !important;
-  }
-
-  /* Let the browser select the matching system text cursor. */
-  #register-form input[type="text"],
-  #register-form input[type="password"] {
-    cursor: text;
-  }
     .password-toggle-btn {
       overflow: hidden;
     }
@@ -58,36 +41,10 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
   <title>{{ config('app.browser_title') }}</title>
   @include('partials.browser-icons')
 
-  <link rel="preconnect" href="https://fonts.bunny.net">
-  <link href="https://fonts.bunny.net/css?family=inter:400,500,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ asset('fonts/remixicon/remixicon.css') }}">
   @vite(['resources/css/app.css', 'resources/css/public.css'])
   @livewireStyles
   <style>
-    :root {
-      --brand-blue: #123b7a;
-      --brand-orange: #f5862a;
-      --brand-k-stem: 38%;
-      --brand-k-epsilon: 1px;
-    }
-
-    .brand-accent-k {
-      position: relative;
-      display: inline-block;
-      color: var(--brand-orange);
-      -webkit-text-fill-color: currentColor;
-      line-height: 1;
-    }
-
-    .brand-accent-k::after {
-      content: attr(data-letter);
-      position: absolute;
-      inset: 0;
-      color: var(--brand-blue);
-      -webkit-text-fill-color: currentColor;
-      clip-path: inset(0 calc(100% - (var(--brand-k-stem) + var(--brand-k-epsilon))) 0 0);
-      pointer-events: none;
-    }
-
     .unit-select {
       --unit-dropdown-offset: .5rem;
       --unit-dropdown-max-height: min(24rem, calc(100vh - 9rem));
@@ -120,23 +77,6 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
     .unit-select[data-side="top"] .unit-menu {
       top: auto;
       bottom: calc(100% + var(--unit-dropdown-offset));
-    }
-
-    .unit-select .unit-menu-panel {
-      overflow: hidden;
-    }
-
-    .unit-select .unit-menu-head {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      background: rgba(255, 255, 255, .98);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-    }
-
-    .dark .unit-select .unit-menu-head {
-      background: rgba(2, 6, 23, .96);
     }
 
     .unit-select .unit-options {
@@ -173,32 +113,16 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
   @endif
 </head>
 
-<body class="font-sans antialiased">
-  <div class="public-page relative min-h-screen overflow-hidden bg-slate-50 pb-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-    <div aria-hidden="true" class="public-ambient pointer-events-none absolute inset-0">
-      <div class="absolute -top-24 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-blue-200/70 blur-3xl dark:bg-blue-900/30"></div>
-      <div class="absolute -bottom-28 -left-28 h-80 w-80 rounded-full bg-amber-200/70 blur-3xl dark:bg-amber-900/25"></div>
-      <div class="absolute top-1/3 -right-28 h-96 w-96 rounded-full bg-indigo-200/60 blur-3xl dark:bg-indigo-900/25"></div>
-    </div>
-
-    <div class="relative flex min-h-screen items-center justify-center p-4">
-      <div class="w-full max-w-xl">
-        <div class="mb-7 flex flex-col items-center text-center">
-          <h1 class="w-full max-w-sm">
-            <x-brand-logo :single-line="true" />
-          </h1>
-        </div>
-
-        <div class="public-card auth-gpu-safe-surface rounded-3xl bg-white/85 p-8 shadow-xl shadow-blue-200/40 ring-1 ring-slate-200/70 backdrop-blur dark:bg-slate-900/70 dark:ring-slate-800/70 dark:shadow-none sm:p-10">
-          <div class="mb-6 space-y-1 text-center">
-            <h2 class="text-2xl font-semibold tracking-tight">{{ __('Create a new account') }}</h2>
-            <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('Create an account to start managing tickets and team work.') }}</p>
+<body class="welcome-page antialiased">
+  <x-welcome-shell :welcome-url="$welcomeUrl">
+    <div class="welcome-panel welcome-panel--auth welcome-panel--register">
+      <div class="welcome-auth-form">
+          <div class="welcome-auth-heading">
+            <h1 id="welcome-title">{{ __('Create a new account') }}</h1>
+            <p class="welcome-intro">{{ __('Create an account to start managing tickets and team work.') }}</p>
           </div>
 
-          @php
-            $currentLocale = app()->getLocale() ?? config('app.locale', 'en');
-          @endphp
-          <form id="register-form" method="POST" action="{{ route('register.store', ['locale' => $currentLocale]) }}" class="space-y-5">
+          <form id="register-form" method="POST" action="{{ route('register.store', ['locale' => $currentLocale]) }}" class="space-y-4">
             @csrf
             @php
             $lockedDomain = '@kftd.co.id';
@@ -225,7 +149,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                   </svg>
                 </span>
                   <input id="username" type="text" name="username" value="{{ old('username') }}" required autocomplete="username"
-                  class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
+                  class="welcome-field pl-10" />
               </div>
               @error('username') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
@@ -241,7 +165,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                     </svg>
                   </span>
                   <input id="first_name" type="text" name="first_name" value="{{ old('first_name') }}" required autocomplete="given-name"
-                    class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
+                    class="welcome-field pl-10" />
                 </div>
                 @error('first_name') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
               </div>
@@ -256,7 +180,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                     </svg>
                   </span>
                   <input id="last_name" type="text" name="last_name" value="{{ old('last_name') }}" autocomplete="family-name"
-                    class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
+                    class="welcome-field pl-10" />
                 </div>
                 @error('last_name') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
               </div>
@@ -274,7 +198,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                 <input id="email" type="hidden" name="email" value="{{ ($oldEmailLocal ?? '') ? (($oldEmailLocal ?? '') . ($lockedDomain ?? '@kftd.co.id')) : '' }}" />
                 <input id="email_local" type="text" inputmode="email" autocapitalize="none" spellcheck="false" value="{{ $oldEmailLocal ?? '' }}" required autocomplete="username"
                   aria-label="{{ __('Email (without domain)') }}"
-                  class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 pr-28 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
+                  class="welcome-field pl-10 pr-28" />
                 <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-300">{{ $lockedDomain ?? '@kftd.co.id' }}</span>
               </div>
               @error('email') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
@@ -283,7 +207,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
             <div class="space-y-1">
               <label for="unitButton" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Unit/Plant') }}</label>
               <div class="unit-select relative" id="unitSelect" data-open="false" data-side="bottom">
-                <input id="unit" type="hidden" name="unit" value="{{ old('unit') }}" />
+                <input id="unit" type="hidden" name="unit" value="{{ $selectedUnit }}" />
                 <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-zinc-600 dark:text-zinc-300">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M4.5 20V6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5V20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
@@ -293,9 +217,9 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                 </span>
 
                 <button id="unitButton" type="button"
-                  class="w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 pr-10 text-left text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition hover:bg-white focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none dark:hover:bg-slate-950/55"
+                  class="welcome-field pl-10 pr-10 text-start"
                   aria-expanded="false" aria-controls="unitMenu">
-                  <span id="unitButtonLabel" class="{{ old('unit') ? '' : 'text-slate-500 dark:text-slate-400' }}">{{ old('unit') ?: __('Select Unit/Plant') }}</span>
+                  <span id="unitButtonLabel" class="{{ $selectedUnit ? '' : 'text-slate-500' }}">{{ $selectedUnitLabel ?: __('Select Unit/Plant') }}</span>
                 </button>
 
                 <span class="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center pr-3 text-zinc-600 dark:text-zinc-300">
@@ -305,8 +229,8 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                 </span>
 
                 <div id="unitMenu" inert
-                  class="unit-menu unit-menu-panel absolute left-0 right-0 z-30 rounded-2xl border border-slate-200 bg-white/95 shadow-xl shadow-slate-200/60 ring-1 ring-slate-200/60 backdrop-blur dark:border-slate-800 dark:bg-slate-950/85 dark:shadow-none">
-                  <div class="unit-menu-head rounded-t-2xl border-b border-slate-200/80 px-4 py-3 dark:border-slate-800/80">
+                  class="unit-menu absolute left-0 right-0 z-30">
+                  <div class="unit-menu-head px-4 py-3">
                     <p id="unitMenuLabel" class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Select Unit/Plant') }}</p>
                     <div role="tablist" aria-labelledby="unitMenuLabel" class="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
                       @foreach(['unit' => __('Unit'), 'plant' => __('Plant')] as $group => $label)
@@ -336,7 +260,7 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                         aria-label="{{ __('Search units') }}"
                         aria-controls="unitListbox"
                         placeholder="{{ __('Search units...') }}"
-                        class="unit-search-input w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 pl-9 text-sm text-slate-900 shadow-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100"
+                        class="welcome-field unit-search-input pl-9"
                       />
                     </div>
                   </div>
@@ -345,8 +269,8 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                       @foreach($unitGroups as $group => $options)
                         @foreach($options as $unit)
                         <button type="button" tabindex="-1" class="unit-option w-full px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none dark:text-slate-200 dark:hover:bg-slate-900/50 dark:focus:bg-slate-900/50 {{ $group === 'unit' ? '' : 'hidden' }}"
-                          data-unit-option="{{ $group }}" data-value="{{ $unit }}" role="option" aria-selected="{{ old('unit') === $unit ? 'true' : 'false' }}">
-                          {{ $unit }}
+                          data-unit-option="{{ $group }}" data-value="{{ $unit }}" role="option" aria-selected="{{ $selectedUnit === $unit ? 'true' : 'false' }}">
+                          {{ $group === 'plant' ? \Illuminate\Support\Str::upper($unit) : $unit }}
                         </button>
                         @endforeach
                       @endforeach
@@ -372,9 +296,9 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                     </svg>
                   </span>
                   <input id="password" type="password" name="password" required autocomplete="new-password"
-                    class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 pr-12 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
+                    class="welcome-field pl-10 pr-12" />
                   <button type="button"
-                    class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-zinc-600 transition hover:text-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-zinc-300 dark:hover:text-white"
+                    class="welcome-password-toggle"
                     data-password-toggle="password"
                     aria-label="{{ __('Show password') }}" aria-pressed="false" title="{{ __('Show password') }}">
                     <svg data-eye="closed" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -402,9 +326,9 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
                     </svg>
                   </span>
                   <input id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password"
-                    class="auth-input-stable w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 pl-10 pr-12 text-sm text-slate-900 shadow-sm shadow-slate-200/40 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-100 dark:shadow-none" />
+                    class="welcome-field pl-10 pr-12" />
                   <button type="button"
-                    class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-zinc-600 transition hover:text-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-zinc-300 dark:hover:text-white"
+                    class="welcome-password-toggle"
                     data-password-toggle="password_confirmation"
                     aria-label="{{ __('Show password') }}" aria-pressed="false" title="{{ __('Show password') }}">
                     <svg data-eye="closed" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -430,29 +354,26 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
             </div>
             @endif
 
-            <button type="submit"
-              class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-emerald-600/25 transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:opacity-70 dark:focus-visible:ring-offset-slate-900">
-              <span class="!text-white">{{ __('Register') }}</span>
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M15.5 21v-1.2a4.8 4.8 0 0 0-4.8-4.8H6.8A4.8 4.8 0 0 0 2 19.8V21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                <path d="M8.75 11.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                <path d="m16 13.5 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+            <button type="submit" class="welcome-action welcome-action--primary w-full">
+              {{ __('Register') }}
+              <i class="ri-user-add-line" aria-hidden="true"></i>
             </button>
-    <input type="hidden" name="g-recaptcha-response" id="g-recaptcha-response">
+            <input type="hidden" name="g-recaptcha-response" id="g-recaptcha-response">
           </form>
 
-          <div class="mt-6 flex flex-col items-center gap-3 text-center text-sm text-slate-600 dark:text-slate-300">
-            <a href="{{ route('welcome', ['locale' => $currentLocale]) }}" class="font-medium text-slate-700 underline-offset-4 hover:underline dark:text-slate-200">{{ __('Back to welcome page') }}</a>
+          <div class="welcome-auth-links">
             <p>
               {{ __('Already have an account?') }}
-              <a href="{{ route('login', ['locale' => $currentLocale]) }}" class="font-semibold text-blue-700 underline-offset-4 hover:underline dark:text-blue-300">{{ __('Log in here') }}</a>
+              <a href="{{ route('login', ['locale' => $currentLocale]) }}" class="welcome-auth-link">{{ __('Log in here') }}</a>
             </p>
+            <a href="{{ $welcomeUrl }}" class="welcome-auth-link">
+              <i class="ri-arrow-left-line" aria-hidden="true"></i> {{ __('Back to welcome page') }}
+            </a>
           </div>
-        </div>
       </div>
+      @include('partials.welcome-modules')
     </div>
-  </div>
+  </x-welcome-shell>
 
   <style>
     :root {
@@ -668,16 +589,16 @@ $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
       }
 
       function setSelectedValue(value) {
+        var selectedOption = options.find(function(optionButton) {
+          return optionButton.dataset.value === value;
+        });
         input.value = value || "";
         var hasValue = Boolean(value);
-        buttonLabel.textContent = hasValue ? value : @json(__('Select Unit/Plant'));
+        buttonLabel.textContent = selectedOption ? selectedOption.textContent.trim() : (value || @json(__('Select Unit/Plant')));
         buttonLabel.classList.toggle("text-slate-500", !hasValue);
-        buttonLabel.classList.toggle("dark:text-slate-400", !hasValue);
         options.forEach(function(optionButton) {
-          var selected = optionButton.getAttribute("data-value") === (value || "");
+          var selected = optionButton === selectedOption;
           optionButton.setAttribute("aria-selected", selected ? "true" : "false");
-          optionButton.classList.toggle("bg-slate-100", selected);
-          optionButton.classList.toggle("dark:bg-slate-900/60", selected);
         });
         if (clientError) clientError.classList.add("hidden");
       }

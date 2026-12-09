@@ -25,14 +25,7 @@
 @endphp
 
 <body class="welcome-page antialiased">
-    <header class="welcome-header">
-        <div class="welcome-brand">
-            <x-brand-logo :tagline="false" />
-        </div>
-        <p>{{ config('app.tagline') }}</p>
-    </header>
-
-    <main class="welcome-main" aria-labelledby="welcome-title">
+    <x-welcome-shell>
         @if($maintenanceEnabled)
             <aside class="welcome-notice welcome-notice--maintenance" aria-label="{{ __('Maintenance Mode') }}">
                 <i class="ri-lock-2-line" aria-hidden="true"></i>
@@ -87,40 +80,9 @@
                 </div>
             </div>
 
-            <ul class="welcome-modules" role="list">
-                <li class="welcome-module">
-                    <i class="ri-ticket-2-line" aria-hidden="true"></i>
-                    <div>
-                        <span>{{ __('Ticket') }}</span>
-                        <p>{{ __('Track requests and follow-ups.') }}</p>
-                    </div>
-                </li>
-                <li class="welcome-module">
-                    <i class="ri-task-line" aria-hidden="true"></i>
-                    <div>
-                        <span>{{ __('Task') }}</span>
-                        <p>{{ __('Assign work and track deadlines.') }}</p>
-                    </div>
-                </li>
-                <li class="welcome-module">
-                    <i class="ri-folder-3-line" aria-hidden="true"></i>
-                    <div>
-                        <span>{{ __('Project') }}</span>
-                        <p>{{ __('Plan projects and monitor progress.') }}</p>
-                    </div>
-                </li>
-            </ul>
+            @include('partials.welcome-modules')
         </div>
-    </main>
-
-    <footer class="welcome-footer">
-        <p>
-            &copy; 2026
-            <a href="https://kftd.co.id/" target="_blank" rel="noopener">Kimia Farma Trading &amp; Distribution</a>.
-            {{ __('All rights reserved.') }}
-        </p>
-        <p>Made by IT KFTD</p>
-    </footer>
+    </x-welcome-shell>
 
     @livewireScripts
 </body>
