@@ -14,6 +14,7 @@ use App\Services\WorkItemNotifier;
 use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
 use App\Support\UserUnitOptions;
+use App\Support\SlaClock;
 use App\Support\WorkflowStatus;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -1071,6 +1072,8 @@ class TicketController extends Controller
     {
         $status = WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW);
         $tz = config('app.timezone');
+        [, $completedAt] = SlaClock::dates($ticket, 'ticket');
+        $sla = $ticket->sla;
 
         $requesterName = $this->userDisplayName($ticket->requester);
         $agentName = $this->userDisplayName($ticket->agent);
@@ -1108,12 +1111,13 @@ class TicketController extends Controller
             'reason' => $ticket->reason,
             'letter_no' => $ticket->letter_no,
             'due_display' => $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
+            'completed_display' => $this->formatDate($completedAt, 'd M Y H:i', $tz),
             'worked_on_display' => $this->workedOnDisplay($ticket, $tz),
             'feedback_rating' => $ticket->feedback_rating !== null ? (int) $ticket->feedback_rating : null,
             'created_display' => $this->formatDate($ticket->created_at, 'd M Y H:i', $tz),
             'updated_display' => $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
-            'sla' => $ticket->sla,
-            'sla_label' => $this->formatSlaLabel($ticket->sla),
+            'sla' => $sla,
+            'sla_label' => $this->formatSlaLabel($sla),
             'requester' => $requesterName ? [
                 'name' => $requesterName,
             ] : null,

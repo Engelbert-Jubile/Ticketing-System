@@ -1,14 +1,18 @@
 <template>
-  <div class="mx-auto max-w-7xl space-y-5 px-4 py-6">
+  <div class="mx-auto max-w-7xl space-y-5 px-4 py-6" :class="{ 'ticket-report': kind === 'ticket' }">
     <Head :title="heading" />
     <header class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-bold">{{ heading }}</h1>
       <div class="flex flex-wrap items-center gap-2">
         <Link v-if="reportLinks?.toggleArchive" :href="reportLinks.toggleArchive"
-          class="rounded-lg border px-4 py-2 text-sm font-semibold dark:border-slate-700">
+          class="report-button report-button--archive rounded-lg border px-4 py-2 text-sm font-semibold dark:border-slate-700">
+          <span class="material-icons" aria-hidden="true">{{ archived ? 'arrow_back' : 'delete_outline' }}</span>
           {{ archived ? $t('Kembali ke Laporan Tiket') : $t('Tiket Dihapus') }}
         </Link>
-        <a :href="downloadUrl" class="rounded-lg border px-4 py-2 text-sm font-semibold dark:border-slate-700">{{ $t('Unduh PDF') }}</a>
+        <a :href="downloadUrl" class="report-button report-button--download rounded-lg border px-4 py-2 text-sm font-semibold dark:border-slate-700">
+          <span v-if="kind === 'ticket'" class="material-icons" aria-hidden="true">file_download</span>
+          {{ $t('Unduh PDF') }}
+        </a>
       </div>
     </header>
     <form class="grid gap-3 rounded-2xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end" @submit.prevent="apply">
@@ -49,8 +53,11 @@
               <th scope="col" class="px-4 py-3">Status</th>
               <th v-if="kind !== 'project'" scope="col" class="px-4 py-3">{{ $t('Prioritas') }}</th>
               <th scope="col" class="px-4 py-3">{{ $t('Deadline') }}</th>
-              <th v-if="kind === 'ticket'" scope="col" class="px-4 py-3">{{ $t('Mulai dikerjakan') }}</th>
-              <th scope="col" class="px-4 py-3">{{ $t('Dibuat') }}</th>
+              <template v-if="kind === 'ticket'">
+                <th scope="col" class="px-4 py-3">{{ $t('Selesai') }}</th>
+                <th scope="col" class="px-4 py-3">SLA</th>
+              </template>
+              <th v-else scope="col" class="px-4 py-3">{{ $t('Dibuat') }}</th>
               <th v-if="kind === 'ticket'" scope="col" class="px-4 py-3">{{ $t('Penilaian') }}</th>
               <th v-if="!archived" scope="col" class="px-4 py-3">{{ $t('Aksi') }}</th>
             </tr>
@@ -62,8 +69,14 @@
               <td class="whitespace-nowrap px-4 py-3"><StatusPill :status="item.status" :label="item.status_label" size="sm" /></td>
               <td v-if="kind !== 'project'" class="px-4 py-3 capitalize">{{ item.priority ? $t(formatStatusLabel(item.priority)) : '—' }}</td>
               <td class="whitespace-nowrap px-4 py-3">{{ item.due_display || '—' }}</td>
-              <td v-if="kind === 'ticket'" class="whitespace-nowrap px-4 py-3">{{ item.worked_on_display || '—' }}</td>
-              <td class="whitespace-nowrap px-4 py-3">{{ item.created_display || '—' }}</td>
+              <template v-if="kind === 'ticket'">
+                <td class="whitespace-nowrap px-4 py-3">{{ item.completed_display || '—' }}</td>
+                <td class="whitespace-nowrap px-4 py-3">
+                  <span v-if="item.sla_label" class="report-sla" :class="`report-sla--${item.sla}`">{{ item.sla_label }}</span>
+                  <span v-else>—</span>
+                </td>
+              </template>
+              <td v-else class="whitespace-nowrap px-4 py-3">{{ item.created_display || '—' }}</td>
               <td v-if="kind === 'ticket'" class="whitespace-nowrap px-4 py-3">
                 <Link v-if="item.feedback_rating != null || item.status === 'done'" :href="item.links.show + '#ticket-review'"
                   :aria-label="item.feedback_rating != null ? $t(':count dari 5 bintang', { count: item.feedback_rating }) : undefined"
@@ -77,11 +90,17 @@
                 </Link>
                 <span v-else>—</span>
               </td>
-              <td v-if="!archived" class="space-x-3 whitespace-nowrap px-4 py-3">
-                <Link v-if="item.links.edit" class="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
-                  :href="item.links.edit">{{ $t('Edit') }}</Link>
-                <button v-if="item.links.delete" type="button" class="font-medium text-rose-700 hover:underline dark:text-rose-300"
-                  @click="remove(item)">{{ $t('Hapus') }}</button>
+              <td v-if="!archived" class="whitespace-nowrap px-4 py-3" :class="kind === 'ticket' ? 'space-x-1.5' : 'space-x-3'">
+                <Link v-if="item.links.edit" :href="item.links.edit"
+                  class="report-button report-button--edit font-medium text-indigo-700 hover:underline dark:text-indigo-300">
+                  <span v-if="kind === 'ticket'" class="material-icons" aria-hidden="true">edit</span>
+                  {{ $t('Edit') }}
+                </Link>
+                <button v-if="item.links.delete" type="button" @click="remove(item)"
+                  class="report-button report-button--delete font-medium text-rose-700 hover:underline dark:text-rose-300">
+                  <span v-if="kind === 'ticket'" class="material-icons" aria-hidden="true">delete_outline</span>
+                  {{ $t('Hapus') }}
+                </button>
               </td>
             </tr>
             <tr v-if="!items.data.length">
@@ -221,3 +240,51 @@ function deleteTicket() {
     })
 }
 </script>
+
+<style scoped>
+.ticket-report .report-button {
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors hover:no-underline
+    focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600
+    dark:focus-visible:outline-indigo-300;
+}
+
+.ticket-report .report-button .material-icons {
+  @apply text-base leading-none;
+}
+
+.ticket-report .report-button--archive {
+  @apply min-h-10 border-slate-300 bg-white text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-100
+    dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-500 dark:hover:bg-slate-700;
+}
+
+.ticket-report .report-button--download {
+  @apply min-h-10 border-indigo-600 bg-indigo-600 text-white shadow-sm hover:border-indigo-700 hover:bg-indigo-700
+    dark:border-indigo-500 dark:hover:border-indigo-400;
+}
+
+.ticket-report :is(.report-button--edit, .report-button--delete) {
+  @apply min-h-8 gap-1 rounded-lg border px-2 text-xs font-semibold;
+}
+
+.ticket-report .report-button--edit {
+  @apply border-indigo-200 bg-indigo-50 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-100
+    dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-900;
+}
+
+.ticket-report .report-button--delete {
+  @apply border-rose-200 bg-rose-50 text-rose-700 hover:border-rose-400 hover:bg-rose-100 focus-visible:outline-rose-600
+    dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200 dark:hover:border-rose-600 dark:hover:bg-rose-900 dark:focus-visible:outline-rose-300;
+}
+
+.report-sla {
+  @apply inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold;
+}
+
+.report-sla--ontime {
+  @apply border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200;
+}
+
+.report-sla--late {
+  @apply border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200;
+}
+</style>
