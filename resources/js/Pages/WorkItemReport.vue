@@ -72,7 +72,8 @@
               <template v-if="kind === 'ticket'">
                 <td class="whitespace-nowrap px-4 py-3">{{ item.completed_display || '—' }}</td>
                 <td class="whitespace-nowrap px-4 py-3">
-                  <span v-if="item.sla_label" class="report-sla" :class="`report-sla--${item.sla}`">{{ item.sla_label }}</span>
+                  <span v-if="item.sla_label" class="status-pill status-pill--sm" data-variant="sla"
+                    :class="`report-sla--${item.sla}`">{{ item.sla_label }}</span>
                   <span v-else>—</span>
                 </td>
               </template>
@@ -276,15 +277,33 @@ function deleteTicket() {
     dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200 dark:hover:border-rose-600 dark:hover:bg-rose-900 dark:focus-visible:outline-rose-300;
 }
 
-.report-sla {
-  @apply inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold;
-}
-
 .report-sla--ontime {
-  @apply border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200;
+  --pill-bg: theme('colors.emerald.50');
+  --pill-color: theme('colors.emerald.800');
+  --pill-hover-bg: theme('colors.emerald.100');
+  --pill-hover-color: var(--pill-color);
+  --pill-ring: theme('colors.emerald.200');
 }
 
 .report-sla--late {
-  @apply border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200;
+  --pill-bg: theme('colors.rose.50');
+  --pill-color: theme('colors.rose.800');
+  --pill-hover-bg: theme('colors.rose.100');
+  --pill-hover-color: var(--pill-color);
+  --pill-ring: theme('colors.rose.200');
+}
+
+.dark .report-sla--ontime {
+  --pill-bg: theme('colors.emerald.950');
+  --pill-color: theme('colors.emerald.200');
+  --pill-hover-bg: theme('colors.emerald.900');
+  --pill-ring: theme('colors.emerald.700');
+}
+
+.dark .report-sla--late {
+  --pill-bg: theme('colors.rose.950');
+  --pill-color: theme('colors.rose.200');
+  --pill-hover-bg: theme('colors.rose.900');
+  --pill-ring: theme('colors.rose.700');
 }
 </style>
