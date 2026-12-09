@@ -189,8 +189,8 @@
             <div ref="picCardRef" class="relative overflow-visible rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Penanggung Jawab Utama") }}</p>
-                  <p class="text-xs text-slate-400">{{ $t('Select the primary assignee from any Unit/Plant.') }}</p>
+                  <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t('Assigned Users') }}</p>
+                  <p class="text-xs text-slate-400">{{ $t('Pilih satu atau lebih pengguna dari Unit/Plant mana pun.') }}</p>
                 </div>
                 <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {{ picSelections.length ? $t(':count PIC dipilih', { count: picSelections.length }) : $t("Belum ada pilihan") }}
@@ -277,7 +277,7 @@
             <div class="rounded-xl border border-emerald-200/60 bg-white p-3 dark:border-emerald-500/30 dark:bg-slate-900">
               <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-200">
                 <span class="material-icons text-base">verified_user</span>
-                <span>PIC ({{ selectedPicDetails.length }})</span>
+                <span>{{ $t('Assigned Users') }} ({{ selectedPicDetails.length }})</span>
               </div>
               <div class="flex flex-wrap gap-1">
                 <span
