@@ -1,0 +1,298 @@
+.welcome-page {
+    --welcome-ink: #182341;
+    --welcome-muted: #526078;
+    --welcome-line: #dce2ec;
+    --welcome-navy: #202e64;
+    --welcome-accent: #ffc188;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding-inline: clamp(1rem, 5vw, 4rem);
+    background: #f4f6fa;
+    color: var(--welcome-ink);
+    font-family: Inter, system-ui, sans-serif;
+}
+
+.welcome-header,
+.welcome-main,
+.welcome-footer {
+    width: min(100%, 66rem);
+    margin-inline: auto;
+}
+
+.welcome-header,
+.welcome-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
+    padding-block: 1.375rem;
+    color: var(--welcome-muted);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.welcome-header {
+    border-bottom: 1px solid var(--welcome-line);
+}
+
+.welcome-brand {
+    flex: 0 0 9.5rem;
+    line-height: 0;
+}
+
+.welcome-main {
+    display: grid;
+    align-content: center;
+    gap: 0.75rem;
+    padding-block: clamp(1.5rem, 7vh, 5rem);
+}
+
+.welcome-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--welcome-line);
+    border-radius: 0.625rem;
+    background: #fff;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.welcome-notice--maintenance {
+    border-color: #e6c8a6;
+    background: #fff7ec;
+}
+
+.welcome-notice > i {
+    font-size: 1.125rem;
+    line-height: 1.35;
+}
+
+.welcome-notice__time {
+    margin-top: 0.25rem;
+    color: var(--welcome-muted);
+    font-size: 0.8125rem;
+}
+
+.welcome-panel {
+    display: grid;
+    grid-template-columns: 1.08fr 1fr;
+    overflow: hidden;
+    border: 1px solid var(--welcome-line);
+    border-radius: 1.125rem;
+    background: #fff;
+    box-shadow: 0 16px 45px -36px #1c2e57;
+}
+
+.welcome-sign-in {
+    display: grid;
+    align-content: center;
+    gap: 2rem;
+    padding: clamp(2rem, 6vw, 4.75rem);
+}
+
+.welcome-sign-in h1 {
+    max-width: 13ch;
+    font-size: clamp(2.125rem, 4.4vw, 3.5rem);
+    font-weight: 700;
+    line-height: 1.04;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+}
+
+.welcome-intro {
+    margin-top: 1rem;
+    color: var(--welcome-muted);
+    font-size: 1rem;
+    line-height: 1.5;
+}
+
+.welcome-actions {
+    display: grid;
+    gap: 0.625rem;
+    max-width: 21rem;
+}
+
+.welcome-action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3rem;
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--welcome-line);
+    border-radius: 0.5rem;
+    color: var(--welcome-navy);
+    text-align: start;
+    font-size: 0.9375rem;
+    font-weight: 700;
+}
+
+.welcome-action i {
+    font-size: 1.125rem;
+}
+
+.welcome-action--primary {
+    border-color: var(--welcome-navy);
+    background: var(--welcome-navy);
+    color: #fff;
+}
+
+.welcome-action[href]:hover {
+    border-color: #aab7d2;
+    background: #f1f4fb;
+}
+
+.welcome-action--primary[href]:hover {
+    border-color: #303f7e;
+    background: #303f7e;
+}
+
+.welcome-action:disabled {
+    background: #eff2f7;
+    color: var(--welcome-muted);
+    cursor: not-allowed;
+}
+
+.welcome-maintenance-note {
+    color: var(--welcome-muted);
+    font-size: 0.8125rem;
+}
+
+.welcome-page a:focus-visible {
+    outline: 2px solid #3955a0;
+    outline-offset: 3px;
+}
+
+.welcome-modules {
+    --welcome-grid-line: rgb(255 255 255 / 0.075);
+    display: grid;
+    align-content: center;
+    margin: 0;
+    padding: clamp(1.75rem, 5vw, 4.25rem);
+    background-color: var(--welcome-navy);
+    background-image:
+        linear-gradient(90deg, var(--welcome-grid-line) 1px, transparent 1px),
+        linear-gradient(var(--welcome-grid-line) 1px, transparent 1px);
+    background-position: center;
+    background-size: 2rem 2rem;
+}
+
+.welcome-module {
+    display: grid;
+    grid-template-columns: 2.875rem minmax(0, 1fr);
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    border: 1px solid #445285;
+    background: #27376d;
+}
+
+.welcome-module:first-child {
+    border-radius: 0.75rem 0.75rem 0 0;
+}
+
+.welcome-module:last-child {
+    border-radius: 0 0 0.75rem 0.75rem;
+}
+
+.welcome-module + .welcome-module {
+    border-top: 0;
+}
+
+.welcome-module > i {
+    display: grid;
+    place-items: center;
+    width: 2.875rem;
+    height: 2.875rem;
+    border: 1px solid #4d5a8a;
+    border-radius: 0.5rem;
+    background: #202e60;
+    color: var(--welcome-accent);
+    font-size: 1.375rem;
+}
+
+.welcome-module span {
+    display: block;
+    color: #fff;
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.welcome-module p {
+    margin-top: 0.2rem;
+    color: #dde4f8;
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+.welcome-footer {
+    border-top: 1px solid var(--welcome-line);
+}
+
+.welcome-footer a {
+    color: var(--welcome-navy);
+    text-underline-offset: 0.2em;
+}
+
+.welcome-footer a:hover {
+    text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .welcome-panel {
+        animation: welcome-enter 360ms ease-out;
+    }
+
+    .welcome-action {
+        transition: background-color 160ms ease, border-color 160ms ease;
+    }
+
+    .welcome-action--primary i {
+        transition: transform 160ms ease;
+    }
+
+    .welcome-action--primary:is(:hover, :focus-visible) i {
+        transform: translateX(0.1875rem);
+    }
+}
+
+@keyframes welcome-enter {
+    from { opacity: 0; transform: translateY(0.375rem); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 46rem) {
+    .welcome-header,
+    .welcome-footer {
+        align-items: flex-start;
+        flex-direction: column;
+        padding-block: 1rem;
+    }
+
+    .welcome-brand {
+        flex: auto;
+        width: 8rem;
+    }
+
+    .welcome-main {
+        padding-block: 1.5rem;
+    }
+
+    .welcome-panel {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .welcome-sign-in,
+    .welcome-modules {
+        padding: clamp(1.125rem, 5vw, 2rem);
+    }
+
+    .welcome-actions {
+        max-width: none;
+    }
+}
