@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto max-w-7xl space-y-5 px-4 py-6" :class="{ 'ticket-report': kind === 'ticket' }">
+  <div class="work-item-report mx-auto max-w-7xl space-y-5 px-4 py-6">
     <Head :title="heading" />
     <header class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-bold">{{ heading }}</h1>
@@ -40,13 +40,10 @@
       </div>
     </dl>
     <div class="rounded-2xl border bg-white dark:border-slate-700 dark:bg-slate-900">
-      <div :key="items.current_page" class="overflow-x-auto rounded-t-2xl"
-        :class="{ 'max-h-[min(55dvh,36rem)] overflow-y-auto': kind === 'ticket' }"
-        :tabindex="kind === 'ticket' ? 0 : undefined" :role="kind === 'ticket' ? 'region' : undefined"
-        :aria-label="kind === 'ticket' ? heading : undefined">
+      <div :key="items.current_page" class="max-h-[min(55dvh,36rem)] overflow-auto rounded-t-2xl"
+        tabindex="0" role="region" :aria-label="heading">
         <table class="w-full text-left text-sm">
-          <thead class="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-            :class="{ 'sticky top-0 z-10': kind === 'ticket' }">
+          <thead class="sticky top-0 z-10 bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <tr>
               <th scope="col" class="px-4 py-3">{{ $t('Nomor') }}</th>
               <th scope="col" class="px-4 py-3">{{ $t('Judul') }}</th>
@@ -93,15 +90,15 @@
                 <span v-else-if="item.status === 'done'" class="text-slate-500 dark:text-slate-400">{{ $t('Belum dinilai') }}</span>
                 <span v-else>—</span>
               </td>
-              <td v-if="!archived" class="whitespace-nowrap px-4 py-3" :class="kind === 'ticket' ? 'space-x-1.5' : 'space-x-3'">
+              <td v-if="!archived" class="space-x-1.5 whitespace-nowrap px-4 py-3">
                 <Link v-if="item.links.edit" :href="item.links.edit"
                   class="report-button report-button--edit font-medium text-indigo-700 hover:underline dark:text-indigo-300">
-                  <span v-if="kind === 'ticket'" class="material-icons" aria-hidden="true">edit</span>
+                  <span class="material-icons" aria-hidden="true">edit</span>
                   {{ $t('Edit') }}
                 </Link>
                 <button v-if="item.links.delete" type="button" @click="remove(item)"
                   class="report-button report-button--delete font-medium text-rose-700 hover:underline dark:text-rose-300">
-                  <span v-if="kind === 'ticket'" class="material-icons" aria-hidden="true">delete_outline</span>
+                  <span class="material-icons" aria-hidden="true">delete_outline</span>
                   {{ $t('Hapus') }}
                 </button>
               </td>
@@ -245,31 +242,31 @@ function deleteTicket() {
 </script>
 
 <style scoped>
-.ticket-report .report-button {
+.work-item-report .report-button {
   @apply inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors hover:no-underline
     focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600
     dark:focus-visible:outline-indigo-300;
 }
 
-.ticket-report .report-button .material-icons {
+.work-item-report .report-button .material-icons {
   @apply text-base leading-none;
 }
 
-.ticket-report .report-button--archive {
+.work-item-report .report-button--archive {
   @apply min-h-10 border-slate-300 bg-white text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-100
     dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-500 dark:hover:bg-slate-700;
 }
 
-.ticket-report :is(.report-button--edit, .report-button--delete) {
+.work-item-report :is(.report-button--edit, .report-button--delete) {
   @apply min-h-8 gap-1 rounded-lg border px-2 text-xs font-semibold;
 }
 
-.ticket-report .report-button--edit {
+.work-item-report .report-button--edit {
   @apply border-indigo-200 bg-indigo-50 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-100
     dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-900;
 }
 
-.ticket-report .report-button--delete {
+.work-item-report .report-button--delete {
   @apply border-rose-200 bg-rose-50 text-rose-700 hover:border-rose-400 hover:bg-rose-100 focus-visible:outline-rose-600
     dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200 dark:hover:border-rose-600 dark:hover:bg-rose-900 dark:focus-visible:outline-rose-300;
 }

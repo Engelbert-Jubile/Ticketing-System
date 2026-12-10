@@ -32,7 +32,7 @@
             <div class="flex shrink-0 flex-wrap items-center gap-2">
               <button v-if="item.can_update_status" type="button" class="primary" @click="openStatus(item)"><span class="material-icons text-lg" aria-hidden="true">published_with_changes</span>{{ $t('Update Status') }}</button>
               <Link v-if="item.detail_url" :href="item.detail_url" :aria-label="$t(&quot;Lihat alur dan riwayat: &quot;) + item.title" class="secondary"><span class="material-icons text-lg" aria-hidden="true">route</span>{{ $t("Lihat alur & riwayat") }}</Link>
-              <Link v-else :href="item.related_url" class="secondary">{{ $t("Lihat Ticket") }}</Link>
+              <Link v-else-if="item.related_url" :href="item.related_url" class="secondary">{{ $t('Lihat detail') }}</Link>
               <Link v-if="!isTicketView && item.can_update_workflow" :href="item.workflow_url" class="secondary">{{ $t("Workflow") }}</Link>
               <button v-if="item.can_reject" type="button" class="secondary !text-rose-700 dark:!text-rose-300"
                 @click="openStatus(item, true)">{{ $t('Tolak') }}</button>
@@ -84,9 +84,9 @@ const page = usePage(); const notice = ref(null); const loading = ref(false)
 const isTicketView = computed(() => props.filters.type === 'ticket')
 const workspaceLabel = computed(() => uiText({ ticket: 'Ticket', task: 'Task', project: 'Project' }[props.filters.type]))
 const metrics = computed(() => [
-  { label: uiText(isTicketView.value ? 'Total Data' : 'Proses terpantau'), value: props.summary.total, icon: 'inventory_2', status: 'new' },
-  { label: uiText(isTicketView.value ? 'In Progress' : 'Proses berjalan'), value: props.summary.in_progress, icon: 'pending_actions', status: 'in_progress' },
-  { label: uiText(isTicketView.value ? 'Done' : 'Proses selesai'), value: props.summary.completed, icon: 'task_alt', status: 'done' },
+  { label: uiText('Total Data'), value: props.summary.total, icon: 'inventory_2', status: 'new' },
+  { label: uiText('In Progress'), value: props.summary.in_progress, icon: 'pending_actions', status: 'in_progress' },
+  { label: uiText('Done'), value: props.summary.completed, icon: 'task_alt', status: 'done' },
 ])
 const statusOptions = computed(() => [
   { value: '', label: uiText('Semua tahap') },

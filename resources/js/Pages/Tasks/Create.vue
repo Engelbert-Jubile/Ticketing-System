@@ -1,42 +1,31 @@
 <template>
-  <div class="mx-auto max-w-6xl space-y-6 px-4 py-8 pb-28 lg:px-6">
+  <div class="mx-auto max-w-5xl space-y-6 px-4 py-6 pt-8 lg:px-6 lg:pt-10">
     <header class="space-y-1">
-      <h1 class="text-3xl font-semibold text-slate-900 dark:text-slate-100">{{ $t("Buat Task Baru") }}</h1>
+      <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t("nav.createTask") }}</h1>
       <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Lengkapi informasi task, tentukan penanggung jawab, dan tambahkan lampiran jika diperlukan.") }}</p>
     </header>
     <DraftNotice :draft="draft" />
 
     <form class="space-y-6" @submit.prevent="handleSubmit">
-      <nav class="wizard">
-        <ol class="wizard__list">
-          <li
-            v-for="(step, index) in steps"
-            :key="step.key"
-            class="wizard__item"
-            :class="{ 'is-active': index === currentStep, 'is-completed': index < currentStep }"
-          >
-            <button type="button" class="wizard__button" @click="goToStep(index)">
-              <span class="wizard__indicator">{{ index + 1 }}</span>
-              <span class="wizard__label">{{ step.label }}</span>
-            </button>
-            <span v-if="index < steps.length - 1" class="wizard__divider"></span>
-          </li>
-        </ol>
-      </nav>
+      <WorkItemStepper :steps="steps" :current="currentStep" :disabled="form.processing || descriptionImageProcessing" @select="selectStep" />
 
       <section v-show="showStep('info')" class="rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
         <h2 class="section-title">{{ $t("Informasi Utama") }}</h2>
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <label class="field-label" for="title">{{ $t("Judul Task") }}</label>
+            <label class="field-label" for="title">{{ $t("Judul Task") }} <span class="text-rose-600" aria-hidden="true">*</span></label>
             <input
               id="title"
               v-model="form.title"
               type="text"
+              maxlength="255"
+              aria-required="true"
+              :aria-invalid="Boolean(form.errors.title)"
+              :aria-describedby="form.errors.title ? 'task-title-error' : undefined"
               class="field-input"
               :placeholder="$t(&quot;Contoh: Implementasi modul autentikasi&quot;)"
             />
-            <p v-if="form.errors.title" class="field-error">{{ form.errors.title }}</p>
+            <p v-if="form.errors.title" id="task-title-error" role="alert" class="field-error">{{ form.errors.title }}</p>
           </div>
           <div>
             <label class="field-label">Status</label>
@@ -337,9 +326,9 @@
             <p v-if="form.errors.start_at || form.errors.start_date" class="field-error">{{ form.errors.start_at || form.errors.start_date }}</p>
           </div>
           <div>
-            <label class="field-label"> {{ $t("Selesai") }}</label>
+            <label class="field-label">{{ $t("Tenggat") }}</label>
             <DatePickerFlatpickr v-model="form.end_at" :config="dateConfig" :placeholder="$t(&quot;Pilih tanggal & waktu&quot;)" />
-            <p v-if="form.errors.end_at || form.errors.end_date || form.errors.due_at" class="field-error">{{ form.errors.end_at || form.errors.end_date || form.errors.due_at }}</p>
+            <p v-if="form.errors.end_at || form.errors.end_date || form.errors.due_at" role="alert" class="field-error">{{ form.errors.end_at || form.errors.end_date || form.errors.due_at }}</p>
           </div>
         </div>
 
@@ -347,7 +336,26 @@
       </section>
 
       <section v-show="showStep('attachments')" class="rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
-        <h2 class="section-title">{{ $t("Lampiran") }}</h2>
+        <h2 class="section-title">{{ $t('Ringkasan Task') }}</h2>
+        <dl class="mb-5 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/70 sm:grid-cols-2">
+          <div>
+            <dt class="field-label">{{ $t('Judul Task') }}</dt>
+            <dd class="break-words">{{ form.title.trim() || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="field-label">{{ $t('Prioritas') }}</dt>
+            <dd>{{ priorityOptions.find(option => option.value === form.priority)?.label ?? '—' }}</dd>
+          </div>
+          <div>
+            <dt class="field-label">{{ $t('Penugasan') }}</dt>
+            <dd class="break-words">{{ assignmentSummary || $t('Belum ditentukan') }}</dd>
+          </div>
+          <div>
+            <dt class="field-label">{{ $t('Tenggat') }}</dt>
+            <dd>{{ form.end_at || $t('Belum ditentukan') }}</dd>
+          </div>
+        </dl>
+        <h3 class="section-title">{{ $t("Lampiran") }}</h3>
         <div class="mt-3 space-y-2">
           <div>
             <label class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ $t("Jenis File") }}</label>
@@ -378,15 +386,21 @@
             </div>
           </div>
         </div>
-        <p v-if="uploaderDisabled" class="field-error text-amber-600">{{ $t("Pilih jenis file terlebih dahulu sebelum mengunggah.") }}</p>
         <p v-if="form.errors.attachments" class="field-error">{{ form.errors.attachments }}</p>
         <p v-if="uploadError" class="field-error">{{ uploadError }}</p>
       </section>
 
       <div class="flex flex-wrap items-center justify-end gap-3">
+        <button v-if="currentStep > 0" type="button"
+          class="mr-auto inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+          :disabled="form.processing" @click="selectStep(currentStep - 1)">
+          <span class="material-icons !text-base" aria-hidden="true">arrow_back</span>
+          {{ $t('Sebelumnya') }}
+        </button>
         <button
           type="button"
           class="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm text-slate-600 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+          :disabled="form.processing || descriptionImageProcessing"
           @click="resetForm"
         >
           {{ $t("Reset") }}
@@ -396,7 +410,7 @@
         </SaveButton>
         <button v-else
           type="submit"
-          class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/30 transition hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-70"
+          class="btn-filter-apply inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-70"
           :disabled="form.processing || descriptionImageProcessing"
         >
           <span class="material-icons text-base" v-if="form.processing">hourglass_top</span>
@@ -413,6 +427,7 @@ import { translateUi as uiText } from '../../i18n'
 
 import { useFormDraft } from '@/composables/useFormDraft';
 import DraftNotice from '@/Components/DraftNotice.vue';
+import WorkItemStepper from '@/Components/WorkItemStepper.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import resolveRoute from '@/utils/resolveRoute';
@@ -432,9 +447,9 @@ const props = defineProps({
 });
 
 const steps = [
-  { key: 'info', label: uiText("Informasi Utama") },
-  { key: 'assignment', label: uiText("Penugasan & Timeline") },
-  { key: 'attachments', label: uiText("Lampiran") },
+  { key: 'info', label: 'Informasi Utama' },
+  { key: 'assignment', label: 'Penugasan & Timeline' },
+  { key: 'attachments', label: 'Ringkasan & lampiran' },
 ];
 
 const stepFieldGroups = {
@@ -557,6 +572,8 @@ const selectedAdditionalDetails = computed(() => {
     .map(id => lookup.get(String(normalizeSelectionId(id))))
     .filter(Boolean);
 });
+const assignmentSummary = computed(() => [...new Set([...selectedAssigneeDetails.value, ...selectedAdditionalDetails.value]
+  .map(person => person.name || person.label))].filter(Boolean).join(', '));
 const isAssigneeSelected = id => assigneeSelections.value
   .map(normalizeSelectionId)
   .includes(normalizeSelectionId(id));
@@ -607,9 +624,24 @@ function goToStep(index) {
   currentStep.value = Math.min(Math.max(index, 0), steps.length - 1);
 }
 
-function nextStep() {
-  if (!isLastStep.value) {
-    goToStep(currentStep.value + 1);
+function validateThrough(stepIndex) {
+  form.clearErrors('title', 'end_at', 'end_date', 'due_at');
+  if (!form.title.trim()) {
+    form.setError('title', uiText('Judul wajib diisi.'));
+    goToStep(0);
+    return false;
+  }
+  if (stepIndex >= 1 && form.start_at && form.end_at && form.end_at < form.start_at) {
+    form.setError('end_at', uiText('Waktu selesai tidak boleh sebelum waktu mulai.'));
+    goToStep(1);
+    return false;
+  }
+  return true;
+}
+
+function selectStep(index) {
+  if (index <= currentStep.value || validateThrough(index - 1)) {
+    goToStep(index);
   }
 }
 
@@ -878,6 +910,7 @@ onBeforeUnmount(() => {
 function resetForm() {
   draft.clear();
   form.reset();
+  form.clearErrors();
   form.status = props.defaults.status ?? 'new';
   form.priority = props.defaults.priority ?? 'normal';
   form.assignees = [];
@@ -903,13 +936,13 @@ function resetForm() {
 }
 
 function handleSubmit() {
-  if (descriptionImageProcessing.value) return;
+  if (form.processing || descriptionImageProcessing.value) return;
   if (!isLastStep.value) {
-    nextStep();
+    selectStep(currentStep.value + 1);
     return;
   }
 
-  submitForm();
+  if (validateThrough(currentStep.value)) submitForm();
 }
 
 function submitForm() {
@@ -933,7 +966,7 @@ function submitForm() {
       if (stepKey) {
         const idx = steps.findIndex(step => step.key === stepKey);
         if (idx !== -1) {
-          currentStep.value = idx;
+          goToStep(idx);
         }
       }
     },
@@ -1017,106 +1050,4 @@ function formatRequesterLabel(option) {
   font-size: inherit;
 }
 
-
-.wizard {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 1rem;
-  overflow-x: auto;
-}
-
-.wizard__list {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.wizard__item {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  color: #64748b;
-}
-
-.wizard__button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4rem;
-  background: transparent;
-  border: none;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-
-.wizard__button:hover {
-  color: #2563eb;
-}
-
-.wizard__indicator {
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(148, 163, 184, 0.3);
-  color: #2563eb;
-  font-weight: 600;
-  transition: all 0.2s ease;
-}
-
-.wizard__label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-  text-align: center;
-}
-
-.wizard__divider {
-  flex: 1;
-  height: 2px;
-  min-width: 28px;
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 999px;
-}
-
-.wizard__item.is-active .wizard__indicator {
-  background: linear-gradient(120deg, #2563eb 0%, #4338ca 100%);
-  color: #fff;
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.24);
-}
-
-.wizard__item.is-completed .wizard__indicator {
-  background: #2563eb;
-  color: #fff;
-}
-
-.wizard__item.is-completed .wizard__divider {
-  background: #2563eb;
-}
-
-.wizard__button:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 3px;
-}
-
-.dark .wizard__item {
-  color: #cbd5f5;
-}
-
-.dark .wizard__indicator {
-  background: rgba(148, 163, 184, 0.18);
-  color: #93c5fd;
-}
-
-.dark .wizard__divider {
-  background: rgba(148, 163, 184, 0.25);
-}
 </style>

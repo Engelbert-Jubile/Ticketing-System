@@ -94,6 +94,7 @@ class HandleInertiaRequests extends Middleware
                     'preferred_locale' => $user->preferred_locale ?? null,
                     'roles' => $this->resolveRoles($user),
                     'is_super_admin' => RoleHelpers::userIsSuperAdmin($user),
+                    'can_view_workflows' => $user->can('view workflows'),
                 ] : null,
             ],
             'notifications' => $user ? $this->mapNotifications($user) : [

@@ -60,10 +60,8 @@ final class TaskController extends Controller
         $filters['type'] = 'task';
         $filters['status'] = $filters['status'] ?? '';
         $filters['active_work'] = true;
-        return Inertia::render('Search/Results', [
-            'heading' => __('Task sedang dikerjakan'),
-            'endpoint' => 'tasks.on-progress',
-            'personal' => false, 'filters' => $filters,
+        return Inertia::render('Tasks/OnProgress', [
+            'filters' => $filters,
             'statuses' => WorkflowStatus::labels(),
             'results' => app(\App\Services\WorkListService::class)->fetch($request->user(), $filters),
         ]);
@@ -401,6 +399,8 @@ final class TaskController extends Controller
             'due_date' => ['nullable', 'string'],
             'due_time' => ['nullable', 'string'],
             'due_at' => ['nullable', 'string'],
+            'start_at' => ['nullable', 'date'],
+            'end_at' => ['nullable', 'date', Rule::when($request->filled('start_at'), 'after_or_equal:start_at')],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
         ]);

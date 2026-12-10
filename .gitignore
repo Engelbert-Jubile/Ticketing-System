@@ -111,6 +111,8 @@ resources/js/Components/*
 !resources/js/Components/BrandLogo.vue
 !resources/js/Components/SaveButton.vue
 !resources/js/Components/FlashNotifications.vue
+!resources/js/Components/WorkItemProgress.vue
+!resources/js/Components/WorkItemStepper.vue
 !resources/js/composables/
 !resources/js/composables/useFormDraft.js
 !resources/js/utils/

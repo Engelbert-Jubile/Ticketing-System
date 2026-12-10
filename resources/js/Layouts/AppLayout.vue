@@ -99,7 +99,7 @@
           </div>
         </div>
         <nav
-          v-if="activeWorkspaceTab"
+          v-if="workspaceTabs.length"
           class="mx-auto mb-4 flex w-fit max-w-full flex-wrap justify-center gap-1 rounded-xl border border-slate-200 bg-white/80 p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900/60"
           :aria-label="t(workspaces[workspaceOnPage].portal)"
         >
@@ -280,10 +280,15 @@ const workspaces = {
 }
 const isWorkspaceDashboard = computed(() => page.component === 'Dashboard/Index')
 const isUnitReport = computed(() => page.component === 'UnitReports/Index')
+const isWorkflowEditor = computed(() => ['Workflows/Form', 'Workflows/Show'].includes(page.component))
 const workspaceOnPage = computed(() => {
   if (page.component === 'ServerRoomTemperature') return null
   if (isUnitReport.value) return page.props.reportWorkspace + 's'
   if (isWorkspaceDashboard.value) return page.props.workspace + 's'
+  if (isWorkflowEditor.value) {
+    const module = (page.props.workflow?.entity_type ?? page.props.initialType) + 's'
+    if (Object.hasOwn(workspaces, module)) return module
+  }
   const [, area, module] = currentPath.value.split('/')
   if (Object.hasOwn(workspaces, area)) return area
   if (area === 'dashboard' && Object.hasOwn(workspaces, module)) return module
@@ -299,11 +304,12 @@ const workspaceTabs = computed(() => {
     { key: 'report', label: 'nav.ticketsReport', icon: 'bar_chart', route: module + '.report' },
     { key: 'workflows', label: 'nav.workflows', icon: 'account_tree', route: module === 'tickets' ? 'workflows.index' : module + '.workflows.index' },
     { key: 'sla-reports', label: 'nav.slaReports', icon: 'schedule', route: module === 'tickets' ? 'dashboard.sla' : module + '.sla.index' },
-  ]
+  ].filter(tab => tab.key !== 'workflows' || authUser.value?.can_view_workflows !== false)
 })
 const activeWorkspaceTab = computed(() => {
   const tabs = workspaceTabs.value
   if (!tabs.length) return ''
+  if (isWorkflowEditor.value) return 'workflows'
   return tabs.find(tab => {
     const target = resolveRoute(tab.route, { locale: activeLocale.value }, false)
     if (!target.startsWith('/')) return false

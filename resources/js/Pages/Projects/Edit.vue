@@ -1,15 +1,14 @@
 <template>
-  <div class="project-edit">
+  <div class="project-edit" :class="{ 'project-create': isCreate }">
     <div class="edit-shell">
       <header class="edit-header">
         <div class="edit-header__left">
           <div>
-            <p class="edit-breadcrumb">{{ breadcrumbLabel }}</p>
             <h1>{{ titleLabel }}</h1>
             <p class="edit-subtitle">{{ subtitleLabel }}</p>
           </div>
         </div>
-        <aside class="edit-header__right">
+        <aside v-if="!isCreate" class="edit-header__right">
           <StatusPill :status="form.status || 'new'" :label="statusDisplay" size="lg" />
           <StatusPill :status="project.status_id || 'status-id'" :label="`Status ID: ${project.status_id || '-'}`" size="sm" />
         </aside>
@@ -17,22 +16,7 @@
     <DraftNotice v-if="isCreate" :draft="draft" />
 
       <form class="edit-form" @submit.prevent="handleSubmit">
-        <nav class="wizard">
-          <ol class="wizard__list">
-            <li
-              v-for="(step, index) in steps"
-              :key="step.key"
-              class="wizard__item"
-              :class="{ 'is-active': index === currentStep, 'is-completed': index < currentStep }"
-            >
-              <button type="button" class="wizard__button" @click="goToStep(index)">
-                <span class="wizard__indicator">{{ index + 1 }}</span>
-                <span class="wizard__label">{{ step.label }}</span>
-              </button>
-              <span v-if="index < steps.length - 1" class="wizard__divider"></span>
-            </li>
-          </ol>
-        </nav>
+        <WorkItemStepper :steps="steps" :current="currentStep" :disabled="form.processing || descriptionImageProcessing" @select="selectStep" />
         <section v-if="mountedSteps.overview" v-show="showStep('overview')" class="panel" :class="{ 'panel--inactive': !showStep('overview') }">
           <div class="panel-title">
             <div class="panel-icon primary">
@@ -45,13 +29,17 @@
           </div>
           <div class="panel-grid">
             <div class="panel-field col-span-2">
-              <label>{{ $t("Judul Project") }}</label>
-              <input v-model="form.title" type="text" :placeholder="$t(&quot;Contoh: Implementasi Dashboard Analytics&quot;)" />
-              <p v-if="form.errors.title" class="field-error">{{ form.errors.title }}</p>
+              <label for="project-title">{{ $t("Judul Project") }} <span class="text-rose-600" aria-hidden="true">*</span></label>
+              <input id="project-title" v-model="form.title" type="text" maxlength="150" aria-required="true"
+                :aria-invalid="Boolean(form.errors.title)" :aria-describedby="form.errors.title ? 'project-title-error' : undefined"
+                :placeholder="$t(&quot;Contoh: Implementasi Dashboard Analytics&quot;)" />
+              <p v-if="form.errors.title" id="project-title-error" role="alert" class="field-error">{{ form.errors.title }}</p>
             </div>
             <div class="panel-field">
-              <label>{{ $t("Nomor Project") }}</label>
-              <input v-model="form.project_no" type="text" maxlength="20" placeholder="PRJ-2025-001" />
+              <label for="project-number">{{ $t("Nomor Project") }}</label>
+              <input id="project-number" v-model="form.project_no" type="text" maxlength="20"
+                :aria-describedby="isCreate ? 'project-number-hint' : undefined" />
+              <p v-if="isCreate" id="project-number-hint" class="field-hint">{{ $t('Nomor dibuat otomatis jika dikosongkan.') }}</p>
               <p v-if="form.errors.project_no" class="field-error">{{ form.errors.project_no }}</p>
             </div>
             <div class="panel-field">
@@ -88,13 +76,13 @@
             </div>
             <div class="panel-field">
               <label>{{ $t("Mulai Project") }}</label>
-              <DatePickerFlatpickr v-model="form.start_date" :config="dateTimeConfig" placeholder="dd/mm/yyyy hh:mm" />
+              <DatePickerFlatpickr v-model="form.start_date" :config="isCreate ? dateConfig : dateTimeConfig" :placeholder="isCreate ? 'dd/mm/yyyy' : 'dd/mm/yyyy hh:mm'" />
               <p v-if="form.errors.start_date" class="field-error">{{ form.errors.start_date }}</p>
             </div>
             <div class="panel-field">
               <label>{{ $t("Selesai Project") }}</label>
-              <DatePickerFlatpickr v-model="form.end_date" :config="dateTimeConfig" placeholder="dd/mm/yyyy hh:mm" />
-              <p v-if="form.errors.end_date" class="field-error">{{ form.errors.end_date }}</p>
+              <DatePickerFlatpickr v-model="form.end_date" :config="isCreate ? dateConfig : dateTimeConfig" :placeholder="isCreate ? 'dd/mm/yyyy' : 'dd/mm/yyyy hh:mm'" />
+              <p v-if="form.errors.end_date" role="alert" class="field-error">{{ form.errors.end_date }}</p>
             </div>
             <div class="panel-field panel-field--full timeline-hint text-xs text-slate-400">
               {{ $t("Pastikan tanggal selesai berada setelah tanggal mulai. Kosongkan jika jadwal belum ditentukan.") }}
@@ -112,6 +100,7 @@
               <p>{{ $t(isCreate ? 'Kelola agent dan PIC yang terlibat.' : 'Manage project assignees.') }}</p>
             </div>
           </div>
+          <p v-if="teamError" role="alert" class="field-error mb-4">{{ teamError }}</p>
           <div class="grid gap-6" :class="{ 'lg:grid-cols-2': isCreate }">
             <div v-if="isCreate" ref="agentCardRef" class="relative z-20 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
               <div class="flex items-start justify-between gap-3">
@@ -215,6 +204,9 @@
                   <input
                     v-model="member.position"
                     type="text"
+                    maxlength="30"
+                    :aria-required="isCreate || undefined"
+                    :aria-invalid="Boolean(projectPicError(member, 'position'))"
                     class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                     :placeholder="$t(&quot;Contoh: Project Manager&quot;)"
                   />
@@ -337,6 +329,9 @@
                   <input
                     v-model="member.position"
                     type="text"
+                    maxlength="30"
+                    :aria-required="isCreate || undefined"
+                    :aria-invalid="Boolean(projectPicError(member, 'position'))"
                     class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                     :placeholder="$t(&quot;Contoh: Project Manager&quot;)"
                   />
@@ -713,7 +708,33 @@
           </div>
         </section>
 
+        <section v-if="isCreate && isLastStep" class="panel" aria-labelledby="project-summary">
+          <h2 id="project-summary" class="text-base font-semibold">{{ $t('Ringkasan Project') }}</h2>
+          <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt class="font-semibold">{{ $t('Judul Project') }}</dt>
+              <dd class="break-words">{{ form.title.trim() || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">{{ $t('Nomor Project') }}</dt>
+              <dd>{{ form.project_no?.trim() || $t('Dibuat otomatis') }}</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">{{ $t('Timeline') }}</dt>
+              <dd>{{ form.start_date || '—' }} → {{ form.end_date || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">PIC</dt>
+              <dd class="break-words">{{ selectedPicDetails.map(person => person.label).join(', ') || '—' }}</dd>
+            </div>
+          </dl>
+        </section>
+
         <footer class="edit-actions">
+          <button v-if="currentStep > 0" type="button" class="btn-secondary mr-auto" :disabled="form.processing" @click="selectStep(currentStep - 1)">
+            <span class="material-icons" aria-hidden="true">arrow_back</span>
+            {{ $t('Sebelumnya') }}
+          </button>
           <Link :href="meta.backUrl || route('projects.report')" class="btn-secondary">
             <span class="material-icons">close</span>
             {{ $t("Batal") }}
@@ -721,7 +742,7 @@
           <SaveButton v-if="isLastStep" type="submit" :processing="form.processing" :disabled="descriptionImageProcessing">
             {{ primaryButtonLabel }}
           </SaveButton>
-          <button v-else type="submit" class="btn-primary" :disabled="form.processing || descriptionImageProcessing">
+          <button v-else type="submit" class="btn-filter-apply inline-flex items-center gap-2" :disabled="form.processing || descriptionImageProcessing">
             <span class="material-icons" v-if="form.processing">hourglass_top</span>
             <span class="material-icons" v-else>{{ primaryButtonIcon }}</span>
             {{ primaryButtonLabel }}
@@ -737,6 +758,8 @@ import { translateUi as uiText } from '../../i18n'
 
 import { useFormDraft } from '@/composables/useFormDraft';
 import DraftNotice from '@/Components/DraftNotice.vue';
+import StatusPill from '@/Components/StatusPill.vue';
+import WorkItemStepper from '@/Components/WorkItemStepper.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
@@ -753,11 +776,11 @@ const props = defineProps({
 });
 
 const steps = [
-  { key: 'overview', label: uiText("Informasi Utama") },
-  { key: 'timeline', label: uiText("Deskripsi & Timeline") },
-  { key: 'team', label: 'Tim & Action Plan' },
-  { key: 'budget', label: 'Budget & Risiko' },
-  { key: 'deliverables', label: uiText("Deliverables & Lampiran") },
+  { key: 'overview', label: 'Informasi Utama' },
+  { key: 'timeline', label: 'Deskripsi & Timeline' },
+  { key: 'team', label: 'Tim & Rencana Aksi' },
+  { key: 'budget', label: 'Anggaran & Risiko' },
+  { key: 'deliverables', label: 'Deliverables & Lampiran' },
 ];
 
 const stepFieldPrefixes = {
@@ -880,8 +903,7 @@ function ensureStepMounted(key) {
   }
 }
 
-const breadcrumbLabel = computed(() => (isCreate.value ? uiText("Project � Buat") : uiText("Project � Ubah")));
-const titleLabel = computed(() => (isCreate.value ? uiText("Buat Project") : 'Edit Project'));
+const titleLabel = computed(() => (isCreate.value ? uiText('nav.createProject') : uiText('Edit Project')));
 const subtitleLabel = computed(() => (
   isCreate.value
     ? uiText("Lengkapi informasi project baru sebelum dipublikasikan.")
@@ -1514,9 +1536,46 @@ function goToStep(index) {
   currentStep.value = nextIndex;
 }
 
-function nextStep() {
-  if (!isLastStep.value) {
-    goToStep(currentStep.value + 1);
+function validateThrough(stepIndex) {
+  form.clearErrors('title', 'end_date', 'project_pics');
+  if (!form.title.trim()) {
+    form.setError('title', uiText('Judul wajib diisi.'));
+    goToStep(0);
+    return false;
+  }
+  const start = toIsoDate(form.start_date);
+  const end = toIsoDate(form.end_date);
+  if (stepIndex >= 1 && start && end && end < start) {
+    form.setError('end_date', uiText('Waktu selesai tidak boleh sebelum waktu mulai.'));
+    goToStep(1);
+    return false;
+  }
+  if (stepIndex >= 2) {
+    const positionErrors = Object.keys(form.errors)
+      .filter(key => key.startsWith('project_pics.') && key.endsWith('.position'));
+    if (positionErrors.length) form.clearErrors(...positionErrors);
+    if (!picMembers.value.some(member => member.user_id)) {
+      form.setError('project_pics', uiText('Minimal satu PIC wajib dipilih untuk project.'));
+      goToStep(2);
+      return false;
+    }
+    const roleErrors = Object.fromEntries(form.project_pics.flatMap((member, index) =>
+      member.user_id && !member.position?.trim()
+        ? [[`project_pics.${index}.position`, uiText('Peran wajib diisi.')]]
+        : []
+    ));
+    if (Object.keys(roleErrors).length) {
+      form.setError({ ...roleErrors, project_pics: uiText('Isi peran setiap anggota yang dipilih.') });
+      goToStep(2);
+      return false;
+    }
+  }
+  return true;
+}
+
+function selectStep(index) {
+  if (!isCreate.value || index <= currentStep.value || validateThrough(index - 1)) {
+    goToStep(index);
   }
 }
 
@@ -1537,12 +1596,12 @@ function focusFirstError(errors) {
 }
 
 function handleSubmit() {
-  if (descriptionImageProcessing.value) return;
+  if (form.processing || descriptionImageProcessing.value) return;
   if (!isLastStep.value) {
-    nextStep();
+    selectStep(currentStep.value + 1);
     return;
   }
-  submitForm();
+  if (!isCreate.value || validateThrough(currentStep.value)) submitForm();
 }
 
 function resetFormState() {
@@ -1604,6 +1663,22 @@ function submitForm() {
   padding: 0 1.25rem 4rem;
 }
 
+.project-create {
+  padding-top: 2rem;
+}
+
+.project-create .edit-shell {
+  max-width: 64rem;
+}
+
+.project-create .edit-header {
+  margin-bottom: 1.5rem;
+}
+
+.project-create .edit-header h1 {
+  font-size: 1.5rem;
+}
+
 .edit-header {
   display: flex;
   flex-wrap: wrap;
@@ -1636,14 +1711,6 @@ function submitForm() {
   border-color: #93c5fd;
 }
 
-
-.edit-breadcrumb {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #64748b;
-  margin-bottom: 0.25rem;
-}
 
 .edit-header h1 {
   font-size: 2rem;
@@ -2045,101 +2112,12 @@ function submitForm() {
 
 .edit-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 1rem;
   margin-top: 0.25rem;
 }
 
-.wizard {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 1.75rem;
-  overflow-x: auto;
-}
-
-.wizard__list {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.wizard__item {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  color: #64748b;
-}
-
-.wizard__button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4rem;
-  background: transparent;
-  border: none;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-
-.wizard__button:hover {
-  color: #1d4ed8;
-}
-
-.wizard__indicator {
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(148, 163, 184, 0.3);
-  color: #1d4ed8;
-  font-weight: 600;
-  transition: all 0.2s ease;
-}
-
-.wizard__label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  white-space: nowrap;
-  text-align: center;
-}
-
-.wizard__divider {
-  flex: 1;
-  height: 2px;
-  min-width: 32px;
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 999px;
-}
-
-.wizard__item.is-active .wizard__indicator {
-  background: linear-gradient(120deg, #2563eb 0%, #4338ca 100%);
-  color: #fff;
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.24);
-}
-
-.wizard__item.is-completed .wizard__indicator {
-  background: #2563eb;
-  color: #fff;
-}
-
-.wizard__item.is-completed .wizard__divider {
-  background: #2563eb;
-}
-
-.wizard__button:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 3px;
-}
-
-.btn-primary,
 .btn-secondary {
   display: inline-flex;
   align-items: center;
@@ -2159,31 +2137,6 @@ function submitForm() {
 
 .btn-secondary:hover {
   background: rgba(15, 23, 42, 0.09);
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #2563eb, #7c3aed);
-  color: #fff;
-  box-shadow: 0 20px 35px -18px rgba(59, 130, 246, 0.6);
-}
-
-.btn-primary:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.dark .wizard__item {
-  color: #cbd5f5;
-}
-
-.dark .wizard__indicator {
-  background: rgba(148, 163, 184, 0.18);
-  color: #93c5fd;
-}
-
-.dark .wizard__divider {
-  background: rgba(148, 163, 184, 0.25);
 }
 
 .fade-enter-active,
@@ -2286,10 +2239,6 @@ function submitForm() {
   background: rgba(51, 65, 85, 0.8);
 }
 
-.dark .btn-primary {
-  box-shadow: 0 25px 40px -20px rgba(79, 70, 229, 0.55);
-}
-
 .dark .edit-header h1 {
   color: #e2e8f0;
 }
@@ -2317,10 +2266,6 @@ function submitForm() {
 .dark .card-row {
   background: rgba(30, 41, 59, 0.4);
   border-color: rgba(148, 163, 184, 0.2);
-}
-
-.dark .edit-breadcrumb {
-  color: #94a3b8;
 }
 
 .dark .field-hint {

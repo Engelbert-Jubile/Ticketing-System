@@ -16,6 +16,7 @@ class WorkListService
     public function fetch(User $viewer, array $filters, bool $personal = false)
     {
         $queries = [];
+        $includeDescription = $filters['active_work'] ?? false;
         foreach (['ticket', 'task', 'project'] as $type) {
             if (($filters['type'] ?? '') && $filters['type'] !== $type) {
                 continue;
@@ -85,7 +86,11 @@ class WorkListService
             }
             $slug = $type === 'ticket' ? 'NULL' : 'public_slug';
             $priority = $type === 'project' ? 'NULL' : 'priority';
-            $queries[] = $query->selectRaw("id, '{$type}' AS type, {$number} AS number, title, status, {$priority} AS priority, {$due} AS due_at, updated_at, {$slug} AS slug", $dueBindings)->toBase();
+            $query->selectRaw("id, '{$type}' AS type, {$number} AS number, title, status, {$priority} AS priority, {$due} AS due_at, updated_at, {$slug} AS slug", $dueBindings);
+            if ($includeDescription) {
+                $query->addSelect('description');
+            }
+            $queries[] = $query->toBase();
         }
         $union = array_shift($queries);
         foreach ($queries as $query) {
@@ -95,9 +100,13 @@ class WorkListService
         return DB::query()->fromSub($union, 'work_items')
             ->orderByRaw('CASE WHEN due_at IS NULL THEN 1 ELSE 0 END')->orderBy('due_at')
             ->orderByDesc('updated_at')->orderBy('type')->orderBy('id')
-            ->paginate(20)->withQueryString()->through(function ($row) {
+            ->paginate(20)->withQueryString()->through(function ($row) use ($includeDescription) {
                 $row->status = WorkflowStatus::normalize($row->status);
                 $row->status_label = WorkflowStatus::label($row->status);
+                if ($includeDescription) {
+                    $row->description = strip_tags((string) $row->description);
+                    $row->updated_diff = $row->updated_at ? \Illuminate\Support\Carbon::parse($row->updated_at)->diffForHumans() : null;
+                }
                 $locale = app()->getLocale();
                 $row->url = match ($row->type) {
                     'task' => $row->slug ? route('tasks.show', ['locale' => $locale, 'taskSlug' => $row->slug]) : route('tasks.show.legacy', ['locale' => $locale, 'task' => $row->id]),

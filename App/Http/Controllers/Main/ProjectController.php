@@ -74,7 +74,7 @@ class ProjectController extends Controller
         $actor = $request->user();
 
         $projectsQuery = Project::query()
-            ->select(['id', 'title', 'status', 'status_id', 'project_no', 'end_date', 'updated_at'])
+            ->select(['id', 'public_slug', 'title', 'description', 'status', 'status_id', 'project_no', 'end_date', 'updated_at'])
             ->whereIn('status', $statusScope);
 
         $projectsQuery = UnitVisibility::scopeProjects($projectsQuery, $actor);
@@ -406,7 +406,7 @@ class ProjectController extends Controller
             'title' => $validated['title'],
             'status' => $workflowStatus,
             'status_id' => $projectStatusId,
-            'project_no' => $validated['project_no'] ?: $this->generateProjectNo(),
+            'project_no' => ($validated['project_no'] ?? null) ?: $this->generateProjectNo(),
             'start_date' => $this->parseDate($validated['start_date'] ?? data_get($validated, 'timeline.start')),
             'end_date' => $this->parseDate($validated['end_date'] ?? data_get($validated, 'timeline.end')),
             'created_by' => auth()->id(),
@@ -1068,6 +1068,7 @@ class ProjectController extends Controller
             'id' => $project->id,
             'slug' => $project->public_slug,
             'title' => $project->title,
+            'description' => strip_tags((string) $project->description),
             'project_no' => $project->project_no,
             'status' => $status,
             'status_label' => WorkflowStatus::label($status),
