@@ -7,7 +7,7 @@
     <title>{{ config('app.browser_title') }}</title>
 
     @vite(['resources/css/app.css', 'resources/css/public.css'])
-    @livewireStyles
+    @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
     @include('partials.browser-icons')
 </head>
 <body class="bg-gray-100 dark:bg-gray-900 flex items-center justify-center min-h-screen">
@@ -23,5 +23,5 @@
         @endif
     </main>
 
-    @livewireScripts(['navigate' => false])</body>
+    @livewireScripts(['navigate' => false, 'nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])</body>
 </html>

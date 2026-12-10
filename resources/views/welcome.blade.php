@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="{{ asset('fonts/remixicon/remixicon.css') }}">
 
     @vite(['resources/css/app.css', 'resources/css/public.css'])
-    @livewireStyles
+    @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
 </head>
 
 @php
@@ -84,7 +84,7 @@
         </div>
     </x-welcome-shell>
 
-    @livewireScripts
+    @livewireScripts(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
 </body>
 
 </html>

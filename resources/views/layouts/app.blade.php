@@ -410,7 +410,7 @@
   </style>
 
   @vite(['resources/css/app.css','resources/css/animations.css','resources/js/app.js','resources/js/legacy-entry.js'])
-  @livewireStyles
+  @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ asset('fonts/remixicon/remixicon.css') }}">
   <link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
@@ -637,7 +637,7 @@
     </main>
   </div>
 
-  @livewireScripts
+  @livewireScripts(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
   <script nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
   document.addEventListener('click', function (e) {
     const el = e.target.closest('[data-confirm]');

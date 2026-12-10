@@ -23,6 +23,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->use([
             \Illuminate\Http\Middleware\HandleCors::class,
             \App\Http\Middleware\TrustProxies::class,
+            \App\Http\Middleware\SecurityHeaders::class,
             \Illuminate\Http\Middleware\ValidatePostSize::class,
             \App\Http\Middleware\PreventRequestsDuringMaintenance::class,
             \Illuminate\Foundation\Http\Middleware\TrimStrings::class,

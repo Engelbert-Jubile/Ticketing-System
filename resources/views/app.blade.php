@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     @routes(nonce: $cspNonce ?? request()->attributes->get('csp_nonce'))
     @vite(['resources/js/app.js'])
-    @livewireStyles
+    @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
     @stack('styles')
     @inertiaHead
   </head>
@@ -22,6 +22,6 @@
 
     @stack('modals')
     @stack('scripts')
-    @livewireScripts
+    @livewireScripts(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
   </body>
 </html>

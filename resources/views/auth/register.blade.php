@@ -43,7 +43,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
 
   <link rel="stylesheet" href="{{ asset('fonts/remixicon/remixicon.css') }}">
   @vite(['resources/css/app.css', 'resources/css/public.css'])
-  @livewireStyles
+  @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
   <style>
     .unit-select {
       --unit-dropdown-offset: .5rem;
@@ -872,7 +872,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
     })();
   </script>
 
-  @livewireScripts
+  @livewireScripts(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
 </body>
 
 </html>

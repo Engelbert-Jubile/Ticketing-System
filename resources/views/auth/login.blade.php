@@ -20,7 +20,7 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
 
   <link rel="stylesheet" href="{{ asset('fonts/remixicon/remixicon.css') }}">
   @vite(['resources/css/app.css', 'resources/css/public.css'])
-  @livewireStyles
+  @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
   @if ($recaptcha->isEnabled())
     <script nonce="{{ $nonce }}" src="https://www.google.com/recaptcha/api.js?render={{ $recaptcha->siteKey() }}" async defer></script>
   @endif

@@ -36,9 +36,10 @@
 <IfModule mod_headers.c>
     # DO NOT set CSP here (handled by Laravel middleware with nonce)
 
+    Header onsuccess unset X-Content-Type-Options
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "DENY"
-    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header onsuccess unset Referrer-Policy
+    Header always setifempty Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
-    Header always set Strict-Transport-Security "max-age=15552000"
 </IfModule>

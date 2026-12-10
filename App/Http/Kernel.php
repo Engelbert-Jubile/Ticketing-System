@@ -6,7 +6,7 @@ use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\EnsureEmailIsVerified as EnsureEmailIsVerifiedMiddleware;
 use App\Http\Middleware\EnsureSuperAdmin;
-use App\Http\Middleware\EnsureStrictTransportSecurity;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SetLocaleFromUrl;
 use App\Http\Middleware\CheckMaintenanceMode;
@@ -39,6 +39,7 @@ class Kernel extends HttpKernel
     protected $middleware = [
         // urutan aman & umum
         TrustProxies::class,
+        SecurityHeaders::class,
         PreventRequestsDuringMaintenance::class,
         EncryptCookies::class,
         AddQueuedCookiesToResponse::class,
@@ -46,7 +47,6 @@ class Kernel extends HttpKernel
         ShareErrorsFromSession::class,
         VerifyCsrfToken::class,
         SubstituteBindings::class,
-        EnsureStrictTransportSecurity::class,
         CheckMaintenanceMode::class,
 	\App\Http\Middleware\ContentSecurityPolicy::class,
 

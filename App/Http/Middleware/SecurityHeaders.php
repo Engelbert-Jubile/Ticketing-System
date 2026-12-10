@@ -4,18 +4,20 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
-class EnsureStrictTransportSecurity
+class SecurityHeaders
 {
-    public function handle(Request $request, Closure $next)
+    public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
 
-        if (! config('security.hsts.enabled')) {
-            return $response;
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        if (! $response->headers->has('Referrer-Policy')) {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         }
 
-        if (! $request->secure()) {
+        if (! $request->isSecure() || ! config('security.hsts.enabled')) {
             return $response;
         }
 
