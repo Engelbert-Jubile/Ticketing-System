@@ -7,7 +7,7 @@
     <DraftNotice :draft="draft" />
 
     <form class="space-y-6" @submit.prevent="handleSubmit">
-      <WorkItemStepper :steps="steps" :current="currentStep" :disabled="form.processing || descriptionImageProcessing" @select="selectStep" />
+      <WorkItemStepper :steps="steps" :current="currentStep" :disabled="form.processing || descriptionImageProcessing" @select="goToStep" />
 
       <section v-show="showStep('info')" class="rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
         <h2 class="section-title">{{ $t("Informasi Utama") }}</h2>
@@ -393,7 +393,7 @@
       <div class="flex flex-wrap items-center justify-end gap-3">
         <button v-if="currentStep > 0" type="button"
           class="mr-auto inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
-          :disabled="form.processing" @click="selectStep(currentStep - 1)">
+          :disabled="form.processing" @click="goToStep(currentStep - 1)">
           <span class="material-icons !text-base" aria-hidden="true">arrow_back</span>
           {{ $t('Sebelumnya') }}
         </button>
@@ -624,25 +624,19 @@ function goToStep(index) {
   currentStep.value = Math.min(Math.max(index, 0), steps.length - 1);
 }
 
-function validateThrough(stepIndex) {
+function validateForm() {
   form.clearErrors('title', 'end_at', 'end_date', 'due_at');
   if (!form.title.trim()) {
     form.setError('title', uiText('Judul wajib diisi.'));
     goToStep(0);
     return false;
   }
-  if (stepIndex >= 1 && form.start_at && form.end_at && form.end_at < form.start_at) {
+  if (form.start_at && form.end_at && form.end_at < form.start_at) {
     form.setError('end_at', uiText('Waktu selesai tidak boleh sebelum waktu mulai.'));
     goToStep(1);
     return false;
   }
   return true;
-}
-
-function selectStep(index) {
-  if (index <= currentStep.value || validateThrough(index - 1)) {
-    goToStep(index);
-  }
 }
 
 function toggleRequesterDropdown() {
@@ -938,11 +932,11 @@ function resetForm() {
 function handleSubmit() {
   if (form.processing || descriptionImageProcessing.value) return;
   if (!isLastStep.value) {
-    selectStep(currentStep.value + 1);
+    goToStep(currentStep.value + 1);
     return;
   }
 
-  if (validateThrough(currentStep.value)) submitForm();
+  if (validateForm()) submitForm();
 }
 
 function submitForm() {

@@ -16,7 +16,7 @@
     <DraftNotice v-if="isCreate" :draft="draft" />
 
       <form class="edit-form" @submit.prevent="handleSubmit">
-        <WorkItemStepper :steps="steps" :current="currentStep" :disabled="form.processing || descriptionImageProcessing" @select="selectStep" />
+        <WorkItemStepper :steps="steps" :current="currentStep" :disabled="form.processing || descriptionImageProcessing" @select="goToStep" />
         <section v-if="mountedSteps.overview" v-show="showStep('overview')" class="panel" :class="{ 'panel--inactive': !showStep('overview') }">
           <div class="panel-title">
             <div class="panel-icon primary">
@@ -731,7 +731,7 @@
         </section>
 
         <footer class="edit-actions">
-          <button v-if="currentStep > 0" type="button" class="btn-secondary mr-auto" :disabled="form.processing" @click="selectStep(currentStep - 1)">
+          <button v-if="currentStep > 0" type="button" class="btn-secondary mr-auto" :disabled="form.processing" @click="goToStep(currentStep - 1)">
             <span class="material-icons" aria-hidden="true">arrow_back</span>
             {{ $t('Sebelumnya') }}
           </button>
@@ -1536,7 +1536,7 @@ function goToStep(index) {
   currentStep.value = nextIndex;
 }
 
-function validateThrough(stepIndex) {
+function validateForm() {
   form.clearErrors('title', 'end_date', 'project_pics');
   if (!form.title.trim()) {
     form.setError('title', uiText('Judul wajib diisi.'));
@@ -1545,38 +1545,30 @@ function validateThrough(stepIndex) {
   }
   const start = toIsoDate(form.start_date);
   const end = toIsoDate(form.end_date);
-  if (stepIndex >= 1 && start && end && end < start) {
+  if (start && end && end < start) {
     form.setError('end_date', uiText('Waktu selesai tidak boleh sebelum waktu mulai.'));
     goToStep(1);
     return false;
   }
-  if (stepIndex >= 2) {
-    const positionErrors = Object.keys(form.errors)
-      .filter(key => key.startsWith('project_pics.') && key.endsWith('.position'));
-    if (positionErrors.length) form.clearErrors(...positionErrors);
-    if (!picMembers.value.some(member => member.user_id)) {
-      form.setError('project_pics', uiText('Minimal satu PIC wajib dipilih untuk project.'));
-      goToStep(2);
-      return false;
-    }
-    const roleErrors = Object.fromEntries(form.project_pics.flatMap((member, index) =>
-      member.user_id && !member.position?.trim()
-        ? [[`project_pics.${index}.position`, uiText('Peran wajib diisi.')]]
-        : []
-    ));
-    if (Object.keys(roleErrors).length) {
-      form.setError({ ...roleErrors, project_pics: uiText('Isi peran setiap anggota yang dipilih.') });
-      goToStep(2);
-      return false;
-    }
+  const positionErrors = Object.keys(form.errors)
+    .filter(key => key.startsWith('project_pics.') && key.endsWith('.position'));
+  if (positionErrors.length) form.clearErrors(...positionErrors);
+  if (!picMembers.value.some(member => member.user_id)) {
+    form.setError('project_pics', uiText('Minimal satu PIC wajib dipilih untuk project.'));
+    goToStep(2);
+    return false;
+  }
+  const roleErrors = Object.fromEntries(form.project_pics.flatMap((member, index) =>
+    member.user_id && !member.position?.trim()
+      ? [[`project_pics.${index}.position`, uiText('Peran wajib diisi.')]]
+      : []
+  ));
+  if (Object.keys(roleErrors).length) {
+    form.setError({ ...roleErrors, project_pics: uiText('Isi peran setiap anggota yang dipilih.') });
+    goToStep(2);
+    return false;
   }
   return true;
-}
-
-function selectStep(index) {
-  if (!isCreate.value || index <= currentStep.value || validateThrough(index - 1)) {
-    goToStep(index);
-  }
 }
 
 function focusFirstError(errors) {
@@ -1598,10 +1590,10 @@ function focusFirstError(errors) {
 function handleSubmit() {
   if (form.processing || descriptionImageProcessing.value) return;
   if (!isLastStep.value) {
-    selectStep(currentStep.value + 1);
+    goToStep(currentStep.value + 1);
     return;
   }
-  if (!isCreate.value || validateThrough(currentStep.value)) submitForm();
+  if (!isCreate.value || validateForm()) submitForm();
 }
 
 function resetFormState() {
