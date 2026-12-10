@@ -1,5 +1,5 @@
 <template>
-  <div ref="assignment" class="space-y-4" @keydown.esc="closePicker(true)">
+  <div ref="assignment" :class="compact ? 'grid gap-4 sm:grid-cols-2' : 'space-y-4'" @keydown.esc="closePicker(true)">
     <div>
       <label class="block text-sm font-semibold text-slate-600 dark:text-slate-300" :for="`${id}-requester`">{{ requesterTitle || $t('Requester') }}</label>
       <div v-if="canSelectRequester" class="relative mt-1">
@@ -17,21 +17,22 @@
           </button>
         </AssignmentUnitFilter>
       </div>
-      <p v-else :id="`${id}-requester`" class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+      <p v-else :id="`${id}-requester`" class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
+        :class="compact ? 'flex min-h-11 items-center' : 'py-2'">
         {{ requesterLabel || $t('Menggunakan akun Anda') }}
       </p>
       <p v-if="requesterError" role="alert" class="mt-1 text-xs text-red-500">{{ requesterError }}</p>
     </div>
 
-    <div class="relative rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+    <div class="relative" :class="{ 'rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900': !compact }">
       <div class="flex justify-between gap-3">
         <div>
-          <label :for="`${id}-assigned`" class="block text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t('Assigned Users') }} <span v-if="required" class="text-rose-600">*</span></label>
-          <p class="text-xs text-slate-500 dark:text-slate-400">{{ $t('Pilih satu atau lebih pengguna dari Unit/Plant mana pun.') }}</p>
+          <label :for="`${id}-assigned`" class="block text-sm font-semibold text-slate-700 dark:text-slate-100">{{ assignedTitle || $t('Assigned Users') }} <span v-if="required" class="text-rose-600">*</span></label>
+          <p v-if="!compact" class="text-xs text-slate-500 dark:text-slate-400">{{ $t('Pilih satu atau lebih pengguna dari Unit/Plant mana pun.') }}</p>
         </div>
-        <span class="text-xs text-slate-500 dark:text-slate-400">{{ assignedIds.length ? $t(':count PIC dipilih', { count: assignedIds.length }) : $t('Belum ada pilihan') }}</span>
+        <span v-if="!compact" class="text-xs text-slate-500 dark:text-slate-400">{{ assignedIds.length ? $t(':count PIC dipilih', { count: assignedIds.length }) : $t('Belum ada pilihan') }}</span>
       </div>
-      <div class="relative mt-3">
+      <div class="relative" :class="compact ? 'mt-1' : 'mt-3'">
         <button :id="`${id}-assigned`" ref="assignedTrigger" type="button" :class="triggerClass"
           :aria-expanded="openPicker === 'assigned'" @click="togglePicker('assigned')">
           <span class="truncate">{{ selectedUsers.map(user => user.label).join(', ') || $t('Belum ada PIC dipilih') }}</span>
@@ -55,10 +56,10 @@
       <p v-if="assignedError" role="alert" class="mt-2 text-xs text-red-500">{{ assignedError }}</p>
     </div>
 
-    <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-900/60">
-      <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t('Ringkasan Pilihan') }}</h3>
-      <div class="mt-3 rounded-xl border border-emerald-200/60 bg-white p-3 dark:border-emerald-500/30 dark:bg-slate-900">
-        <p class="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-200">
+    <div v-if="!compact || selectedUsers.length" :class="compact ? 'sm:col-span-2' : 'rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-900/60'">
+      <h3 v-if="!compact" class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t('Ringkasan Pilihan') }}</h3>
+      <div :class="{ 'mt-3 rounded-xl border border-emerald-200/60 bg-white p-3 dark:border-emerald-500/30 dark:bg-slate-900': !compact }">
+        <p v-if="!compact" class="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-200">
           <span class="material-icons !text-base" aria-hidden="true">verified_user</span>
           {{ $t('Assigned Users') }} ({{ assignedIds.length }})
         </p>
@@ -87,9 +88,11 @@ const props = defineProps({
   requesterLabel: String,
   requesterTitle: String,
   requesterPrompt: String,
+  assignedTitle: String,
   requesterError: String,
   assignedError: String,
   required: Boolean,
+  compact: Boolean,
 })
 const requesterId = defineModel('requesterId', { default: null })
 const assignedIds = defineModel('assignedIds', { default: () => [] })
@@ -107,7 +110,10 @@ const requesterDisplay = computed(() => {
   return user ? [user.unit && `[${user.unit}]`, user.label, user.email].filter(Boolean).join(' ') : props.requesterLabel
 })
 
-const triggerClass = 'flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 shadow-sm transition hover:border-teal-500 focus-visible:ring-2 focus-visible:ring-teal-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+const triggerClass = computed(() => [
+  'flex w-full items-center justify-between gap-2 border border-slate-200 bg-white px-4 text-left text-sm font-semibold text-slate-700 shadow-sm transition hover:border-teal-500 focus-visible:ring-2 focus-visible:ring-teal-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100',
+  props.compact ? 'h-11 rounded-lg' : 'rounded-2xl py-3',
+])
 const dropdownClass = 'absolute inset-x-0 z-50 max-h-[min(24rem,55vh)] overflow-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-700 dark:bg-slate-900'
 const optionClass = 'flex w-full items-start justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-left text-sm hover:border-teal-500 dark:border-slate-700'
 

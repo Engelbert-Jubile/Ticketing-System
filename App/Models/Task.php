@@ -80,6 +80,8 @@ class Task extends Model
         'created_by',
         'planning',
         'priority',
+        'estimated_minutes',
+        'steps',
         'assignee_id',
         'assigned_to',
         'due_at',
@@ -91,6 +93,8 @@ class Task extends Model
         'start_date' => 'date',
         'end_date' => 'date',
         'due_at' => 'datetime',
+        'estimated_minutes' => 'integer',
+        'steps' => 'array',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];

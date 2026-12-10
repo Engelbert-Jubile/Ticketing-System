@@ -116,6 +116,8 @@ resources/js/Components/*
 !resources/js/Components/WorkItemAssignment.vue
 !resources/js/Components/WorkItemCreateForm.vue
 !resources/js/Components/WorkItemDescriptionField.vue
+!resources/js/Components/WorkItemAttachments.vue
+!resources/js/Components/TaskStepsField.vue
 !resources/js/Components/ProjectActionFields.vue
 !resources/js/composables/
 !resources/js/composables/useFormDraft.js

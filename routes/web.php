@@ -381,6 +381,7 @@ Route::middleware($emailVerificationEnabled
             return redirect()->route('tasks.edit', ['task' => $task->public_slug]);
         })->name('edit.legacy');
         Route::put('/{task}', [TaskController::class, 'update'])->name('update');
+        Route::patch('/{task}/steps/{step}', [TaskController::class, 'updateStep'])->whereUuid('step')->name('steps.update');
         Route::delete('/{task}', [TaskController::class, 'destroy'])->name('destroy');
     });
 

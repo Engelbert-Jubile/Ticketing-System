@@ -214,6 +214,17 @@
       </section>
 
       <section class="rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
+        <h2 class="section-title">{{ $t('Rencana kerja') }}</h2>
+        <div class="mb-4 max-w-xs">
+          <label class="field-label" for="task-edit-estimate">{{ $t('Estimasi kerja (jam)') }}</label>
+          <input id="task-edit-estimate" v-model.number="form.estimated_hours" type="number" min="0.25" max="999" step="0.25" class="field-input"
+            :aria-invalid="Boolean(form.errors.estimated_minutes)" />
+          <p v-if="form.errors.estimated_minutes" class="field-error" role="alert">{{ form.errors.estimated_minutes }}</p>
+        </div>
+        <TaskStepsField v-model="form.steps" :errors="form.errors" />
+      </section>
+
+      <section class="rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
         <h2 class="section-title">{{ $t("Lampiran") }}</h2>
         <p class="text-xs text-slate-500 dark:text-slate-400">{{ $t("Unggah lampiran baru atau kelola lampiran yang sudah ada.") }}</p>
         <div v-if="existingAttachments.length" class="mt-3 space-y-2">
@@ -286,6 +297,7 @@
 </template>
 
 <script setup>
+import TaskStepsField from '@/Components/TaskStepsField.vue';
 import { translateUi as uiText } from '../../i18n'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
@@ -334,6 +346,7 @@ const cancelHref = computed(() => normalizeMetaUrl(props.meta?.backUrl ?? '', 't
 const submitUrl = computed(() => normalizeMetaUrl(props.meta?.submitUrl ?? '', 'tasks.update', { task: props.task.id }));
 const initialPicIds = [...new Set([props.task.assignee_id, ...(props.task.assignees ?? [])]
   .map(normalizeSelectionId).filter(id => id !== null))];
+const originalPlan = (props.task.steps ?? []).map(({ id, title }) => ({ id, title }));
 
 const form = useForm({
   title: props.task.title ?? '',
@@ -347,6 +360,8 @@ const form = useForm({
   due_at: props.task.due_at ?? null,
   start_date: props.task.start_date ?? null,
   end_date: props.task.end_date ?? null,
+  estimated_hours: props.task.estimated_minutes ? props.task.estimated_minutes / 60 : null,
+  steps: originalPlan.map(step => ({ ...step })),
   attachments: [],
 });
 
@@ -645,11 +660,17 @@ function submit() {
   form.clearErrors('title', 'status');
   ensureCoreFields();
   syncAssignedArray();
-  form.transform(data => ({
-    ...data,
-    title: (data.title ?? '').toString().trim(),
-    status: (data.status ?? '').toString().trim() || defaultStatusValue.value,
-  })).put(submitUrl.value, {
+  form.steps = form.steps.filter(step => step.title.trim());
+  form.transform(({ estimated_hours, steps, ...data }) => {
+    const plan = steps.map(step => ({ ...step, title: step.title.trim() }));
+    return {
+      ...data,
+      title: (data.title ?? '').toString().trim(),
+      status: (data.status ?? '').toString().trim() || defaultStatusValue.value,
+      estimated_minutes: estimated_hours ? Math.round(estimated_hours * 60) : null,
+      ...(JSON.stringify(plan) === JSON.stringify(originalPlan) ? {} : { steps: plan }),
+    };
+  }).put(submitUrl.value, {
     preserveScroll: true,
     onSuccess: () => {
       attachmentIds.value = [];

@@ -48,6 +48,33 @@
           <div class="prose prose-sm max-w-none text-slate-700 dark:prose-invert dark:text-slate-300" v-html="task.description"></div>
         </article>
 
+        <section v-if="steps.length || task.estimated_minutes" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900" aria-labelledby="task-work-plan">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="task-work-plan" class="text-lg font-bold">{{ $t('Rencana kerja') }}</h2>
+            <p v-if="task.estimated_minutes" class="text-sm text-slate-600 dark:text-slate-300">
+              {{ $t('Estimasi :count jam', { count: estimatedHours }) }}
+            </p>
+          </div>
+          <template v-if="steps.length">
+            <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <progress :value="completedSteps" :max="steps.length" :aria-label="$t('Progres checklist')"
+                class="h-2 min-w-24 flex-1 accent-teal-600" />
+              <span class="font-medium text-slate-600 dark:text-slate-300">{{ $t(':done dari :total langkah selesai', { done: completedSteps, total: steps.length }) }}</span>
+            </div>
+            <ul class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+              <li v-for="step in steps" :key="step.id">
+                <label class="flex items-start gap-3 py-3 text-sm" :class="{ 'cursor-pointer': step.update_url }">
+                  <input type="checkbox" :checked="step.completed" :disabled="!step.update_url || stepUpdating"
+                    class="mt-0.5 size-4 rounded border-slate-400 text-teal-700 focus:ring-teal-500 disabled:opacity-70 dark:border-slate-600 dark:bg-slate-800"
+                    @change="updateStep(step, $event)" />
+                  <span class="min-w-0 break-words" :class="{ 'text-slate-500 line-through dark:text-slate-400': step.completed }">{{ step.title }}</span>
+                </label>
+              </li>
+            </ul>
+            <p v-if="stepError" class="mt-2 text-sm text-rose-700 dark:text-rose-300" role="alert">{{ stepError }}</p>
+          </template>
+        </section>
+
         <article v-if="task.attachments.length" class="rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <h2 class="mb-4 text-lg font-bold text-slate-900 dark:text-slate-100">{{ $t("Lampiran (") }}{{ task.attachments.length }})</h2>
           <ul class="space-y-2 text-sm text-slate-600 dark:text-slate-300">
@@ -168,7 +195,7 @@
 </template>
 
 <script setup>
-import { translateUi as uiText } from '../../i18n'
+import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
@@ -198,6 +225,25 @@ function formatSize(size) {
 }
 
 const task = computed(() => props.task);
+const steps = computed(() => task.value.steps ?? []);
+const completedSteps = computed(() => steps.value.filter(step => step.completed).length);
+const estimatedHours = computed(() => new Intl.NumberFormat(uiLocale.value, { maximumFractionDigits: 2 }).format(task.value.estimated_minutes / 60));
+const stepUpdating = ref(false);
+const stepError = ref('');
+
+function updateStep(step, event) {
+  const checkbox = event.currentTarget;
+  const completed = checkbox.checked;
+  checkbox.checked = step.completed;
+  if (!step.update_url || stepUpdating.value) return;
+  stepError.value = '';
+  stepUpdating.value = true;
+  router.patch(step.update_url, { completed }, {
+    preserveScroll: true,
+    onError: () => { stepError.value = uiText('Checklist belum tersimpan. Coba lagi.'); },
+    onFinish: () => { stepUpdating.value = false; },
+  });
+}
 
 
 const statusBreakdown = computed(() => {

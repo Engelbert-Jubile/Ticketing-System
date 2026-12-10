@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -289,7 +290,7 @@ final class TaskController extends Controller
         $unitOptions = $this->unitOptionsForUser($users, $viewer);
 
         $defaults = [
-            'priority' => null,
+            'priority' => 'normal',
             'requester_id' => $request->user()?->id,
         ];
 
@@ -303,7 +304,7 @@ final class TaskController extends Controller
                 'requesterLabel' => $this->userDisplayName($viewer),
                 'unitOptions' => $unitOptions,
                 'plantOptions' => UserUnitOptions::groups()['plant'],
-                'minTicketDate' => now(config('app.timezone'))->toDateString(),
+                'today' => now(config('app.timezone'))->toDateString(),
             ],
         ]);
     }
@@ -379,6 +380,7 @@ final class TaskController extends Controller
 
         // Validasi
         $validated = $request->validate([
+            ...$this->workPlanRules(),
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:'.WorkItemDescriptionImages::MAX_REQUEST_LENGTH],
             'reason' => ['nullable', 'string', 'max:255'],
@@ -415,7 +417,12 @@ final class TaskController extends Controller
             // Apply META (priority/assignee/requester/due_at)
             $meta = $this->extractMeta($request);
             $timeline = $this->extractTimelineMeta($request);
-            $payload = array_merge($meta, $timeline, array_intersect_key($validated, array_flip(['letter_no', 'reason'])));
+            $payload = array_merge(
+                $meta,
+                $timeline,
+                $this->workPlanPayload($validated),
+                array_intersect_key($validated, array_flip(['letter_no', 'reason'])),
+            );
             if ($description !== null) {
                 $payload['description'] = $this->descriptionImages->save(
                     $description, $task, $trackWrite, WorkItemDescriptionImages::MAX_NEW_TICKET_DESCRIPTION_LENGTH,
@@ -431,9 +438,6 @@ final class TaskController extends Controller
 
             return $task;
         });
-
-        // adopt lampiran (jika ada)
-        $this->attachments->adoptFromServerIds($request->input('attachments', []), $task);
 
         $assigneeIds = $request->input('assignees', []);
         if (! is_array($assigneeIds)) {
@@ -461,8 +465,76 @@ final class TaskController extends Controller
         $locale = $request->route('locale') ?? app()->getLocale();
 
         return redirect()
-            ->route('tasks.create', ['locale' => $locale])
+            ->route('tasks.show', ['locale' => $locale, 'taskSlug' => $task->public_slug])
             ->with('success', 'Task created successfully.');
+    }
+
+    public function updateStep(Request $request, string $locale, Task $task, string $step): RedirectResponse
+    {
+        $validated = $request->validate(['completed' => ['required', 'boolean']]);
+
+        DB::transaction(function () use ($request, $task, $step, $validated) {
+            $current = Task::lockForUpdate()->findOrFail($task->id);
+            $actor = $request->user();
+            UnitVisibility::ensureTaskAccess($actor, $current);
+            abort_unless($this->canCompleteSteps($current, $actor), 403);
+
+            $steps = $current->steps ?? [];
+            foreach ($steps as $index => $item) {
+                if ($item['id'] === $step) {
+                    $steps[$index]['completed'] = (bool) $validated['completed'];
+                    $current->updateQuietly(['steps' => $steps]);
+
+                    return;
+                }
+            }
+            abort(404);
+        }, 3);
+
+        return back();
+    }
+
+    private function canCompleteSteps(Task $task, ?User $actor): bool
+    {
+        return $actor !== null && (RoleHelpers::userIsSuperAdmin($actor) || $task->isRequester($actor) || $task->isAssignee($actor));
+    }
+
+    private function workPlanRules(bool $editing = false): array
+    {
+        return [
+            'estimated_minutes' => ['nullable', 'integer', 'min:15', 'max:59940', 'multiple_of:15'],
+            'steps' => ['nullable', 'array', 'list', 'max:50'],
+            'steps.*' => [$editing ? 'array:id,title' : 'array:title'],
+            'steps.*.id' => $editing ? ['nullable', 'uuid', 'distinct'] : ['prohibited'],
+            'steps.*.title' => ['required', 'string', 'max:200'],
+        ];
+    }
+
+    private function workPlanPayload(array $validated, ?Task $task = null): array
+    {
+        $payload = array_intersect_key($validated, ['estimated_minutes' => true]);
+        if (! array_key_exists('steps', $validated)) {
+            return $payload;
+        }
+
+        $existing = collect($task?->steps ?? [])->keyBy('id');
+        $payload['steps'] = [];
+        foreach ($validated['steps'] ?? [] as $index => $step) {
+            $id = $step['id'] ?? null;
+            $previous = $id ? $existing->get($id) : null;
+            if ($id && ! $previous) {
+                throw ValidationException::withMessages([
+                    "steps.{$index}.title" => __('Langkah ini telah berubah. Muat ulang task sebelum menyimpan.'),
+                ]);
+            }
+            $payload['steps'][] = [
+                'id' => $id ?? (string) Str::uuid(),
+                'title' => trim($step['title']),
+                'completed' => (bool) ($previous['completed'] ?? false),
+            ];
+        }
+
+        return $payload;
     }
 
     public function showBySlug(Request $request, string $locale, string $taskSlug): Response
@@ -649,6 +721,7 @@ final class TaskController extends Controller
 
         // Validasi meta & field penting
         $validated = $request->validate([
+            ...$this->workPlanRules(true),
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:'.WorkItemDescriptionImages::MAX_REQUEST_LENGTH],
             'status' => ['nullable', 'string'],
@@ -669,7 +742,7 @@ final class TaskController extends Controller
         $requestedStatus = $request->filled('status') ? $data->status : null;
         $payload = array_merge($this->extractMeta($request), $this->extractTimelineMeta($request));
         $descriptionSubmitted = array_key_exists('description', $validated);
-        $update = $this->descriptionImages->transaction(function ($trackWrite) use ($task, $data, $payload, $viewer, $requestedStatus, $descriptionSubmitted): ?array {
+        $update = $this->descriptionImages->transaction(function ($trackWrite) use ($task, $data, $payload, $viewer, $requestedStatus, $descriptionSubmitted, $validated): ?array {
             $current = Task::lockForUpdate()->findOrFail($task->id);
             $previousStatus = WorkflowStatus::normalize($current->status);
             $status = $requestedStatus ?? $previousStatus;
@@ -683,6 +756,7 @@ final class TaskController extends Controller
                 ? $this->descriptionImages->save($data->description, $current, $trackWrite)
                 : $current->description;
             $this->updateTask->execute($current, $data);
+            $payload = array_merge($payload, $this->workPlanPayload($validated, $current));
             if ($payload) {
                 $current->fill($payload)->save();
             }
@@ -849,6 +923,7 @@ final class TaskController extends Controller
         $pics = $this->resolveAssigned($task, $assignedUsers);
         $entries = collect([$agent, ...$pics])->filter()->unique('id')->values()->all();
         $assignmentPayload = ['source' => 'task', 'agent' => $agent, 'pics' => $pics, 'entries' => $entries];
+        $canCompleteSteps = $this->canCompleteSteps($task, Auth::user());
 
         return [
             'id' => $task->id,
@@ -858,6 +933,13 @@ final class TaskController extends Controller
             'description' => $this->descriptionImages->forWeb((string) $task->description, $task),
             'letter_no' => $task->letter_no,
             'reason' => $task->reason,
+            'estimated_minutes' => $task->estimated_minutes,
+            'steps' => array_map(fn (array $step) => [
+                ...$step,
+                'update_url' => $canCompleteSteps
+                    ? routeLocale('tasks.steps.update', ['task' => $task->id, 'step' => $step['id']])
+                    : null,
+            ], $task->steps ?? []),
             'status' => $status,
             'status_label' => WorkflowStatus::label($status),
             'status_badge' => WorkflowStatus::badgeClass($status),
@@ -909,6 +991,8 @@ final class TaskController extends Controller
             'description' => $this->descriptionImages->forWeb((string) $task->description, $task),
             'status' => $status,
             'priority' => $priority,
+            'estimated_minutes' => $task->estimated_minutes,
+            'steps' => $task->steps ?? [],
             'assignees' => array_map('intval', array_filter($assignedIds, fn ($id) => is_numeric($id))),
             'assigned_to' => array_map('intval', array_filter($assignedIds, fn ($id) => is_numeric($id))),
             'assignee_id' => $task->assignee_id,
