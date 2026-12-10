@@ -52,10 +52,13 @@ class ProjectRiskAnalysis extends Model
         'impact',
         'likelihood',
         'mitigation_plan',
+        'mitigation_owner_id',
+        'mitigation_due_date',
         'status_id',
     ];
 
     protected $casts = [
+        'mitigation_due_date' => 'date',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
@@ -77,5 +80,10 @@ class ProjectRiskAnalysis extends Model
     public function status(): BelongsTo
     {
         return $this->belongsTo(\App\Domains\Project\Models\Status::class, 'status_id');
+    }
+
+    public function mitigationOwner(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 }

@@ -38,10 +38,11 @@ class ProjectController extends Controller
 {
     private const PDF_RELATIONS = [
         'pics.user:id,first_name,last_name,username,email',
-        'actions.subactions',
+        'actions.pic.user',
+        'actions.subactions.pic.user',
         'costs',
-        'risks',
-        'deliverables',
+        'risks.mitigationOwner',
+        'deliverables.verifier',
         'attachments:id,attachable_id,attachable_type,original_name,size',
         'requester',
         'user',
@@ -269,10 +270,11 @@ class ProjectController extends Controller
         UnitVisibility::ensureProjectAccess($request->user(), $project);
         $project->load([
             'pics.user:id,first_name,last_name,username,email',
-            'actions.subactions',
+            'actions.pic.user',
+            'actions.subactions.pic.user',
             'costs',
-            'risks',
-            'deliverables',
+            'risks.mitigationOwner',
+            'deliverables.verifier',
             'attachments',
         ]);
 
@@ -360,6 +362,9 @@ class ProjectController extends Controller
             ],
             'meta' => [
                 'mode' => 'create',
+                'requesterId' => $viewer?->id,
+                'canSelectRequester' => $this->userCanSelectRequester($viewer),
+                'requesterLabel' => $viewer ? $this->userDisplayName($viewer) : null,
                 'backUrl' => $this->resolveBackUrl($request, routeLocale('projects.report')),
                 'submitUrl' => routeLocale('projects.store'),
                 'submitMethod' => 'post',
@@ -382,6 +387,7 @@ class ProjectController extends Controller
         $this->ensurePicPresence($validated['project_pics'] ?? []);
         $team = $this->resolveProjectTeam($validated['project_pics'] ?? []);
         $validated['project_pics'] = $team['entries'];
+        $this->validatePlanningAssignees($validated);
 
         $viewer = $request->user();
 
@@ -451,7 +457,8 @@ class ProjectController extends Controller
         UnitVisibility::ensureProjectAccess($request->user(), $project);
         $project->load([
             'pics.user:id,first_name,last_name,username,email',
-            'actions',
+            'actions.pic',
+            'actions.subactions.pic',
             'costs',
             'risks',
             'deliverables',
@@ -511,13 +518,8 @@ class ProjectController extends Controller
                 ];
             })->values()->all(),
             'actions' => $project->actions->map(fn (ProjectAction $action) => [
-                'id' => $action->id,
-                'title' => $action->title,
-                'status_id' => $action->status_id,
-                'progress' => $action->progress,
-                'start_date' => $action->start_date ? $this->formatDate($action->start_date, 'd/m/Y', $tz) : null,
-                'end_date' => $action->end_date ? $this->formatDate($action->end_date, 'd/m/Y', $tz) : null,
-                'description' => $action->description,
+                ...$this->projectActionForm($action, $tz),
+                'subactions' => $action->subactions->map(fn (ProjectSubAction $sub) => $this->projectActionForm($sub, $tz))->values()->all(),
             ])->values()->all(),
             'costs' => $project->costs->map(fn (ProjectCost $cost) => [
                 'id' => $cost->id,
@@ -535,12 +537,17 @@ class ProjectController extends Controller
                 'likelihood' => $risk->likelihood,
                 'description' => $risk->description,
                 'mitigation_plan' => $risk->mitigation_plan,
+                'mitigation_owner_id' => $risk->mitigation_owner_id,
+                'mitigation_due_date' => $risk->mitigation_due_date?->format('Y-m-d'),
             ])->values()->all(),
             'deliverables' => $project->deliverables->map(fn (ProjectDeliverable $deliverable) => [
                 'id' => $deliverable->id,
                 'name' => $deliverable->name,
                 'status_id' => $deliverable->status_id,
                 'verified_by' => $deliverable->verified_by,
+                'verifier_user_id' => $deliverable->verifier_user_id,
+                'due_date' => $deliverable->due_date?->format('Y-m-d'),
+                'acceptance_criteria' => $deliverable->acceptance_criteria,
                 'completed_at' => $deliverable->completed_at ? $this->formatDate($deliverable->completed_at, 'd/m/Y H:i', $tz) : null,
                 'verified_at' => $deliverable->verified_at ? $this->formatDate($deliverable->verified_at, 'd/m/Y H:i', $tz) : null,
                 'description' => $deliverable->description,
@@ -603,6 +610,20 @@ class ProjectController extends Controller
         return ['id', 'first_name', 'last_name', 'username', 'email', 'unit'];
     }
 
+    private function projectActionForm(ProjectAction|ProjectSubAction $action, string $timezone): array
+    {
+        return [
+            'id' => $action->id,
+            'title' => $action->title,
+            'status_id' => $action->status_id,
+            'pic_user_id' => $action->pic?->user_id,
+            'progress' => $action->progress,
+            'start_date' => $action->start_date ? $this->formatDate($action->start_date, 'd/m/Y H:i', $timezone) : null,
+            'end_date' => $action->end_date ? $this->formatDate($action->end_date, 'd/m/Y H:i', $timezone) : null,
+            'description' => $action->description,
+        ];
+    }
+
     public function update(Request $request, string $locale, Project|string $project): RedirectResponse
     {
         $project = $project instanceof Project
@@ -625,6 +646,7 @@ class ProjectController extends Controller
         $this->ensurePicPresence($members);
         $team = $this->resolveProjectTeam($members);
         $validated['project_pics'] = $team['entries'];
+        $this->validatePlanningAssignees($validated);
 
         $planningPayload = $request->input('planning', $request->input('planning_json'));
         $planningProvided = $request->has('planning') || $request->has('planning_json');
@@ -762,7 +784,7 @@ class ProjectController extends Controller
             'project_actions.*.progress' => ['nullable', 'integer', 'min:0', 'max:100'],
             'project_actions.*.pic_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'project_actions.*.start_date' => ['nullable', 'date'],
-            'project_actions.*.end_date' => ['nullable', 'date'],
+            'project_actions.*.end_date' => ['nullable', 'date', 'after_or_equal:project_actions.*.start_date'],
             'project_actions.*.subactions' => ['nullable', 'array'],
             'project_actions.*.subactions.*.title' => ['required_with:project_actions.*.subactions', 'string', 'max:60'],
             'project_actions.*.subactions.*.description' => ['nullable', 'string'],
@@ -770,7 +792,7 @@ class ProjectController extends Controller
             'project_actions.*.subactions.*.progress' => ['nullable', 'integer', 'min:0', 'max:100'],
             'project_actions.*.subactions.*.pic_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'project_actions.*.subactions.*.start_date' => ['nullable', 'date'],
-            'project_actions.*.subactions.*.end_date' => ['nullable', 'date'],
+            'project_actions.*.subactions.*.end_date' => ['nullable', 'date', 'after_or_equal:project_actions.*.subactions.*.start_date'],
 
             'project_costs' => ['nullable', 'array'],
             'project_costs.*.cost_item' => ['required_with:project_costs', 'string', 'max:60'],
@@ -785,18 +807,33 @@ class ProjectController extends Controller
             'project_risks.*.impact' => ['required_with:project_risks', Rule::in($impactOptions)],
             'project_risks.*.likelihood' => ['required_with:project_risks', Rule::in($likelihoodOptions)],
             'project_risks.*.mitigation_plan' => ['nullable', 'string'],
-            'project_risks.*.status_id' => ['required_with:project_risks', 'string', Rule::in($statusIds)],
+            'project_risks.*.status_id' => ['nullable', 'string', Rule::in($statusIds)],
+            'project_risks.*.mitigation_owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'project_risks.*.mitigation_due_date' => ['nullable', 'date'],
 
             'project_deliverables' => ['nullable', 'array'],
             'project_deliverables.*.name' => ['required_with:project_deliverables', 'string', 'max:60'],
             'project_deliverables.*.description' => ['nullable', 'string'],
-            'project_deliverables.*.status_id' => ['required_with:project_deliverables', 'string', Rule::in($statusIds)],
+            'project_deliverables.*.status_id' => ['nullable', 'string', Rule::in($statusIds)],
             'project_deliverables.*.completed_at' => ['nullable', 'date'],
-            'project_deliverables.*.verified_at' => ['nullable', 'date'],
+            'project_deliverables.*.verified_at' => ['nullable', 'date', 'after_or_equal:project_deliverables.*.completed_at'],
             'project_deliverables.*.verified_by' => ['nullable', Rule::in($verifiedByOptions)],
+            'project_deliverables.*.verifier_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'project_deliverables.*.due_date' => ['nullable', 'date'],
+            'project_deliverables.*.acceptance_criteria' => ['nullable', 'string', 'max:2000'],
 
             'attachments' => ['nullable', 'array'],
         ];
+    }
+
+    private function validatePlanningAssignees(array $validated): void
+    {
+        $picIds = collect($validated['project_pics'])->where('role_type', 'pic')->pluck('user_id')->all();
+        validator($validated, [
+            'project_actions.*.pic_user_id' => ['nullable', Rule::in($picIds)],
+            'project_actions.*.subactions.*.pic_user_id' => ['nullable', Rule::in($picIds)],
+            'project_risks.*.mitigation_owner_id' => ['nullable', Rule::in($picIds)],
+        ], ['in' => __('Pilih pengguna yang terdaftar dalam tim proyek.')])->validate();
     }
 
     private function syncProjectRelations(Project $project, array $validated, string $projectStatusId, bool $updatePicOnly = false): void
@@ -861,8 +898,8 @@ class ProjectController extends Controller
                     'status_id' => $actionStatus,
                     'progress' => $actionData['progress'] ?? 0,
                     'pic_id' => $picId,
-                'start_date' => $this->parseDate($actionData['start_date'] ?? null, true),
-                'end_date' => $this->parseDate($actionData['end_date'] ?? null, true),
+                    'start_date' => $this->parseDate($actionData['start_date'] ?? null, true),
+                    'end_date' => $this->parseDate($actionData['end_date'] ?? null, true),
                 ]);
 
                 foreach ($actionData['subactions'] ?? [] as $subData) {
@@ -884,8 +921,8 @@ class ProjectController extends Controller
                         'status_id' => $subStatus,
                         'progress' => $subData['progress'] ?? 0,
                         'pic_id' => $subPicId,
-                    'start_date' => $this->parseDate($subData['start_date'] ?? null, true),
-                    'end_date' => $this->parseDate($subData['end_date'] ?? null, true),
+                        'start_date' => $this->parseDate($subData['start_date'] ?? null, true),
+                        'end_date' => $this->parseDate($subData['end_date'] ?? null, true),
                     ]);
                 }
             }
@@ -925,6 +962,8 @@ class ProjectController extends Controller
                     'impact' => $riskData['impact'] ?? 'medium',
                     'likelihood' => $riskData['likelihood'] ?? 'possible',
                     'mitigation_plan' => $riskData['mitigation_plan'] ?? null,
+                    'mitigation_owner_id' => $riskData['mitigation_owner_id'] ?? null,
+                    'mitigation_due_date' => $this->parseDate($riskData['mitigation_due_date'] ?? null),
                     'status_id' => $riskData['status_id'] ?? $projectStatusId,
                 ]);
             }
@@ -943,9 +982,12 @@ class ProjectController extends Controller
                     'name' => $deliverableData['name'],
                     'description' => $deliverableData['description'] ?? null,
                     'status_id' => $deliverableData['status_id'] ?? $projectStatusId,
-                    'completed_at' => $this->parseDate($deliverableData['completed_at'] ?? null),
+                    'completed_at' => $this->parseDate($deliverableData['completed_at'] ?? null, true),
                     'verified_at' => $this->parseDate($deliverableData['verified_at'] ?? null, true),
                     'verified_by' => $deliverableData['verified_by'] ?? null,
+                    'verifier_user_id' => $deliverableData['verifier_user_id'] ?? null,
+                    'due_date' => $this->parseDate($deliverableData['due_date'] ?? null),
+                    'acceptance_criteria' => $deliverableData['acceptance_criteria'] ?? null,
                 ]);
             }
         }
@@ -1116,8 +1158,9 @@ class ProjectController extends Controller
                 'title' => $action->title,
                 'status_id' => $action->status_id,
                 'progress' => $action->progress,
-                'start' => $this->formatDate($action->start_date, 'd/m/Y', $tz),
-                'end' => $this->formatDate($action->end_date, 'd/m/Y', $tz),
+                'start' => $this->formatDate($action->start_date, 'd/m/Y H:i', $tz),
+                'end' => $this->formatDate($action->end_date, 'd/m/Y H:i', $tz),
+                'owner' => $action->pic?->user ? $this->userDisplayName($action->pic->user) : null,
                 'description' => $action->description,
                 'subactions' => $action->relationLoaded('subactions')
                     ? $action->subactions->map(fn ($sub) => [
@@ -1125,8 +1168,9 @@ class ProjectController extends Controller
                         'title' => $sub->title,
                         'status_id' => $sub->status_id,
                         'progress' => $sub->progress,
-                        'start' => $this->formatDate($sub->start_date, 'd/m/Y', $tz),
-                        'end' => $this->formatDate($sub->end_date, 'd/m/Y', $tz),
+                        'start' => $this->formatDate($sub->start_date, 'd/m/Y H:i', $tz),
+                        'end' => $this->formatDate($sub->end_date, 'd/m/Y H:i', $tz),
+                        'owner' => $sub->pic?->user ? $this->userDisplayName($sub->pic->user) : null,
                         'description' => $sub->description,
                     ])->values()->all()
                     : [],
@@ -1140,6 +1184,7 @@ class ProjectController extends Controller
                 'category' => $cost->category,
                 'estimated' => $cost->estimated_cost,
                 'actual' => $cost->actual_cost,
+                'notes' => $cost->notes,
             ])->values()->all()
             : [];
 
@@ -1152,6 +1197,8 @@ class ProjectController extends Controller
                 'likelihood' => $risk->likelihood,
                 'description' => $risk->description,
                 'mitigation' => $risk->mitigation_plan,
+                'mitigation_owner' => $risk->mitigationOwner ? $this->userDisplayName($risk->mitigationOwner) : null,
+                'mitigation_due' => $risk->mitigation_due_date?->format('d/m/Y'),
             ])->values()->all()
             : [];
 
@@ -1164,10 +1211,12 @@ class ProjectController extends Controller
                 'verified_by_label' => $deliverable->verified_by
                     ? Str::of($deliverable->verified_by)->replace('_', ' ')->title()->value()
                     : null,
-                'due' => $this->formatDate($deliverable->completed_at ?? $deliverable->verified_at, 'd/m/Y H:i', $tz),
+                'verifier' => $deliverable->verifier ? $this->userDisplayName($deliverable->verifier) : null,
+                'due' => $deliverable->due_date?->format('d/m/Y'),
                 'completed' => $this->formatDate($deliverable->completed_at, 'd/m/Y H:i', $tz),
                 'verified' => $this->formatDate($deliverable->verified_at, 'd/m/Y H:i', $tz),
                 'description' => $deliverable->description,
+                'acceptance_criteria' => $deliverable->acceptance_criteria,
             ])->values()->all()
             : [];
 

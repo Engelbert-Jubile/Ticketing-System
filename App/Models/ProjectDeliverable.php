@@ -53,9 +53,13 @@ class ProjectDeliverable extends Model
         'completed_at',
         'verified_at',
         'verified_by',
+        'due_date',
+        'acceptance_criteria',
+        'verifier_user_id',
     ];
 
     protected $casts = [
+        'due_date' => 'date',
         'completed_at' => 'datetime',
         'verified_at' => 'datetime',
         'created_at' => 'datetime',
@@ -79,5 +83,10 @@ class ProjectDeliverable extends Model
     public function status(): BelongsTo
     {
         return $this->belongsTo(\App\Domains\Project\Models\Status::class, 'status_id');
+    }
+
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verifier_user_id');
     }
 }

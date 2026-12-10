@@ -72,6 +72,8 @@ class Task extends Model
         'task_no',
         'title',
         'description',
+        'letter_no',
+        'reason',
         'status',
         'start_date',
         'end_date',

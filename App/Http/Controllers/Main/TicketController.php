@@ -482,8 +482,7 @@ class TicketController extends Controller
         $assigneesInput = array_values(array_unique(array_filter(array_map('intval', $assigneesInput), fn ($v) => $v > 0)));
         $validIds = User::whereIn('id', $assigneesInput)->pluck('id')->all();
 
-        $data['assigned_id'] = $validIds[0]
-            ?? ((isset($data['assigned_id']) && (int) $data['assigned_id'] > 0) ? (int) $data['assigned_id'] : null);
+        $data['assigned_id'] = $data['assigned_id'] ?? ($validIds[0] ?? null);
 
         $idempotencyKey = sprintf('tickets:store:%d:%s', (int) ($actingUser?->id ?? 0), $submissionToken);
         $lock = Cache::lock($idempotencyKey.':lock', 30);

@@ -272,18 +272,10 @@ final class TaskController extends Controller
 
     public function create(Request $request): Response
     {
-        $statusOptions = collect(TaskStatus::values())
-            ->map(fn (string $value) => [
-                'value' => $value,
-                'label' => WorkflowStatus::label($value),
-            ])
-            ->values();
-
         $priorityOptions = collect([
-            'low' => 'Low',
-            'normal' => 'Normal',
             'high' => 'High',
-            'critical' => 'Critical',
+            'normal' => 'Medium',
+            'low' => 'Low',
         ])->map(fn ($label, $value) => [
             'value' => $value,
             'label' => __($label),
@@ -293,30 +285,24 @@ final class TaskController extends Controller
         $users = $this->getUsersList();
         $userOptions = $this->mapUserOptions($users);
         $canSelectRequester = $this->userCanSelectRequester($viewer);
-        $allowedStatuses = $this->allowedTaskStatuses($viewer);
-        $lockStatus = empty($allowedStatuses);
         $unitOptions = $this->unitOptionsForUser($users, $viewer);
 
         $defaults = [
-            'status' => WorkflowStatus::normalize(WorkflowStatus::default()),
-            'priority' => 'normal',
+            'priority' => null,
             'requester_id' => $request->user()?->id,
         ];
 
         return Inertia::render('Tasks/Create', [
-            'statusOptions' => $statusOptions->all(),
             'priorityOptions' => $priorityOptions->all(),
+            'descriptionMaxLength' => WorkItemDescriptionImages::MAX_NEW_TICKET_DESCRIPTION_LENGTH,
             'userOptions' => $userOptions,
             'defaults' => $defaults,
             'meta' => [
-                'statusGuide' => $this->statusGuidance(),
-                'statusDefault' => WorkflowStatus::label(WorkflowStatus::default()),
-                'lockStatus' => $lockStatus,
                 'canSelectRequester' => $canSelectRequester,
                 'requesterLabel' => $this->userDisplayName($viewer),
-                'allowedStatuses' => $allowedStatuses,
                 'unitOptions' => $unitOptions,
                 'plantOptions' => UserUnitOptions::groups()['plant'],
+                'minTicketDate' => now(config('app.timezone'))->toDateString(),
             ],
         ]);
     }
@@ -349,10 +335,15 @@ final class TaskController extends Controller
 
         if ($request->filled('due_at')) {
             try {
-                $due = Carbon::parse($request->input('due_at'));
+                $value = $request->input('due_at');
+                $due = Carbon::parse($value);
+                $dateOnly = is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value);
+                if ($dateOnly) {
+                    $due->endOfDay();
+                }
                 $request->merge([
                     'due_date' => $due->format('Y-m-d'),
-                    'due_time' => $due->format('H:i'),
+                    'due_time' => $due->format($dateOnly ? 'H:i:s' : 'H:i'),
                 ]);
             } catch (\Throwable) {
                 // validation below will handle invalid date
@@ -386,9 +377,11 @@ final class TaskController extends Controller
         }
 
         // Validasi
-        $request->validate([
+        $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:'.WorkItemDescriptionImages::MAX_REQUEST_LENGTH],
+            'reason' => ['nullable', 'string', 'max:255'],
+            'letter_no' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', 'string'],
             'priority' => ['nullable', 'in:low,normal,high,critical'],
             'assignees' => ['nullable', 'array'],
@@ -414,16 +407,18 @@ final class TaskController extends Controller
 
         $description = $data->description;
         $data->description = null;
-        $task = $this->descriptionImages->transaction(function ($trackWrite) use ($request, $data, $description) {
+        $task = $this->descriptionImages->transaction(function ($trackWrite) use ($request, $data, $description, $validated) {
             /** @var \App\Models\Task $task */
             $task = $this->createTask->execute($data);
 
             // Apply META (priority/assignee/requester/due_at)
             $meta = $this->extractMeta($request);
             $timeline = $this->extractTimelineMeta($request);
-            $payload = array_merge($meta, $timeline);
+            $payload = array_merge($meta, $timeline, array_intersect_key($validated, array_flip(['letter_no', 'reason'])));
             if ($description !== null) {
-                $payload['description'] = $this->descriptionImages->save($description, $task, $trackWrite);
+                $payload['description'] = $this->descriptionImages->save(
+                    $description, $task, $trackWrite, WorkItemDescriptionImages::MAX_NEW_TICKET_DESCRIPTION_LENGTH,
+                );
             }
 
             if (! empty($payload)) {
@@ -860,6 +855,8 @@ final class TaskController extends Controller
             'title' => $task->title,
             'slug' => $task->public_slug,
             'description' => $this->descriptionImages->forWeb((string) $task->description, $task),
+            'letter_no' => $task->letter_no,
+            'reason' => $task->reason,
             'status' => $status,
             'status_label' => WorkflowStatus::label($status),
             'status_badge' => WorkflowStatus::badgeClass($status),

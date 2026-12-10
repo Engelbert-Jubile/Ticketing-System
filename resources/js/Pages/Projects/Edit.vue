@@ -15,7 +15,7 @@
       </header>
     <DraftNotice v-if="isCreate" :draft="draft" />
 
-      <form class="edit-form" @submit.prevent="handleSubmit">
+      <form class="edit-form" novalidate @submit.prevent="handleSubmit">
         <WorkItemStepper :steps="steps" :current="currentStep" :disabled="form.processing || descriptionImageProcessing" @select="goToStep" />
         <section v-if="mountedSteps.overview" v-show="showStep('overview')" class="panel" :class="{ 'panel--inactive': !showStep('overview') }">
           <div class="panel-title">
@@ -100,132 +100,14 @@
               <p>{{ $t(isCreate ? 'Kelola agent dan PIC yang terlibat.' : 'Manage project assignees.') }}</p>
             </div>
           </div>
-          <p v-if="teamError" role="alert" class="field-error mb-4">{{ teamError }}</p>
-          <div class="grid gap-6" :class="{ 'lg:grid-cols-2': isCreate }">
-            <div v-if="isCreate" ref="agentCardRef" class="relative z-20 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Agent") }}</p>
-                  <p class="text-xs text-slate-400">{{ $t("Pilih beberapa agent lalu tandai yang utama.") }}</p>
-                </div>
-                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  {{ agentMembers.length ? $t(':count agent dipilih', { count: agentMembers.length }) : $t("Belum ada pilihan") }}
-                </span>
-              </div>
-              <p class="mt-2 text-xs text-slate-400">{{ $t('Select a Unit/Plant to see its members.') }}</p>
-              <div class="relative mt-3 w-full">
-                <button
-                  type="button"
-                  class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  :class="agentDropdownOpen ? 'rounded-b-none border-blue-400' : ''"
-                  @click="toggleAgentDropdown"
-                >
-                  <div class="flex flex-1 flex-wrap gap-1.5">
-                    <span
-                      v-for="person in selectedAgentDetails"
-                      :key="`chip-agent-${person.id}`"
-                      class="inline-flex items-center gap-1 rounded-lg border border-blue-200/70 bg-white px-2 py-1 text-xs font-medium text-blue-700 dark:border-blue-500/40 dark:bg-slate-900/70 dark:text-blue-200"
-                    >
-                      {{ person.label }}
-                      <button type="button" class="text-slate-400 transition hover:text-rose-500" @click.stop="removeMemberEntry(person.member)">
-                        <span class="material-icons text-[13px]">close</span>
-                      </button>
-                    </span>
-                    <span v-if="!selectedAgentDetails.length" class="text-xs font-normal text-slate-400">{{ $t("Belum ada agent dipilih") }}</span>
-                  </div>
-                  <span class="material-icons text-base text-slate-400 transition duration-200" :class="agentDropdownOpen ? 'rotate-180 text-blue-500' : ''">expand_more</span>
-                </button>
-                <transition name="fade-scale">
-                  <div
-                    v-if="agentDropdownOpen"
-                    class="absolute left-0 right-0 top-full z-[9999] mt-2 w-full rounded-xl rounded-t-none border border-slate-200 bg-white p-3 shadow-2xl md:p-4 dark:border-slate-700 dark:bg-slate-900"
-                    :class="agentDropdownOpen ? 'border-blue-400' : ''"
-                  >
-                    <AssignmentUnitFilter
-                      v-slot="{ users: visibleUsers }"
-                      :unit-options="meta.unitOptions"
-                      :plant-options="meta.plantOptions"
-                      :users="userOptions"
-                      :missing-unit-label="unitPlaceholderLabel"
-                      v-model="activeAgentUnit"
-                      empty-text="Belum ada agent pada unit ini."
-                    >
-                      <label
-                        v-for="option in visibleUsers"
-                        :key="`agent-option-${option.id}`"
-                        class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm shadow-sm transition hover:border-blue-400 dark:border-slate-700"
-                      >
-                        <div class="flex items-start gap-3">
-                          <input
-                            type="checkbox"
-                            class="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                            :checked="isAgentSelected(option.id)"
-                            @change="toggleAgentSelection(option.id)"
-                          />
-                          <div>
-                            <p class="font-semibold text-slate-700 dark:text-slate-100">{{ option.label }}</p>
-                            <p class="text-xs text-slate-400">{{ option.email || '—' }} · {{ option.unit || unitPlaceholderLabel }}</p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          class="rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition"
-                          :class="agentPrimary === normalizeSelectionId(option.id) ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-100' : 'text-slate-400 hover:text-blue-500'"
-                          @click.stop="setAgentPrimary(option.id)"
-                        >
-                          {{ agentPrimary === normalizeSelectionId(option.id) ? $t("Utama") : $t("Jadikan Utama") }}
-                        </button>
-                      </label>
-                    </AssignmentUnitFilter>
-                  </div>
-                </transition>
-              </div>
-              <p class="mt-2 text-xs text-slate-400">
-                {{ agentMembers.length ? $t(':count agent terhubung', { count: agentMembers.length }) : $t("Belum ada agent terpilih") }}
-              </p>
-              <div class="mt-4 space-y-3">
-                <div
-                  v-for="member in agentMembers"
-                  :key="`agent-member-${member.user_id || form.project_pics.indexOf(member)}`"
-                  class="rounded-2xl border border-blue-100 bg-blue-50/40 p-3 dark:border-blue-500/30 dark:bg-blue-500/5"
-                >
-                  <div class="flex items-start justify-between gap-3">
-                    <div>
-                      <p class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ userInfo(member)?.label || $t("Anggota tidak dikenal") }}</p>
-                      <p class="text-xs text-slate-400">
-                        {{ userInfo(member)?.email || '—' }} · {{ userInfo(member)?.unit || unitPlaceholderLabel }}
-                      </p>
-                    </div>
-                    <button type="button" class="text-rose-500 hover:text-rose-600" @click="removeMemberEntry(member)">
-                      <span class="material-icons text-base">delete</span>
-                    </button>
-                  </div>
-                  <label class="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $t("Peran") }}</label>
-                  <input
-                    v-model="member.position"
-                    type="text"
-                    maxlength="30"
-                    :aria-required="isCreate || undefined"
-                    :aria-invalid="Boolean(projectPicError(member, 'position'))"
-                    class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-                    :placeholder="$t(&quot;Contoh: Project Manager&quot;)"
-                  />
-                  <p v-if="projectPicError(member, 'position')" class="mt-1 text-xs text-red-500">{{ projectPicError(member, 'position') }}</p>
-                  <div class="mt-2 flex items-center justify-between text-xs text-slate-500">
-                    <button
-                      type="button"
-                      class="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-wide transition"
-                      :class="member.is_primary ? 'border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-300 dark:bg-blue-500/10 dark:text-blue-100' : 'border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600'"
-                      @click="setAgentPrimary(member.user_id)"
-                    >
-                      <span class="material-icons text-xs">verified_user</span>
-                      {{ member.is_primary ? $t('Agent Utama') : $t("Jadikan Utama") }}
-                    </button>
-                  </div>
-                </div>
-                <p v-if="!agentMembers.length" class="text-xs text-slate-400">{{ $t("Belum ada data.") }}</p>
-              </div>
-            </div>
+          <WorkItemAssignment v-if="isCreate" id="project" v-model:requester-id="form.requester_id"
+            v-model:assigned-ids="projectAssignees" v-model:primary-id="projectPrimary"
+            :users="userOptions" :unit-options="meta.unitOptions" :plant-options="meta.plantOptions"
+            :can-select-requester="meta.canSelectRequester" :requester-label="meta.requesterLabel"
+            :requester-error="form.errors.requester_id" :assigned-error="teamError" required />
+          <template v-else>
+            <p v-if="teamError" role="alert" class="field-error mb-4">{{ teamError }}</p>
+            <div class="grid gap-6">
             <div ref="picCardRef" class="relative z-20 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
               <div class="flex items-start justify-between gap-3">
                 <div>
@@ -354,24 +236,7 @@
           </div>
           <div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-900/60">
             <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-100">{{ $t("Ringkasan Pilihan") }}</h3>
-            <div class="mt-3 grid gap-3" :class="{ 'sm:grid-cols-2': isCreate }">
-              <div v-if="isCreate" class="rounded-xl border border-blue-200/60 bg-white p-3 dark:border-blue-500/30 dark:bg-slate-900">
-                <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-blue-700 dark:text-blue-200">
-                  <span class="material-icons text-base">shield_person</span>
-                  <span>{{ $t("Agent (") }}{{ selectedAgentDetails.length }})</span>
-                </div>
-                <div class="flex flex-wrap gap-1">
-                  <span
-                    v-for="person in selectedAgentDetails"
-                    :key="`summary-agent-${person.id}`"
-                    class="text-xs rounded-md border border-blue-200 bg-white px-2 py-0.5 text-blue-600 dark:border-blue-400/40 dark:bg-slate-900 dark:text-blue-100"
-                  >
-                    {{ person.label }}
-                    <span v-if="person.member.position" class="text-slate-400"> · {{ person.member.position }}</span>
-                  </span>
-                  <span v-if="!selectedAgentDetails.length" class="text-xs text-slate-400">{{ $t("Belum ada data") }}</span>
-                </div>
-              </div>
+            <div class="mt-3 grid gap-3">
               <div class="rounded-xl border border-emerald-200/60 bg-white p-3 dark:border-emerald-500/30 dark:bg-slate-900">
                 <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-200">
                   <span class="material-icons text-base">verified_user</span>
@@ -392,8 +257,9 @@
             </div>
           </div>
           <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            {{ $t(isCreate ? 'Minimal satu PIC wajib ditetapkan. Agent bertindak sebagai penanggung jawab utama project.' : 'Minimal satu PIC wajib dipilih untuk project.') }}
+            {{ $t('Minimal satu PIC wajib dipilih untuk project.') }}
           </p>
+          </template>
         </section>
 
         <section v-if="mountedSteps.team" v-show="showStep('team')" class="panel relative z-10 overflow-visible" :class="{ 'panel--inactive': !showStep('team') }">
@@ -416,42 +282,26 @@
           </div>
 
           <div class="stacked-list">
-            <div v-for="(action, index) in form.project_actions" :key="`action-${index}`" class="card-row overflow-visible">
-              <div class="card-row__grid card-row__grid--two">
-                <div class="panel-field col-span-2">
-                  <label>{{ $t("Judul Action") }}</label>
-                  <input v-model="action.title" type="text" :placeholder="$t(&quot;Contoh: Workshop Implementasi&quot;)" />
-                  <p v-if="form.errors[`project_actions.${index}.title`]" class="field-error">{{ form.errors[`project_actions.${index}.title`] }}</p>
-                </div>
-                <div class="panel-field">
-                  <label>Status</label>
-                  <FancySelect v-model="action.status_id" :options="statusSelectOptions" />
-                  <p class="mt-1 text-xs text-slate-400">{{ $t("Pilih status untuk action plan ini.") }}</p>
-                </div>
-                <div class="panel-field">
-                  <label>{{ $t("Progress (%)") }}</label>
-                  <input v-model.number="action.progress" type="number" min="0" max="100" />
-                  <p v-if="form.errors[`project_actions.${index}.progress`]" class="field-error">{{ form.errors[`project_actions.${index}.progress`] }}</p>
-                </div>
-                <div class="panel-field">
-                  <label>{{ $t("Mulai") }}</label>
-                  <DatePickerFlatpickr v-model="action.start_date" :config="dateTimeConfig" placeholder="dd/mm/yyyy hh:mm" />
-                  <p v-if="form.errors[`project_actions.${index}.start_date`]" class="field-error">{{ form.errors[`project_actions.${index}.start_date`] }}</p>
-                </div>
-                <div class="panel-field">
-                  <label>{{ $t("Selesai") }}</label>
-                  <DatePickerFlatpickr v-model="action.end_date" :config="dateTimeConfig" placeholder="dd/mm/yyyy hh:mm" />
-                  <p v-if="form.errors[`project_actions.${index}.end_date`]" class="field-error">{{ form.errors[`project_actions.${index}.end_date`] }}</p>
-                </div>
-                <div class="panel-field col-span-2">
-                  <label>{{ $t("Deskripsi") }}</label>
-                  <textarea v-model="action.description" rows="2" :placeholder="$t(&quot;Penjelasan singkat action&quot;)"></textarea>
-                  <p v-if="form.errors[`project_actions.${index}.description`]" class="field-error">{{ form.errors[`project_actions.${index}.description`] }}</p>
+            <div v-for="(action, index) in form.project_actions" :key="index" class="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5">
+              <div class="flex flex-wrap justify-between gap-2">
+                <h3 class="font-semibold">{{ $t('Action Plan') }} {{ index + 1 }}</h3>
+                <button type="button" class="text-sm font-semibold text-rose-700 hover:underline dark:text-rose-300" @click="removeAction(index)">{{ $t('Hapus action') }}</button>
+              </div>
+              <ProjectActionFields v-model="form.project_actions[index]" :prefix="`project_actions.${index}`" :errors="form.errors"
+                :statuses="statusSelectOptions" :pic-options="projectPicOptions" :date-config="dateTimeConfig" />
+              <div class="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+                <button type="button" class="chip-action" @click="addSubaction(action)">
+                  <span class="material-icons" aria-hidden="true">add</span>{{ $t('Tambah sub-action') }}
+                </button>
+                <div v-for="(_, subIndex) in action.subactions" :key="subIndex" class="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70 sm:p-4">
+                  <div class="flex justify-between gap-2">
+                    <h4 class="text-sm font-semibold">{{ $t('Sub-action') }} {{ subIndex + 1 }}</h4>
+                    <button type="button" class="text-sm text-rose-700 hover:underline dark:text-rose-300" @click="action.subactions.splice(subIndex, 1)">{{ $t('Hapus') }}</button>
+                  </div>
+                  <ProjectActionFields v-model="action.subactions[subIndex]" :prefix="`project_actions.${index}.subactions.${subIndex}`"
+                    :errors="form.errors" :statuses="statusSelectOptions" :pic-options="projectPicOptions" :date-config="dateTimeConfig" />
                 </div>
               </div>
-              <button type="button" class="card-remove" @click="removeAction(index)">
-                <span class="material-icons">delete</span>
-              </button>
             </div>
           </div>
         </section>
@@ -474,28 +324,44 @@
           <div v-if="!form.project_costs.length" class="empty-hint">
             {{ $t("Tambahkan biaya untuk memonitor alokasi budget.") }}
           </div>
+          <dl v-else class="mb-4 grid gap-3 rounded-xl bg-amber-50 p-4 text-sm dark:bg-amber-950/30 sm:grid-cols-3">
+            <div>
+              <dt>{{ $t('Total estimasi') }}</dt>
+              <dd class="font-semibold">{{ formatBudget(budget.estimated) }}</dd>
+            </div>
+            <div>
+              <dt>{{ $t('Total aktual') }}</dt>
+              <dd class="font-semibold">{{ budget.reported ? formatBudget(budget.actual) : '—' }}</dd>
+            </div>
+            <div>
+              <dt>{{ $t('Selisih item terealisasi') }}</dt>
+              <dd class="font-semibold" :class="{ 'text-rose-700 dark:text-rose-300': budget.variance < 0 }">
+                {{ budget.reported ? formatBudget(budget.variance) : '—' }}
+              </dd>
+            </div>
+          </dl>
 
           <div class="stacked-list">
             <div v-for="(cost, index) in form.project_costs" :key="`cost-${index}`" class="card-row overflow-visible">
               <div class="card-row__grid card-row__grid--two">
                 <div class="panel-field">
                   <label>{{ $t("Item Biaya") }}</label>
-                  <input v-model="cost.cost_item" type="text" :placeholder="$t(&quot;Contoh: Hardware&quot;)" />
+                  <input v-model="cost.cost_item" type="text" maxlength="60" :placeholder="$t(&quot;Contoh: Hardware&quot;)" />
                   <p v-if="form.errors[`project_costs.${index}.cost_item`]" class="field-error">{{ form.errors[`project_costs.${index}.cost_item`] }}</p>
                 </div>
                 <div class="panel-field">
                   <label>{{ $t("Kategori") }}</label>
-                  <input v-model="cost.category" type="text" :placeholder="$t(&quot;Contoh: Infrastruktur&quot;)" />
+                  <input v-model="cost.category" type="text" maxlength="60" :placeholder="$t(&quot;Contoh: Infrastruktur&quot;)" />
                   <p v-if="form.errors[`project_costs.${index}.category`]" class="field-error">{{ form.errors[`project_costs.${index}.category`] }}</p>
                 </div>
                 <div class="panel-field">
-                  <label>{{ $t("Estimasi") }}</label>
+                  <label>{{ $t("Estimasi") }} (IDR)</label>
                   <input v-model.number="cost.estimated_cost" type="number" min="0" :max="MAX_COST_VALUE" step="0.01" placeholder="0" />
                   <p v-if="form.errors[`project_costs.${index}.estimated_cost`]" class="field-error">{{ form.errors[`project_costs.${index}.estimated_cost`] }}</p>
                 </div>
                 <div class="panel-field">
-                  <label>{{ $t("Aktual") }}</label>
-                  <input v-model.number="cost.actual_cost" type="number" min="0" :max="MAX_COST_VALUE" step="0.01" placeholder="0" />
+                  <label>{{ $t("Aktual") }} (IDR)</label>
+                  <input v-model.number="cost.actual_cost" type="number" min="0" :max="MAX_COST_VALUE" step="0.01" :placeholder="$t('Belum ditentukan')" />
                   <p v-if="form.errors[`project_costs.${index}.actual_cost`]" class="field-error">{{ form.errors[`project_costs.${index}.actual_cost`] }}</p>
                 </div>
                 <div class="panel-field col-span-2">
@@ -535,7 +401,7 @@
               <div class="card-row__grid card-row__grid--two">
                 <div class="panel-field">
                   <label>{{ $t("Nama Risiko") }}</label>
-                  <input v-model="risk.name" type="text" :placeholder="$t(&quot;Contoh: Delay supplier&quot;)" />
+                  <input v-model="risk.name" type="text" maxlength="60" :placeholder="$t(&quot;Contoh: Delay supplier&quot;)" />
                   <p v-if="form.errors[`project_risks.${index}.name`]" class="field-error">{{ form.errors[`project_risks.${index}.name`] }}</p>
                 </div>
                 <div class="panel-field">
@@ -557,14 +423,27 @@
                   <p v-if="form.errors[`project_risks.${index}.likelihood`]" class="field-error">{{ form.errors[`project_risks.${index}.likelihood`] }}</p>
                 </div>
                 <div class="panel-field col-span-2">
+                  <p v-if="riskScore(risk)" class="w-fit rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold dark:bg-slate-800">
+                    {{ $t('Skor risiko') }} {{ riskScore(risk) }}/12 · {{ $t(riskLevel(riskScore(risk))) }}
+                  </p>
                   <label>{{ $t("Deskripsi") }}</label>
                   <textarea v-model="risk.description" rows="2" :placeholder="$t(&quot;Jelaskan risiko&quot;)"></textarea>
                   <p v-if="form.errors[`project_risks.${index}.description`]" class="field-error">{{ form.errors[`project_risks.${index}.description`] }}</p>
                 </div>
                 <div class="panel-field col-span-2">
                   <label>{{ $t("Rencana Mitigasi") }}</label>
-                  <textarea v-model="risk.mitigation_plan" rows="2" :placeholder="$t(&quot;Langkah mitigasi&quot;)"></textarea>
+                  <textarea v-model="risk.mitigation_plan" rows="3" :placeholder="$t('Tulis pemicu, tindakan pencegahan, dan respons jika risiko terjadi.')"></textarea>
                   <p v-if="form.errors[`project_risks.${index}.mitigation_plan`]" class="field-error">{{ form.errors[`project_risks.${index}.mitigation_plan`] }}</p>
+                </div>
+                <div class="panel-field">
+                  <label>{{ $t('PIC mitigasi') }}</label>
+                  <FancySelect v-model="risk.mitigation_owner_id" :options="projectPicOptions" :aria-label="$t('PIC mitigasi')" clear-on-reselect />
+                  <p v-if="form.errors[`project_risks.${index}.mitigation_owner_id`]" class="field-error">{{ form.errors[`project_risks.${index}.mitigation_owner_id`] }}</p>
+                </div>
+                <div class="panel-field">
+                  <label>{{ $t('Target mitigasi') }}</label>
+                  <DatePickerFlatpickr v-model="risk.mitigation_due_date" :config="projectDateConfig" :aria-label="$t('Target mitigasi')" />
+                  <p v-if="form.errors[`project_risks.${index}.mitigation_due_date`]" class="field-error">{{ form.errors[`project_risks.${index}.mitigation_due_date`] }}</p>
                 </div>
               </div>
               <button type="button" class="card-remove" @click="removeRisk(index)">
@@ -598,7 +477,7 @@
               <div class="card-row__grid card-row__grid--two">
                 <div class="panel-field col-span-2">
                   <label>{{ $t("Nama Deliverable") }}</label>
-                  <input v-model="deliverable.name" type="text" :placeholder="$t(&quot;Contoh: Dashboard Analytics&quot;)" />
+                  <input v-model="deliverable.name" type="text" maxlength="60" :placeholder="$t(&quot;Contoh: Dashboard Analytics&quot;)" />
                   <p v-if="form.errors[`project_deliverables.${index}.name`]" class="field-error">{{ form.errors[`project_deliverables.${index}.name`] }}</p>
                 </div>
                 <div class="panel-field">
@@ -609,9 +488,14 @@
                 </div>
                 <div class="panel-field">
                   <label>{{ $t("Verified By") }}</label>
-                  <FancySelect v-model="deliverable.verified_by" :options="verifiedByOptions" />
+                  <FancySelect v-model="deliverable.verifier_user_id" :options="verifierOptions" :aria-label="$t('Verified By')" clear-on-reselect />
                   <p class="mt-1 text-xs text-slate-400">{{ $t("Pilih pihak yang memverifikasi deliverable.") }}</p>
-                  <p v-if="form.errors[`project_deliverables.${index}.verified_by`]" class="field-error">{{ form.errors[`project_deliverables.${index}.verified_by`] }}</p>
+                  <p v-if="form.errors[`project_deliverables.${index}.verifier_user_id`]" class="field-error">{{ form.errors[`project_deliverables.${index}.verifier_user_id`] }}</p>
+                </div>
+                <div class="panel-field">
+                  <label>{{ $t('Target deliverable') }}</label>
+                  <DatePickerFlatpickr v-model="deliverable.due_date" :config="projectDateConfig" :aria-label="$t('Target deliverable')" />
+                  <p v-if="form.errors[`project_deliverables.${index}.due_date`]" class="field-error">{{ form.errors[`project_deliverables.${index}.due_date`] }}</p>
                 </div>
                 <div class="panel-field">
                   <label>{{ $t("Selesai Pada") }}</label>
@@ -627,6 +511,11 @@
                   <label>{{ $t("Deskripsi") }}</label>
                   <textarea v-model="deliverable.description" rows="2" :placeholder="$t(&quot;Detail deliverable&quot;)"></textarea>
                   <p v-if="form.errors[`project_deliverables.${index}.description`]" class="field-error">{{ form.errors[`project_deliverables.${index}.description`] }}</p>
+                </div>
+                <div class="panel-field col-span-2">
+                  <label>{{ $t('Kriteria penerimaan') }}</label>
+                  <textarea v-model="deliverable.acceptance_criteria" rows="3" maxlength="2000" :placeholder="$t('Tulis kriteria yang akan diperiksa sebelum deliverable diterima.')"></textarea>
+                  <p v-if="form.errors[`project_deliverables.${index}.acceptance_criteria`]" class="field-error">{{ form.errors[`project_deliverables.${index}.acceptance_criteria`] }}</p>
                 </div>
               </div>
               <button type="button" class="card-remove" @click="removeDeliverable(index)">
@@ -754,12 +643,14 @@
 </template>
 
 <script setup>
-import { translateUi as uiText } from '../../i18n'
+import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import { useFormDraft } from '@/composables/useFormDraft';
 import DraftNotice from '@/Components/DraftNotice.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import WorkItemStepper from '@/Components/WorkItemStepper.vue';
+import WorkItemAssignment from '@/Components/WorkItemAssignment.vue';
+import ProjectActionFields from '@/Components/ProjectActionFields.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
@@ -786,7 +677,7 @@ const steps = [
 const stepFieldPrefixes = {
   overview: ['title', 'project_no', 'status'],
   timeline: ['description', 'start_date', 'end_date'],
-  team: ['project_pics', 'project_actions'],
+  team: ['requester_id', 'project_pics', 'project_actions'],
   budget: ['project_costs', 'project_risks'],
   deliverables: ['project_deliverables', 'attachments'],
 };
@@ -850,23 +741,6 @@ function toIsoDateTime(value) {
   return raw;
 }
 
-function clampCost(value) {
-  if (value === null || value === undefined || value === '') {
-    return null;
-  }
-  const numeric = Number(value);
-  if (Number.isNaN(numeric)) {
-    return null;
-  }
-  if (numeric < 0) {
-    return 0;
-  }
-  if (numeric > MAX_COST_VALUE) {
-    return MAX_COST_VALUE;
-  }
-  return Number(numeric.toFixed(2));
-}
-
 const statusCatalog = computed(() => props.options.statuses || []);
 const workflowStatusOptions = computed(() => props.options.workflow_statuses || []);
 const statusSelectOptions = computed(() => statusCatalog.value.map(status => ({
@@ -881,10 +755,6 @@ const riskImpactOptions = computed(() => (props.options?.impact ?? []).map(optio
 const riskLikelihoodOptions = computed(() => (props.options?.likelihood ?? []).map(option => ({
   value: option,
   label: formatLikelihood(option),
-})));
-const verifiedByOptions = computed(() => (props.options?.verified_by ?? []).map(option => ({
-  value: option,
-  label: capitalize(option),
 })));
 const mode = computed(() => String(props.meta?.mode ?? 'edit'));
 const isCreate = computed(() => mode.value === 'create');
@@ -991,7 +861,7 @@ enforcePrimary(initialTeamMembers, ROLE_AGENT);
 enforcePrimary(initialTeamMembers, ROLE_PIC);
 
 const form = useForm({
-  ...(isCreate.value ? {} : { update_pic_only: true }),
+  ...(isCreate.value ? { requester_id: props.meta.requesterId ?? null } : { update_pic_only: true }),
   title: props.project.title ?? '',
   project_no: props.project.project_no ?? '',
   status: props.project.status ?? workflowStatusOptions.value[0]?.id ?? 'new',
@@ -1001,12 +871,8 @@ const form = useForm({
   project_pics: initialTeamMembers,
   project_actions: props.project.actions?.length
     ? props.project.actions.map(item => ({
-        title: item.title ?? '',
-        status_id: item.status_id ?? null,
-        progress: item.progress ?? 0,
-        start_date: item.start_date ?? null,
-        end_date: item.end_date ?? null,
-        description: item.description ?? '',
+        ...actionFields(item),
+        subactions: (item.subactions ?? []).map(actionFields),
       }))
     : [],
   project_costs: props.project.costs?.length
@@ -1026,6 +892,8 @@ const form = useForm({
         likelihood: item.likelihood ?? null,
         description: item.description ?? '',
         mitigation_plan: item.mitigation_plan ?? '',
+        mitigation_owner_id: item.mitigation_owner_id ?? null,
+        mitigation_due_date: item.mitigation_due_date ?? null,
       }))
     : [],
   project_deliverables: props.project.deliverables?.length
@@ -1033,6 +901,9 @@ const form = useForm({
         name: item.name ?? '',
         status_id: item.status_id ?? null,
         verified_by: item.verified_by ?? null,
+        verifier_user_id: item.verifier_user_id ?? null,
+        due_date: item.due_date ?? null,
+        acceptance_criteria: item.acceptance_criteria ?? '',
         completed_at: item.completed_at ?? null,
         verified_at: item.verified_at ?? null,
         description: item.description ?? '',
@@ -1041,7 +912,32 @@ const form = useForm({
   attachments: [],
   from: props.meta.backUrl ?? null,
 });
-const draft = useFormDraft(form, 'project', ["title","description","start_date","end_date","project_actions","project_costs","project_risks","project_deliverables"], isCreate.value);
+const draft = useFormDraft(form, 'project', ['title', 'project_no', 'description', 'start_date', 'end_date', 'project_actions',
+  'project_costs', 'project_risks', 'project_deliverables'], isCreate.value);
+
+const budget = computed(() => {
+  const totals = { estimated: 0, actual: 0, variance: 0, reported: 0 };
+  for (const cost of form.project_costs) {
+    const estimate = Number(cost.estimated_cost) || 0;
+    totals.estimated += estimate;
+    if (cost.actual_cost != null && cost.actual_cost !== '') {
+      const actual = Number(cost.actual_cost) || 0;
+      totals.actual += actual;
+      totals.variance += estimate - actual;
+      totals.reported++;
+    }
+  }
+  return totals;
+});
+const budgetFormatter = computed(() => new Intl.NumberFormat(uiLocale.value, {
+  style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 2,
+}));
+const formatBudget = value => budgetFormatter.value.format(value);
+
+const impactRank = { low: 1, medium: 2, high: 3 };
+const likelihoodRank = { rare: 1, possible: 2, likely: 3, almost_certain: 4 };
+const riskScore = risk => (impactRank[risk.impact] ?? 0) * (likelihoodRank[risk.likelihood] ?? 0);
+const riskLevel = score => score <= 3 ? 'Low' : score <= 6 ? 'Medium' : 'High';
 
 
 const allowedStatusValues = computed(() => (Array.isArray(props.meta?.allowedStatuses) ? props.meta.allowedStatuses : []));
@@ -1113,11 +1009,8 @@ function userInfo(member) {
 
 const unitPlaceholderLabel = uiText("Unit Tidak Tersedia");
 const userOptions = computed(() => props.options.users || []);
-const agentCardRef = ref(null);
 const picCardRef = ref(null);
-const agentDropdownOpen = ref(false);
 const picDropdownOpen = ref(false);
-const activeAgentUnit = ref('');
 const activePicUnit = ref('');
 
 const teamInitialized = ref(false);
@@ -1140,28 +1033,22 @@ watch(
   { immediate: true }
 );
 
-const agentMembers = computed(() => form.project_pics.filter(member => normalizeRole(member.role_type) === ROLE_AGENT));
 const picMembers = computed(() => form.project_pics.filter(member => normalizeRole(member.role_type) === ROLE_PIC));
-
-const agentPrimary = computed(() => {
-  const entry = agentMembers.value.find(member => member.is_primary);
-  return normalizeSelectionId(entry?.user_id) ?? null;
+const projectAssignees = computed({
+  get: () => picMembers.value.map(member => member.user_id).filter(Boolean),
+  set: ids => {
+    const byId = new Map(picMembers.value.map(member => [member.user_id, member]));
+    form.project_pics = ids.map(id => byId.get(id) ?? { user_id: id, position: 'PIC', role_type: ROLE_PIC, is_primary: false });
+    ensurePrimary(ROLE_PIC);
+    form.clearErrors('project_pics');
+  },
 });
+const projectPrimary = computed({ get: () => picPrimary.value, set: id => setPicPrimary(id) });
 
 const picPrimary = computed(() => {
   const entry = picMembers.value.find(member => member.is_primary);
   return normalizeSelectionId(entry?.user_id) ?? null;
 });
-
-const selectedAgentDetails = computed(() => agentMembers.value
-  .map(member => {
-    const info = userLookup.value.get(member.user_id);
-    if (!info) {
-      return null;
-    }
-    return { ...info, member };
-  })
-  .filter(Boolean));
 
 const selectedPicDetails = computed(() => picMembers.value
   .map(member => {
@@ -1172,31 +1059,28 @@ const selectedPicDetails = computed(() => picMembers.value
     return { ...info, member };
   })
   .filter(Boolean));
-
-function toggleAgentDropdown() {
-  agentDropdownOpen.value = !agentDropdownOpen.value;
-  if (agentDropdownOpen.value) {
-    if (isCreate.value) activeAgentUnit.value = '';
-    picDropdownOpen.value = false;
-  }
-}
+const projectPicOptions = computed(() => [
+  { value: '', label: uiText('Belum ditentukan') },
+  ...selectedPicDetails.value.map(user => ({ value: user.id, label: user.label })),
+]);
+const verifierOptions = computed(() => [
+  { value: '', label: uiText('Belum ditentukan') },
+  ...userOptions.value.map(user => ({ value: user.id, label: user.unit ? `${user.label} · ${user.unit}` : user.label })),
+]);
 
 function togglePicDropdown() {
   picDropdownOpen.value = !picDropdownOpen.value;
   if (picDropdownOpen.value) {
     activePicUnit.value = '';
-    agentDropdownOpen.value = false;
   }
 }
 
 function closeTeamDropdowns() {
-  agentDropdownOpen.value = false;
   picDropdownOpen.value = false;
 }
 
 function handleTeamClickOutside(event) {
   if (
-    (agentDropdownOpen.value && agentCardRef.value && agentCardRef.value.contains(event.target)) ||
     (picDropdownOpen.value && picCardRef.value && picCardRef.value.contains(event.target))
   ) {
     return;
@@ -1248,16 +1132,6 @@ function removeMemberEntry(member) {
   }
 }
 
-function toggleAgentSelection(userId) {
-  const idx = findMemberIndexByRole(ROLE_AGENT, userId);
-  if (idx >= 0) {
-    form.project_pics.splice(idx, 1);
-    ensurePrimary(ROLE_AGENT);
-    return;
-  }
-  addMemberEntry(ROLE_AGENT, userId);
-}
-
 function togglePicSelection(userId) {
   const idx = findMemberIndexByRole(ROLE_PIC, userId);
   if (idx >= 0) {
@@ -1266,10 +1140,6 @@ function togglePicSelection(userId) {
     return;
   }
   addMemberEntry(ROLE_PIC, userId);
-}
-
-function isAgentSelected(userId) {
-  return findMemberIndexByRole(ROLE_AGENT, userId) >= 0;
 }
 
 function isPicSelected(userId) {
@@ -1294,10 +1164,6 @@ function setPrimaryForRole(role, userId) {
   }
 }
 
-function setAgentPrimary(userId) {
-  setPrimaryForRole(ROLE_AGENT, userId);
-}
-
 function setPicPrimary(userId) {
   setPrimaryForRole(ROLE_PIC, userId);
 }
@@ -1317,6 +1183,7 @@ const dateConfig = {
   dateFormat: 'd/m/Y',
   allowInput: true,
 };
+const projectDateConfig = { dateFormat: 'Y-m-d', altInput: true, altFormat: 'd M Y' };
 
 const dateTimeConfig = {
   dateFormat: 'd/m/Y H:i',
@@ -1351,15 +1218,24 @@ function ensurePrimary(role) {
   enforcePrimary(form.project_pics, role);
 }
 
+function actionFields(action = {}) {
+  return {
+    title: action.title ?? '',
+    status_id: action.status_id ?? null,
+    pic_user_id: action.pic_user_id ?? null,
+    progress: action.progress ?? 0,
+    start_date: action.start_date ?? null,
+    end_date: action.end_date ?? null,
+    description: action.description ?? '',
+  };
+}
+
 function addAction() {
-  form.project_actions.push({
-    title: '',
-    status_id: null,
-    progress: 0,
-    start_date: null,
-    end_date: null,
-    description: '',
-  });
+  form.project_actions.push({ ...actionFields(), subactions: [] });
+}
+
+function addSubaction(action) {
+  (action.subactions ??= []).push(actionFields());
 }
 
 function removeAction(index) {
@@ -1382,6 +1258,8 @@ function addRisk() {
     likelihood: null,
     description: '',
     mitigation_plan: '',
+    mitigation_owner_id: null,
+    mitigation_due_date: null,
   });
 }
 
@@ -1394,6 +1272,9 @@ function addDeliverable() {
     name: '',
     status_id: null,
     verified_by: null,
+    verifier_user_id: null,
+    due_date: null,
+    acceptance_criteria: '',
     completed_at: null,
     verified_at: null,
     description: '',
@@ -1472,55 +1353,28 @@ function removeExistingAttachment(item) {
   });
 }
 
-function sanitizeArrays() {
-  form.start_date = toIsoDateTime(form.start_date);
-  form.end_date = toIsoDateTime(form.end_date);
+function prepareSubmission(data) {
+  const actionDates = action => ({
+    ...action,
+    start_date: toIsoDateTime(action.start_date),
+    end_date: toIsoDateTime(action.end_date),
+  });
 
-  form.project_pics = form.project_pics
-    .filter(member => member.user_id && member.position?.trim())
-    .map(member => ({
-      user_id: member.user_id,
-      position: member.position.trim(),
-      role_type: normalizeRole(member.role_type),
-      is_primary: Boolean(member.is_primary),
-    }));
-
-  ensurePrimary(ROLE_AGENT);
-  ensurePrimary(ROLE_PIC);
-
-  form.project_actions = form.project_actions
-    .filter(action => action.title?.trim())
-    .map(action => {
-      const next = { ...action };
-      next.start_date = toIsoDateTime(next.start_date);
-      next.end_date = toIsoDateTime(next.end_date);
-      if (Array.isArray(next.subactions)) {
-        next.subactions = next.subactions
-          .filter(sub => sub.title?.trim())
-          .map(sub => ({
-            ...sub,
-            start_date: toIsoDateTime(sub.start_date),
-            end_date: toIsoDateTime(sub.end_date),
-          }));
-      }
-      return next;
-    });
-
-  form.project_costs = form.project_costs
-    .filter(cost => cost.cost_item?.trim() && cost.category?.trim())
-    .map(cost => ({
-      ...cost,
-      estimated_cost: clampCost(cost.estimated_cost),
-      actual_cost: clampCost(cost.actual_cost),
-    }));
-  form.project_risks = form.project_risks.filter(risk => risk.name?.trim());
-  form.project_deliverables = form.project_deliverables
-    .filter(deliverable => deliverable.name?.trim())
-    .map(deliverable => ({
+  return {
+    ...data,
+    start_date: toIsoDateTime(data.start_date),
+    end_date: toIsoDateTime(data.end_date),
+    project_actions: data.project_actions.map(action => ({
+      ...actionDates(action),
+      subactions: (action.subactions ?? []).map(actionDates),
+    })),
+    project_deliverables: data.project_deliverables.map(deliverable => ({
       ...deliverable,
       completed_at: toIsoDateTime(deliverable.completed_at),
       verified_at: toIsoDateTime(deliverable.verified_at),
-    }));
+    })),
+    attachments: [...attachmentIds.value],
+  };
 }
 
 function showStep(key) {
@@ -1550,21 +1404,8 @@ function validateForm() {
     goToStep(1);
     return false;
   }
-  const positionErrors = Object.keys(form.errors)
-    .filter(key => key.startsWith('project_pics.') && key.endsWith('.position'));
-  if (positionErrors.length) form.clearErrors(...positionErrors);
   if (!picMembers.value.some(member => member.user_id)) {
     form.setError('project_pics', uiText('Minimal satu PIC wajib dipilih untuk project.'));
-    goToStep(2);
-    return false;
-  }
-  const roleErrors = Object.fromEntries(form.project_pics.flatMap((member, index) =>
-    member.user_id && !member.position?.trim()
-      ? [[`project_pics.${index}.position`, uiText('Peran wajib diisi.')]]
-      : []
-  ));
-  if (Object.keys(roleErrors).length) {
-    form.setError({ ...roleErrors, project_pics: uiText('Isi peran setiap anggota yang dipilih.') });
     goToStep(2);
     return false;
   }
@@ -1606,16 +1447,12 @@ function resetFormState() {
   selectedAttachmentFilter.value = '';
   showUploader.value = true;
   uploaderRef.value?.reset();
-  agentDropdownOpen.value = false;
   picDropdownOpen.value = false;
-  activeAgentUnit.value = '';
   activePicUnit.value = '';
 }
 
 function submitForm() {
-  sanitizeArrays();
-
-  form.attachments = [...attachmentIds.value];
+  form.transform(prepareSubmission);
 
   const options = {
     preserveScroll: true,

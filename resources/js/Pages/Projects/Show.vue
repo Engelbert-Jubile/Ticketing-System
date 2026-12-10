@@ -101,8 +101,9 @@
             <div class="grid gap-3 text-xs text-slate-500 dark:text-slate-300 sm:grid-cols-2">
               <div>{{ $t("Mulai:") }} {{ action.start }}</div>
               <div>{{ $t("Selesai:") }} {{ action.end }}</div>
+              <div v-if="action.owner"><strong>{{ $t('Penanggung Jawab') }}</strong> · {{ action.owner }}</div>
             </div>
-            <div v-if="action.description" class="rich-description rounded-xl bg-indigo-50/80 p-3 text-sm text-indigo-900 dark:bg-indigo-900/50 dark:text-indigo-100" v-html="action.description" />
+            <p v-if="action.description" class="whitespace-pre-wrap rounded-xl bg-indigo-50/80 p-3 text-sm text-indigo-900 dark:bg-indigo-900/50 dark:text-indigo-100">{{ action.description }}</p>
             <div v-if="action.subactions?.length" class="space-y-2 border-l-2 border-indigo-200 pl-4 dark:border-indigo-800">
               <div class="text-xs font-semibold uppercase text-indigo-700/80 dark:text-indigo-200/80">{{ $t("Sub Aksi") }}</div>
               <div v-for="sub in action.subactions" :key="sub.id" class="rounded-xl bg-white px-3 py-2 text-sm text-slate-700 shadow-sm dark:bg-slate-900/70 dark:text-slate-200">
@@ -112,8 +113,9 @@
                   <div>{{ $t("Progress:") }} {{ sub.progress ?? 0 }}%</div>
                   <div>{{ $t("Mulai:") }} {{ sub.start }}</div>
                   <div>{{ $t("Selesai:") }} {{ sub.end }}</div>
+                  <div v-if="sub.owner"><strong>{{ $t('Penanggung Jawab') }}</strong> · {{ sub.owner }}</div>
                 </div>
-                <div v-if="sub.description" class="rich-description mt-2 rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-900/60" v-html="sub.description" />
+                <p v-if="sub.description" class="mt-2 whitespace-pre-wrap rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-900/60">{{ sub.description }}</p>
               </div>
             </div>
           </div>
@@ -135,7 +137,10 @@
           </thead>
           <tbody class="divide-y divide-amber-100 dark:divide-amber-900">
             <tr v-for="cost in project.costs" :key="cost.id" class="bg-white dark:bg-amber-950/40">
-              <td class="px-3 py-2">{{ cost.item || '—' }}</td>
+              <td class="px-3 py-2">
+                {{ cost.item || '—' }}
+                <p v-if="cost.notes" class="whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300">{{ cost.notes }}</p>
+              </td>
               <td class="px-3 py-2">{{ cost.category || '—' }}</td>
               <td class="px-3 py-2 text-right">{{ formatCurrency(cost.estimated) }}</td>
               <td class="px-3 py-2 text-right">{{ formatCurrency(cost.actual) }}</td>
@@ -154,9 +159,14 @@
             <div><dt class="font-semibold">Status</dt><dd>{{ risk.status_id || '—' }}</dd></div>
             <div><dt class="font-semibold">{{ $t("Dampak") }}</dt><dd>{{ risk.impact || '—' }}</dd></div>
             <div><dt class="font-semibold">{{ $t("Kemungkinan") }}</dt><dd>{{ risk.likelihood || '—' }}</dd></div>
+            <div v-if="risk.mitigation_owner"><dt class="font-semibold">{{ $t('PIC mitigasi') }}</dt><dd>{{ risk.mitigation_owner }}</dd></div>
+            <div v-if="risk.mitigation_due"><dt class="font-semibold">{{ $t('Target mitigasi') }}</dt><dd>{{ risk.mitigation_due }}</dd></div>
           </dl>
-          <div v-if="risk.description" class="mt-3 text-xs" v-html="risk.description" />
-          <div v-if="risk.mitigation" class="mt-3 rounded-lg bg-rose-100/70 p-2 text-xs dark:bg-rose-900/40" v-html="risk.mitigation" />
+          <p v-if="risk.description" class="mt-3 whitespace-pre-wrap text-xs">{{ risk.description }}</p>
+          <div v-if="risk.mitigation" class="mt-3 rounded-lg bg-rose-100/70 p-2 text-xs dark:bg-rose-900/40">
+            <h4 class="font-semibold">{{ $t('Rencana Mitigasi') }}</h4>
+            <p class="whitespace-pre-wrap">{{ risk.mitigation }}</p>
+          </div>
         </article>
       </div>
     </section>
@@ -173,9 +183,13 @@
             <div><dt class="font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-200">Target</dt><dd>{{ deliverable.due || '—' }}</dd></div>
             <div><dt class="font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-200">{{ $t("Selesai") }}</dt><dd>{{ deliverable.completed || '—' }}</dd></div>
             <div><dt class="font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-200">{{ $t("Verifikasi") }}</dt><dd>{{ deliverable.verified || '—' }}</dd></div>
-            <div><dt class="font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-200">{{ $t("Verifier") }}</dt><dd>{{ deliverable.verified_by_label || deliverable.verified_by || '—' }}</dd></div>
+            <div><dt class="font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-200">{{ $t("Verifier") }}</dt><dd>{{ deliverable.verifier || deliverable.verified_by_label || '—' }}</dd></div>
           </dl>
-          <div v-if="deliverable.description" class="rich-description mt-3" v-html="deliverable.description" />
+          <p v-if="deliverable.description" class="mt-3 whitespace-pre-wrap">{{ deliverable.description }}</p>
+          <div v-if="deliverable.acceptance_criteria" class="mt-3 rounded-lg bg-white p-3 dark:bg-slate-800">
+            <h4 class="font-semibold">{{ $t('Kriteria penerimaan') }}</h4>
+            <p class="mt-1 whitespace-pre-wrap">{{ deliverable.acceptance_criteria }}</p>
+          </div>
         </article>
       </div>
     </section>

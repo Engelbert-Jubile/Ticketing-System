@@ -42,7 +42,7 @@ class WorkItemDescriptionImages
         }
     }
 
-    public function save(?string $html, Ticket|Task|Project $ticket, Closure $trackWrite): ?string
+    public function save(?string $html, Ticket|Task|Project $ticket, Closure $trackWrite, ?int $textLimit = null): ?string
     {
         $previous = $this->imagePaths($ticket);
         $kept = [];
@@ -51,9 +51,12 @@ class WorkItemDescriptionImages
         $count = 0;
         $disk = Storage::disk('local');
         [$document, $body] = $this->safeRichText($html ?? '');
-        if ($ticket instanceof Ticket && ! $ticket->exists && mb_strlen($body->textContent, 'UTF-8') > self::MAX_NEW_TICKET_DESCRIPTION_LENGTH) {
+        if ($ticket instanceof Ticket && ! $ticket->exists) {
+            $textLimit ??= self::MAX_NEW_TICKET_DESCRIPTION_LENGTH;
+        }
+        if ($textLimit !== null && mb_strlen($body->textContent, 'UTF-8') > $textLimit) {
             throw ValidationException::withMessages([
-                'description' => __('Deskripsi maksimal :max karakter.', ['max' => self::MAX_NEW_TICKET_DESCRIPTION_LENGTH]),
+                'description' => __('Deskripsi maksimal :max karakter.', ['max' => $textLimit]),
             ]);
         }
 
