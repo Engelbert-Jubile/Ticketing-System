@@ -330,13 +330,6 @@ class ProjectController extends Controller
             'attachments' => [],
         ];
 
-        $allowedStatuses = [$defaultStatus];
-        $statusLock = true;
-        if (RoleHelpers::userIsSuperAdmin($viewer)) {
-            $allowedStatuses = WorkflowStatus::all();
-            $statusLock = false;
-        }
-
         return Inertia::render('Projects/Create', [
             'project' => $projectPayload,
             'options' => [
@@ -362,15 +355,14 @@ class ProjectController extends Controller
             ],
             'meta' => [
                 'mode' => 'create',
+                'descriptionMaxLength' => WorkItemDescriptionImages::MAX_NEW_TICKET_DESCRIPTION_LENGTH,
+                'today' => now(config('app.timezone'))->toDateString(),
                 'requesterId' => $viewer?->id,
                 'canSelectRequester' => $this->userCanSelectRequester($viewer),
                 'requesterLabel' => $viewer ? $this->userDisplayName($viewer) : null,
                 'backUrl' => $this->resolveBackUrl($request, routeLocale('projects.report')),
                 'submitUrl' => routeLocale('projects.store'),
                 'submitMethod' => 'post',
-                'statusGuide' => $this->statusGuidance(),
-                'lockStatus' => $statusLock,
-                'allowedStatuses' => $allowedStatuses,
                 'unitOptions' => $unitOptions,
                 'plantOptions' => UserUnitOptions::groups()['plant'],
             ],
@@ -382,7 +374,9 @@ class ProjectController extends Controller
         $workflowStatuses = WorkflowStatus::all();
         $statusIds = Status::pluck('id')->all();
 
-        $validated = $request->validate($this->projectFormRules($workflowStatuses, $statusIds));
+        $workflowStatus = WorkflowStatus::NEW;
+        $validated = $request->merge(['status' => $workflowStatus])
+            ->validate($this->projectFormRules($workflowStatuses, $statusIds));
 
         $this->ensurePicPresence($validated['project_pics'] ?? []);
         $team = $this->resolveProjectTeam($validated['project_pics'] ?? []);
@@ -391,18 +385,11 @@ class ProjectController extends Controller
 
         $viewer = $request->user();
 
-        $workflowStatus = WorkflowStatus::normalize($validated['status']);
-        if (! RoleHelpers::userIsSuperAdmin($viewer)) {
-            $workflowStatus = WorkflowStatus::default();
-        }
         $planningRows = [];
         $hasPlanningColumn = Schema::hasColumn((new Project)->getTable(), 'planning');
         if ($hasPlanningColumn) {
             $planningPayload = $request->input('planning', $request->input('planning_json'));
             $planningRows = $this->normalizePlanning($planningPayload);
-            if (RoleHelpers::userIsSuperAdmin($viewer) && ! empty($planningRows)) {
-                $workflowStatus = $this->statusFromPlanning($planningRows, $workflowStatus);
-            }
         }
 
         $projectStatusId = WorkflowStatus::code($workflowStatus);
@@ -432,7 +419,9 @@ class ProjectController extends Controller
         $project = $this->descriptionImages->transaction(function ($trackWrite) use ($projectData, $validated, $projectStatusId) {
             $project = Project::create($projectData);
             if (isset($validated['description'])) {
-                $project->description = $this->descriptionImages->save($validated['description'], $project, $trackWrite);
+                $project->description = $this->descriptionImages->save(
+                    $validated['description'], $project, $trackWrite, WorkItemDescriptionImages::MAX_NEW_TICKET_DESCRIPTION_LENGTH,
+                );
                 $project->save();
             }
             $this->syncProjectRelations($project, $validated, $projectStatusId);
@@ -588,6 +577,7 @@ class ProjectController extends Controller
             ],
             'meta' => [
                 'mode' => 'edit',
+                'today' => now(config('app.timezone'))->toDateString(),
                 'backUrl' => $backUrl,
                 'submitUrl' => route('projects.update', ['locale' => app()->getLocale(), 'project' => $project->id]),
                 'submitMethod' => 'put',

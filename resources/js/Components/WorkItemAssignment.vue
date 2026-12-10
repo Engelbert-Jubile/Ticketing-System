@@ -1,11 +1,11 @@
 <template>
   <div ref="assignment" class="space-y-4" @keydown.esc="closePicker(true)">
     <div>
-      <label class="block text-sm font-semibold text-slate-600 dark:text-slate-300" :for="`${id}-requester`">{{ $t('Requester') }}</label>
+      <label class="block text-sm font-semibold text-slate-600 dark:text-slate-300" :for="`${id}-requester`">{{ requesterTitle || $t('Requester') }}</label>
       <div v-if="canSelectRequester" class="relative mt-1">
         <button :id="`${id}-requester`" ref="requesterTrigger" type="button" :class="triggerClass"
           :aria-expanded="openPicker === 'requester'" @click="togglePicker('requester')">
-          <span class="truncate">{{ requesterDisplay || $t('Pilih requester') }}</span>
+          <span class="truncate">{{ requesterDisplay || requesterPrompt || $t('Pilih requester') }}</span>
           <span class="material-icons !text-base text-slate-400" aria-hidden="true">{{ openPicker === 'requester' ? 'expand_less' : 'expand_more' }}</span>
         </button>
         <AssignmentUnitFilter v-if="openPicker === 'requester'" v-slot="{ users: visibleUsers }"
@@ -85,6 +85,8 @@ const props = defineProps({
   plantOptions: { type: Array, default: () => [] },
   canSelectRequester: Boolean,
   requesterLabel: String,
+  requesterTitle: String,
+  requesterPrompt: String,
   requesterError: String,
   assignedError: String,
   required: Boolean,

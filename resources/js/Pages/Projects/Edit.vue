@@ -27,8 +27,8 @@
               <p>{{ $t("Identitas project.") }}</p>
             </div>
           </div>
-          <div class="panel-grid">
-            <div class="panel-field col-span-2">
+          <div class="panel-grid" :class="{ 'panel-grid--create': isCreate }">
+            <div class="panel-field" :class="{ 'col-span-2': !isCreate }">
               <label for="project-title">{{ $t("Judul Project") }} <span class="text-rose-600" aria-hidden="true">*</span></label>
               <input id="project-title" v-model="form.title" type="text" maxlength="150" aria-required="true"
                 :aria-invalid="Boolean(form.errors.title)" :aria-describedby="form.errors.title ? 'project-title-error' : undefined"
@@ -42,7 +42,7 @@
               <p v-if="isCreate" id="project-number-hint" class="field-hint">{{ $t('Nomor dibuat otomatis jika dikosongkan.') }}</p>
               <p v-if="form.errors.project_no" class="field-error">{{ form.errors.project_no }}</p>
             </div>
-            <div class="panel-field">
+            <div v-if="!isCreate" class="panel-field">
               <label>{{ $t("Status Workflow") }}</label>
               <FancySelect v-model="form.status" :options="workflowStatusSelectOptions" :disabled="statusLocked" />
               <p v-if="form.errors.status" class="field-error">{{ form.errors.status }}</p>
@@ -67,12 +67,10 @@
             </div>
           </div>
           <div class="panel-grid panel-grid--timeline">
-            <div class="panel-field panel-field--full">
-              <label>{{ $t("Deskripsi Project") }}</label>
-              <div class="rich-editor rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-                <RichTextQuill v-model="form.description" inline-images @image-processing="descriptionImageProcessing = $event" />
-              </div>
-              <p v-if="form.errors.description" class="field-error">{{ form.errors.description }}</p>
+            <div class="panel-field--full">
+              <WorkItemDescriptionField v-model="form.description" :label="$t('Deskripsi Project')"
+                :max-length="meta.descriptionMaxLength" :error="form.errors.description"
+                @image-processing="descriptionImageProcessing = $event" @limit-change="descriptionOverLimit = $event" />
             </div>
             <div class="panel-field">
               <label>{{ $t("Mulai Project") }}</label>
@@ -80,12 +78,12 @@
               <p v-if="form.errors.start_date" class="field-error">{{ form.errors.start_date }}</p>
             </div>
             <div class="panel-field">
-              <label>{{ $t("Selesai Project") }}</label>
-              <DatePickerFlatpickr v-model="form.end_date" :config="isCreate ? dateConfig : dateTimeConfig" :placeholder="isCreate ? 'dd/mm/yyyy' : 'dd/mm/yyyy hh:mm'" />
+              <label>{{ $t('Tenggat Proyek') }}</label>
+              <DatePickerFlatpickr v-model="form.end_date" :aria-label="$t('Tenggat Proyek')" :config="isCreate ? dateConfig : dateTimeConfig" :placeholder="isCreate ? 'dd/mm/yyyy' : 'dd/mm/yyyy hh:mm'" />
               <p v-if="form.errors.end_date" role="alert" class="field-error">{{ form.errors.end_date }}</p>
             </div>
             <div class="panel-field panel-field--full timeline-hint text-xs text-slate-400">
-              {{ $t("Pastikan tanggal selesai berada setelah tanggal mulai. Kosongkan jika jadwal belum ditentukan.") }}
+              {{ $t('Isi tenggat pada atau setelah tanggal mulai. Kosongkan jika jadwal belum ditentukan.') }}
             </div>
           </div>
         </section>
@@ -97,13 +95,14 @@
             </div>
             <div>
               <h2>{{ $t("Tim Project") }}</h2>
-              <p>{{ $t(isCreate ? 'Kelola agent dan PIC yang terlibat.' : 'Manage project assignees.') }}</p>
+              <p>{{ $t('Manage project assignees.') }}</p>
             </div>
           </div>
           <WorkItemAssignment v-if="isCreate" id="project" v-model:requester-id="form.requester_id"
             v-model:assigned-ids="projectAssignees" v-model:primary-id="projectPrimary"
             :users="userOptions" :unit-options="meta.unitOptions" :plant-options="meta.plantOptions"
             :can-select-requester="meta.canSelectRequester" :requester-label="meta.requesterLabel"
+            :requester-title="$t('PIC / Penanggung Jawab')" :requester-prompt="$t('Pilih penanggung jawab')"
             :requester-error="form.errors.requester_id" :assigned-error="teamError" required />
           <template v-else>
             <p v-if="teamError" role="alert" class="field-error mb-4">{{ teamError }}</p>
@@ -280,19 +279,34 @@
           <div v-if="!form.project_actions.length" class="empty-hint">
             {{ $t("Belum ada action. Tambahkan agar progress project tetap terpantau.") }}
           </div>
+          <dl v-else class="mb-4 grid grid-cols-3 gap-2 rounded-xl bg-indigo-50 p-4 text-sm dark:bg-indigo-950/30">
+            <div><dt>{{ $t('Aksi utama') }}</dt><dd class="font-semibold">{{ form.project_actions.length }}</dd></div>
+            <div><dt>{{ $t('Sub Aksi') }}</dt><dd class="font-semibold">{{ actionPlan.subactions }}</dd></div>
+            <div><dt>{{ $t('Aksi selesai') }}</dt><dd class="font-semibold">{{ actionPlan.completed }} / {{ form.project_actions.length }}</dd></div>
+          </dl>
 
           <div class="stacked-list">
             <div v-for="(action, index) in form.project_actions" :key="index" class="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5">
               <div class="flex flex-wrap justify-between gap-2">
-                <h3 class="font-semibold">{{ $t('Action Plan') }} {{ index + 1 }}</h3>
+                <h3 class="break-words font-semibold">{{ action.title?.trim() || `${$t('Aksi utama')} ${index + 1}` }}</h3>
                 <button type="button" class="text-sm font-semibold text-rose-700 hover:underline dark:text-rose-300" @click="removeAction(index)">{{ $t('Hapus action') }}</button>
               </div>
               <ProjectActionFields v-model="form.project_actions[index]" :prefix="`project_actions.${index}`" :errors="form.errors"
                 :statuses="statusSelectOptions" :pic-options="projectPicOptions" :date-config="dateTimeConfig" />
+              <p v-if="outsideSchedule(action, form)" class="rounded-lg bg-amber-50 p-2 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                {{ $t('Jadwal aksi berada di luar rentang proyek.') }}
+              </p>
               <div class="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
-                <button type="button" class="chip-action" @click="addSubaction(action)">
-                  <span class="material-icons" aria-hidden="true">add</span>{{ $t('Tambah sub-action') }}
-                </button>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <button type="button" class="chip-action" @click="addSubaction(action)">
+                    <span class="material-icons" aria-hidden="true">add</span>{{ $t('Tambah sub-action') }}
+                  </button>
+                  <button v-if="action.subactions?.length" type="button"
+                    class="text-sm font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                    @click="action.progress = averageSubactionProgress(action)">
+                    {{ $t('Pakai rerata progres subaksi (:count%)', { count: averageSubactionProgress(action) }) }}
+                  </button>
+                </div>
                 <div v-for="(_, subIndex) in action.subactions" :key="subIndex" class="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70 sm:p-4">
                   <div class="flex justify-between gap-2">
                     <h4 class="text-sm font-semibold">{{ $t('Sub-action') }} {{ subIndex + 1 }}</h4>
@@ -300,6 +314,9 @@
                   </div>
                   <ProjectActionFields v-model="action.subactions[subIndex]" :prefix="`project_actions.${index}.subactions.${subIndex}`"
                     :errors="form.errors" :statuses="statusSelectOptions" :pic-options="projectPicOptions" :date-config="dateTimeConfig" />
+                  <p v-if="outsideSchedule(action.subactions[subIndex], action, true)" class="text-xs font-medium text-amber-800 dark:text-amber-200">
+                    {{ $t('Jadwal subaksi berada di luar jadwal aksi utama.') }}
+                  </p>
                 </div>
               </div>
             </div>
@@ -336,10 +353,33 @@
             <div>
               <dt>{{ $t('Selisih item terealisasi') }}</dt>
               <dd class="font-semibold" :class="{ 'text-rose-700 dark:text-rose-300': budget.variance < 0 }">
-                {{ budget.reported ? formatBudget(budget.variance) : '—' }}
+                {{ budget.compared ? formatBudget(budget.variance) : '—' }}
               </dd>
             </div>
           </dl>
+          <div v-if="budget.categories.length" class="mb-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+            <table class="w-full text-sm">
+              <caption class="px-3 py-2 text-left font-semibold">{{ $t('Anggaran per kategori') }}</caption>
+              <thead class="bg-slate-50 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <tr>
+                  <th scope="col" class="px-3 py-2 text-left">{{ $t('Kategori') }}</th>
+                  <th scope="col" class="px-3 py-2 text-right">{{ $t('Estimasi') }}</th>
+                  <th scope="col" class="px-3 py-2 text-right">{{ $t('Aktual') }}</th>
+                  <th scope="col" class="px-3 py-2 text-right">{{ $t('Selisih item terealisasi') }}</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                <tr v-for="category in budget.categories" :key="category.label">
+                  <th scope="row" class="px-3 py-2 text-left font-medium">{{ category.label }}</th>
+                  <td class="whitespace-nowrap px-3 py-2 text-right">{{ formatBudget(category.estimated) }}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right">{{ category.reported ? formatBudget(category.actual) : '—' }}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right" :class="{ 'font-semibold text-rose-700 dark:text-rose-300': category.variance < 0 }">
+                    {{ category.compared ? formatBudget(category.variance) : '—' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
           <div class="stacked-list">
             <div v-for="(cost, index) in form.project_costs" :key="`cost-${index}`" class="card-row overflow-visible">
@@ -363,6 +403,7 @@
                   <label>{{ $t("Aktual") }} (IDR)</label>
                   <input v-model.number="cost.actual_cost" type="number" min="0" :max="MAX_COST_VALUE" step="0.01" :placeholder="$t('Belum ditentukan')" />
                   <p v-if="form.errors[`project_costs.${index}.actual_cost`]" class="field-error">{{ form.errors[`project_costs.${index}.actual_cost`] }}</p>
+                  <p v-if="costDelta(cost) < 0" class="field-error">{{ $t('Melebihi estimasi sebesar :amount', { amount: formatBudget(-costDelta(cost)) }) }}</p>
                 </div>
                 <div class="panel-field col-span-2">
                   <label>{{ $t("Catatan") }}</label>
@@ -395,6 +436,12 @@
           <div v-if="!form.project_risks.length" class="empty-hint">
             {{ $t("Identifikasi risiko untuk mengurangi potensi kendala.") }}
           </div>
+          <div v-else class="mb-4 flex flex-wrap gap-3 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/70">
+            <span>{{ $t('Risiko tinggi') }} <strong>{{ highRisks.length }}</strong></span>
+            <span v-if="highRisksMissingMitigation" class="font-semibold text-amber-800 dark:text-amber-200">
+              {{ $t(':count risiko tinggi perlu dilengkapi mitigasinya', { count: highRisksMissingMitigation }) }}
+            </span>
+          </div>
 
           <div class="stacked-list">
             <div v-for="(risk, index) in form.project_risks" :key="`risk-${index}`" class="card-row overflow-visible">
@@ -423,7 +470,8 @@
                   <p v-if="form.errors[`project_risks.${index}.likelihood`]" class="field-error">{{ form.errors[`project_risks.${index}.likelihood`] }}</p>
                 </div>
                 <div class="panel-field col-span-2">
-                  <p v-if="riskScore(risk)" class="w-fit rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold dark:bg-slate-800">
+                  <p v-if="riskScore(risk)" class="w-fit rounded-lg px-2 py-1 text-xs font-semibold"
+                    :class="riskScore(risk) >= 8 ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'">
                     {{ $t('Skor risiko') }} {{ riskScore(risk) }}/12 · {{ $t(riskLevel(riskScore(risk))) }}
                   </p>
                   <label>{{ $t("Deskripsi") }}</label>
@@ -445,6 +493,9 @@
                   <DatePickerFlatpickr v-model="risk.mitigation_due_date" :config="projectDateConfig" :aria-label="$t('Target mitigasi')" />
                   <p v-if="form.errors[`project_risks.${index}.mitigation_due_date`]" class="field-error">{{ form.errors[`project_risks.${index}.mitigation_due_date`] }}</p>
                 </div>
+                <p v-if="riskScore(risk) >= 8 && !hasMitigation(risk)" class="col-span-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+                  {{ $t('Lengkapi rencana, PIC, dan target untuk risiko tinggi.') }}
+                </p>
               </div>
               <button type="button" class="card-remove" @click="removeRisk(index)">
                 <span class="material-icons">delete</span>
@@ -471,11 +522,22 @@
           <div v-if="!form.project_deliverables.length" class="empty-hint">
             {{ $t("Tambahkan deliverable untuk menandai output project.") }}
           </div>
+          <dl v-else class="mb-4 grid gap-3 rounded-xl bg-teal-50 p-4 text-sm dark:bg-teal-950/30 sm:grid-cols-3">
+            <div><dt>{{ $t('Menunggu verifikasi') }}</dt><dd class="font-semibold">{{ deliveryReview.waiting }}</dd></div>
+            <div><dt>{{ $t('Terverifikasi') }}</dt><dd class="font-semibold">{{ deliveryReview.verified }}</dd></div>
+            <div><dt>{{ $t('Melewati tenggat') }}</dt><dd class="font-semibold" :class="{ 'text-rose-700 dark:text-rose-300': deliveryReview.overdue }">{{ deliveryReview.overdue }}</dd></div>
+          </dl>
 
           <div class="stacked-list">
             <div v-for="(deliverable, index) in form.project_deliverables" :key="`deliverable-${index}`" class="card-row overflow-visible">
               <div class="card-row__grid card-row__grid--two">
                 <div class="panel-field col-span-2">
+                  <p class="w-fit rounded-lg px-2 py-1 text-xs font-semibold"
+                    :class="deliverablePhase(deliverable) === 'Melewati tenggat'
+                      ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
+                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'">
+                    {{ $t(deliverablePhase(deliverable)) }}
+                  </p>
                   <label>{{ $t("Nama Deliverable") }}</label>
                   <input v-model="deliverable.name" type="text" maxlength="60" :placeholder="$t(&quot;Contoh: Dashboard Analytics&quot;)" />
                   <p v-if="form.errors[`project_deliverables.${index}.name`]" class="field-error">{{ form.errors[`project_deliverables.${index}.name`] }}</p>
@@ -609,12 +671,28 @@
               <dd>{{ form.project_no?.trim() || $t('Dibuat otomatis') }}</dd>
             </div>
             <div>
-              <dt class="font-semibold">{{ $t('Timeline') }}</dt>
+              <dt class="font-semibold">{{ $t('Jadwal Proyek') }}</dt>
               <dd>{{ form.start_date || '—' }} → {{ form.end_date || '—' }}</dd>
             </div>
             <div>
               <dt class="font-semibold">PIC</dt>
               <dd class="break-words">{{ selectedPicDetails.map(person => person.label).join(', ') || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">{{ $t('Aksi utama') }}</dt>
+              <dd>{{ form.project_actions.length }} · {{ $t('Sub Aksi') }} {{ actionPlan.subactions }}</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">{{ $t('Total estimasi') }}</dt>
+              <dd>{{ form.project_costs.length ? formatBudget(budget.estimated) : '—' }}</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">{{ $t('Risiko tinggi') }}</dt>
+              <dd>{{ highRisks.length }} / {{ form.project_risks.length }}</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">{{ $t('Deliverables') }}</dt>
+              <dd>{{ form.project_deliverables.length }} · {{ $t('Terverifikasi') }} {{ deliveryReview.verified }}</dd>
             </div>
           </dl>
         </section>
@@ -650,6 +728,7 @@ import DraftNotice from '@/Components/DraftNotice.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import WorkItemStepper from '@/Components/WorkItemStepper.vue';
 import WorkItemAssignment from '@/Components/WorkItemAssignment.vue';
+import WorkItemDescriptionField from '@/Components/WorkItemDescriptionField.vue';
 import ProjectActionFields from '@/Components/ProjectActionFields.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
@@ -657,7 +736,6 @@ import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
 import FileUploaderPond from '@/Components/FileUploaderPond.vue';
 import FancySelect from '@/Components/FancySelect.vue';
 import AssignmentUnitFilter from '@/Components/AssignmentUnitFilter.vue';
-import RichTextQuill from '@/Components/RichTextQuill.vue';
 import { localizedAttachmentFilterOptions } from '@/utils/attachmentFilters';
 
 const props = defineProps({
@@ -915,19 +993,60 @@ const form = useForm({
 const draft = useFormDraft(form, 'project', ['title', 'project_no', 'description', 'start_date', 'end_date', 'project_actions',
   'project_costs', 'project_risks', 'project_deliverables'], isCreate.value);
 
+const actionPlan = computed(() => ({
+  subactions: form.project_actions.reduce((count, action) => count + (action.subactions?.length ?? 0), 0),
+  completed: form.project_actions.filter(action => Number(action.progress) === 100).length,
+}));
+
+function averageSubactionProgress(action) {
+  const subactions = action.subactions ?? [];
+  if (!subactions.length) return 0;
+  const total = subactions.reduce((sum, subaction) => sum + Math.min(100, Math.max(0, Number(subaction.progress) || 0)), 0);
+  return Math.round(total / subactions.length);
+}
+
+function outsideSchedule(item, schedule, includeTime = false) {
+  const normalize = includeTime ? toIsoDateTime : toIsoDate;
+  const start = normalize(schedule.start_date);
+  const end = normalize(schedule.end_date);
+  return [normalize(item.start_date), normalize(item.end_date)]
+    .some(date => date && ((start && date < start) || (end && date > end)));
+}
+
+const toCents = value => Math.round((Number(value) || 0) * 100);
+const costHasActual = cost => cost.actual_cost != null && cost.actual_cost !== '';
+const costHasEstimate = cost => cost.estimated_cost != null && cost.estimated_cost !== '';
+const costDelta = cost => costHasActual(cost) && costHasEstimate(cost)
+  ? (toCents(cost.estimated_cost) - toCents(cost.actual_cost)) / 100
+  : null;
+const emptyBudget = () => ({ estimated: 0, actual: 0, variance: 0, reported: 0, compared: 0 });
+
 const budget = computed(() => {
-  const totals = { estimated: 0, actual: 0, variance: 0, reported: 0 };
+  const totals = emptyBudget();
+  const categories = new Map();
+
   for (const cost of form.project_costs) {
-    const estimate = Number(cost.estimated_cost) || 0;
-    totals.estimated += estimate;
-    if (cost.actual_cost != null && cost.actual_cost !== '') {
-      const actual = Number(cost.actual_cost) || 0;
-      totals.actual += actual;
-      totals.variance += estimate - actual;
-      totals.reported++;
+    const label = cost.category?.trim() || uiText('Tanpa kategori');
+    const key = label.toLocaleLowerCase(uiLocale.value);
+    if (!categories.has(key)) categories.set(key, { label, ...emptyBudget() });
+    const category = categories.get(key);
+    const estimate = toCents(cost.estimated_cost);
+    const delta = costDelta(cost);
+    for (const summary of [category, totals]) {
+      summary.estimated += estimate;
+      if (costHasActual(cost)) {
+        const actual = toCents(cost.actual_cost);
+        summary.actual += actual;
+        summary.reported++;
+      }
+      if (delta != null) {
+        summary.variance += toCents(delta);
+        summary.compared++;
+      }
     }
   }
-  return totals;
+  const amounts = entry => ({ ...entry, estimated: entry.estimated / 100, actual: entry.actual / 100, variance: entry.variance / 100 });
+  return { ...amounts(totals), categories: [...categories.values()].map(amounts) };
 });
 const budgetFormatter = computed(() => new Intl.NumberFormat(uiLocale.value, {
   style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 2,
@@ -938,7 +1057,26 @@ const impactRank = { low: 1, medium: 2, high: 3 };
 const likelihoodRank = { rare: 1, possible: 2, likely: 3, almost_certain: 4 };
 const riskScore = risk => (impactRank[risk.impact] ?? 0) * (likelihoodRank[risk.likelihood] ?? 0);
 const riskLevel = score => score <= 3 ? 'Low' : score <= 6 ? 'Medium' : 'High';
+const hasMitigation = risk => Boolean(risk.mitigation_plan?.trim() && risk.mitigation_owner_id && risk.mitigation_due_date);
+const highRisks = computed(() => form.project_risks.filter(risk => riskScore(risk) > 6));
+const highRisksMissingMitigation = computed(() => highRisks.value.filter(risk => !hasMitigation(risk)).length);
 
+function deliverablePhase(deliverable) {
+  if (deliverable.verified_at) return 'Terverifikasi';
+  if (deliverable.completed_at) return 'Menunggu verifikasi';
+  const deadline = toIsoDate(deliverable.due_date);
+  if (!deadline) return 'Tenggat belum diisi';
+  return props.meta.today && deadline < props.meta.today ? 'Melewati tenggat' : 'Terjadwal';
+}
+
+const deliveryReview = computed(() => {
+  const phases = form.project_deliverables.map(deliverablePhase);
+  return {
+    waiting: phases.filter(phase => phase === 'Menunggu verifikasi').length,
+    verified: phases.filter(phase => phase === 'Terverifikasi').length,
+    overdue: phases.filter(phase => phase === 'Melewati tenggat').length,
+  };
+});
 
 const allowedStatusValues = computed(() => (Array.isArray(props.meta?.allowedStatuses) ? props.meta.allowedStatuses : []));
 const filteredWorkflowStatuses = computed(() => {
@@ -1195,6 +1333,7 @@ const dateTimeConfig = {
 const attachmentIds = ref([]);
 const uploadError = ref('');
 const descriptionImageProcessing = ref(false);
+const descriptionOverLimit = ref(false);
 const showUploader = ref(true);
 const existingAttachments = ref(props.project.attachments ? [...props.project.attachments] : []);
 const attachmentFilterChoices = localizedAttachmentFilterOptions;
@@ -1432,6 +1571,10 @@ function handleSubmit() {
   if (form.processing || descriptionImageProcessing.value) return;
   if (!isLastStep.value) {
     goToStep(currentStep.value + 1);
+    return;
+  }
+  if (descriptionOverLimit.value) {
+    goToStep(steps.findIndex(step => step.key === 'timeline'));
     return;
   }
   if (!isCreate.value || validateForm()) submitForm();
@@ -1702,6 +1845,10 @@ function submitForm() {
   display: grid;
   gap: 1rem;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.panel-grid--create {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
 
 .panel-grid--timeline {
@@ -2002,6 +2149,7 @@ function submitForm() {
     margin-left: 0;
   }
 
+  .panel-grid--create,
   .panel-grid--timeline {
     grid-template-columns: 1fr;
   }

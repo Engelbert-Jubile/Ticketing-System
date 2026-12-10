@@ -273,8 +273,9 @@ final class TaskController extends Controller
     public function create(Request $request): Response
     {
         $priorityOptions = collect([
+            'critical' => 'Critical',
             'high' => 'High',
-            'normal' => 'Medium',
+            'normal' => 'Normal',
             'low' => 'Low',
         ])->map(fn ($label, $value) => [
             'value' => $value,
