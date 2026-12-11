@@ -23,6 +23,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        URL::forceHttps(strtolower((string) parse_url(config('app.url'), PHP_URL_SCHEME)) === 'https');
+
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class, function ($event) {
             if ($event->guard === 'web') {
                 SessionExpiry::remember();
