@@ -57,7 +57,7 @@
     <section class="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <div class="p-5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="unit-work-list" class="text-lg font-semibold">{{ workspace.items }}</h2>
+          <h2 id="unit-work-list" class="scroll-mt-[calc(var(--topbar-h,72px)+1rem)] text-lg font-semibold">{{ workspace.items }}</h2>
           <span class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Hasil') }} <strong class="tabular-nums">{{ formatNumber(items.total) }}</strong></span>
         </div>
         <form class="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,13rem)_auto]" @submit.prevent="visit()">
@@ -110,11 +110,11 @@
           </tbody>
         </table>
       </div>
-      <ReportPagination :pagination="items" :label="workspace.items" />
+      <ReportPagination :pagination="items" :label="workspace.items" target="unit-work-list" />
     </section>
 
     <section class="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-      <h2 id="unit-breakdown" class="px-5 py-4 text-lg font-semibold">{{ breakdownTitle }}</h2>
+      <h2 id="unit-breakdown" class="scroll-mt-[calc(var(--topbar-h,72px)+1rem)] px-5 py-4 text-lg font-semibold">{{ breakdownTitle }}</h2>
       <div ref="membersScroll" class="report-table-scroll border-t border-slate-200 dark:border-slate-700" tabindex="0" role="region" aria-labelledby="unit-breakdown">
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -144,7 +144,7 @@
           </tbody>
         </table>
       </div>
-      <ReportPagination :pagination="breakdownPagination" :label="breakdownTitle" />
+      <ReportPagination :pagination="breakdownPagination" :label="breakdownTitle" target="unit-breakdown" />
     </section>
   </div>
 </template>

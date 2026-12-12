@@ -38,7 +38,7 @@
         <dd class="text-xl font-bold">{{ summary[metric.key] ?? 0 }}</dd>
       </div>
     </dl>
-    <div class="rounded-2xl border bg-white dark:border-slate-700 dark:bg-slate-900">
+    <div id="work-item-report-list" class="scroll-mt-[calc(var(--topbar-h,72px)+1rem)] rounded-2xl border bg-white dark:border-slate-700 dark:bg-slate-900">
       <div :key="items.current_page" class="max-h-[min(55dvh,36rem)] overflow-auto rounded-t-2xl"
         tabindex="0" role="region" :aria-label="heading">
         <table class="w-full text-left text-sm">
@@ -108,14 +108,7 @@
           </tbody>
         </table>
       </div>
-      <nav v-if="items.links?.length > 3" class="flex flex-wrap justify-end gap-2 border-t p-4 dark:border-slate-700" :aria-label="$t('Halaman')">
-        <template v-for="(link, index) in items.links" :key="index">
-          <Link v-if="link.url" :href="link.url" :aria-current="link.active ? 'page' : undefined" preserve-scroll
-            class="rounded-lg border px-3 py-1.5 text-sm dark:border-slate-700" :class="{ 'bg-indigo-600 text-white': link.active }">
-            {{ index === 0 ? $t('Sebelumnya') : index === items.links.length - 1 ? $t('Berikutnya') : link.label }}
-          </Link>
-        </template>
-      </nav>
+      <ReportPagination :pagination="items" :label="heading" target="work-item-report-list" />
     </div>
 
     <Teleport v-if="kind === 'ticket'" to="body">
@@ -170,6 +163,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useI18n } from '../i18n'
 import AppLayout from '../Layouts/AppLayout.vue'
+import ReportPagination from '../Components/ReportPagination.vue'
 import StatusPill from '../Components/StatusPill.vue'
 import { formatStatusLabel } from '../utils/statusTheme'
 import resolveRoute from '../utils/resolveRoute'

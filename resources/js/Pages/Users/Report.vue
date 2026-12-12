@@ -64,7 +64,7 @@
 
     <section class="rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-        <h2 id="report-user-list" class="font-semibold">{{ $t('nav.userList') }}</h2>
+        <h2 id="report-user-list" class="scroll-mt-[calc(var(--topbar-h,72px)+1rem)] font-semibold">{{ $t('nav.userList') }}</h2>
         <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Total Data') }} <strong class="tabular-nums">{{ users.total }}</strong></p>
       </div>
       <div ref="tableScroll" class="report-table-scroll" tabindex="0" role="region" aria-labelledby="report-user-list">
@@ -144,7 +144,7 @@
         </table>
       </div>
 
-      <ReportPagination :pagination="users" :label="$t('nav.userList')" />
+      <ReportPagination :pagination="users" :label="$t('nav.userList')" target="report-user-list" />
     </section>
 
     <Teleport to="body">
