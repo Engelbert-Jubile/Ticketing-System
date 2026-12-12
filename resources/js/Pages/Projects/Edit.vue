@@ -1,7 +1,7 @@
 <template>
   <div class="project-edit" :class="{ 'project-create': isCreate }">
     <div class="edit-shell">
-      <MenuPageHeader workspace="project" icon="folder" :title="titleLabel" :description="subtitleLabel" :class="isCreate ? 'mb-6' : 'mb-10'">
+      <MenuPageHeader workspace="project" icon="folder" :title="titleLabel" :description="subtitleLabel" class="mb-5">
         <aside v-if="!isCreate" class="edit-header__right">
           <StatusPill :status="form.status || 'new'" :label="statusDisplay" size="lg" />
           <StatusPill :status="project.status_id || 'status-id'" :label="`Status ID: ${project.status_id || '-'}`" size="sm" />
@@ -1631,7 +1631,7 @@ function submitForm() {
 }
 
 .project-create {
-  padding-top: 2rem;
+  padding-top: .5rem;
 }
 
 .project-create .edit-shell {

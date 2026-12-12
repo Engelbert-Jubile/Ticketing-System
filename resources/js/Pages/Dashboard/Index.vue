@@ -1,7 +1,7 @@
 <template>
   <div class="workspace-dashboard" :class="'workspace-dashboard--' + workspace">
     <MenuPageHeader :workspace="workspace" :icon="workspaceIcon" :date="dateLabel" :title="label(workspace + '.title')"
-      :description="label(workspace + '.description')" static-colors>
+      :description="label(workspace + '.description')" dashboard static-colors>
       <div class="hero-completion">
         <div class="completion-ring" :style="{ '--completion': percent(summary.done, summary.total) + '%' }">
           <strong>{{ completionLabel }}</strong>

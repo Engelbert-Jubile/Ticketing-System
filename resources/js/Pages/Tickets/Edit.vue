@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto max-w-5xl space-y-6 px-4 py-6 pt-8 lg:px-6 lg:pt-10">
+  <div class="mx-auto max-w-5xl space-y-5 px-4 pb-6 pt-2 lg:px-6">
     <MenuPageHeader icon="edit_note" :title="$t('Edit Ticket')" :description="$t('Perbarui informasi ticket dan tambahkan lampiran baru bila diperlukan.')">
       <Link
         :href="route('tickets.report.detail.view', { ticket: ticket.ticket_no })"
@@ -10,7 +10,7 @@
       </Link>
     </MenuPageHeader>
 
-    <form class="mt-4 space-y-6 rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70" @submit.prevent="submit">
+    <form class="space-y-6 rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70" @submit.prevent="submit">
       <section class="grid gap-4 md:grid-cols-2">
         <h2 class="text-base font-semibold md:col-span-2">{{ $t("Detail tiket") }}</h2>
         <div>

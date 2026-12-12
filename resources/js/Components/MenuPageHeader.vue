@@ -1,15 +1,15 @@
 <template>
-  <header class="flex flex-wrap items-center justify-between" :class="icon ? ['menu-page-header', { 'menu-page-header--hover': !staticColors }] : 'gap-3'" :data-workspace="workspace || activeWorkspace">
+  <header class="flex flex-wrap items-center justify-between" :class="icon ? ['menu-page-header', { 'menu-page-header--dashboard': dashboard, 'menu-page-header--hover': !staticColors }] : 'gap-3'" :data-workspace="workspace || activeWorkspace">
     <div class="menu-page-copy min-w-0">
       <p v-if="date" class="menu-page-date">
         <span class="material-icons" aria-hidden="true">calendar_today</span>{{ date }}
       </p>
-      <div :class="icon && 'menu-page-heading'">
-        <span v-if="icon" aria-hidden="true" class="material-icons menu-page-icon">{{ icon }}</span>
-        <h1 class="min-w-0 break-words text-2xl font-bold">{{ title }}</h1>
+      <span v-if="icon" aria-hidden="true" class="material-icons menu-page-icon">{{ icon }}</span>
+      <div class="menu-page-details min-w-0">
+        <h1 class="menu-page-title min-w-0 break-words text-2xl font-bold">{{ title }}</h1>
+        <p v-if="description" class="menu-page-description text-sm text-slate-500 dark:text-slate-300">{{ description }}</p>
+        <div v-if="$slots.summary" class="menu-page-summary"><slot name="summary" /></div>
       </div>
-      <p v-if="description" class="menu-page-description text-sm text-slate-500 dark:text-slate-300">{{ description }}</p>
-      <slot name="summary" />
     </div>
     <slot />
   </header>
@@ -26,6 +26,7 @@ defineProps({
   icon: String,
   workspace: String,
   date: String,
+  dashboard: Boolean,
   staticColors: Boolean,
 })
 </script>
@@ -39,13 +40,19 @@ defineProps({
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  gap: .75rem 1.25rem;
+  padding: .875rem clamp(1rem, 2.2vw, 1.5rem);
+  border: 1px solid #ffffff15;
+  border-radius: 1rem;
+  background: radial-gradient(ellipse at 91% -8%, var(--hero-glow), transparent 67%), linear-gradient(120deg, var(--hero-start), var(--hero-end));
+  color: #fff;
+  box-shadow: 0 9px 20px -16px var(--hero-start);
+}
+.menu-page-header--dashboard {
   min-height: 12.25rem;
   gap: 1.4rem 2rem;
   padding: clamp(1.35rem, 3.2vw, 2.4rem);
-  border: 1px solid #ffffff15;
   border-radius: 1.5rem;
-  background: radial-gradient(ellipse at 91% -8%, var(--hero-glow), transparent 67%), linear-gradient(120deg, var(--hero-start), var(--hero-end));
-  color: #fff;
   box-shadow: 0 16px 30px -22px var(--hero-start);
 }
 .menu-page-header[data-workspace='task'] {
@@ -82,21 +89,46 @@ defineProps({
   transition: opacity .2s ease;
 }
 .menu-page-header--hover:is(:hover, :focus-within)::after { opacity: 1; }
-.menu-page-heading { display: flex; align-items: center; gap: clamp(.8rem, 3vw, 1.25rem); }
-.menu-page-heading h1 { color: #fff; font-size: clamp(1.8rem, 3.7vw, 2.85rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.08; }
+.menu-page-header .menu-page-copy {
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+}
+.menu-page-header--dashboard .menu-page-copy {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'date date' 'icon title' 'description description' 'summary summary';
+  gap: 0 clamp(.8rem, 3vw, 1.25rem);
+}
+.menu-page-header--dashboard .menu-page-details { display: contents; }
+.menu-page-header .menu-page-title {
+  grid-area: title;
+  color: #fff;
+  font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+.menu-page-header--dashboard .menu-page-title { font-size: clamp(1.8rem, 3.7vw, 2.85rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.08; }
 .menu-page-icon {
+  grid-area: icon;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: clamp(2.7rem, 6vw, 3.5rem);
+  width: 2.5rem;
   aspect-ratio: 1;
-  border-radius: 1rem;
+  border-radius: .75rem;
   border: 1px solid #ffffff29;
   background: #ffffff14;
   color: var(--hero-ring);
+  font-size: 1.25rem;
 }
-.menu-page-header .menu-page-description { margin: .7rem 0 0; color: #e3e6f5; font-size: .92rem; }
+.menu-page-header--dashboard .menu-page-icon { width: clamp(2.7rem, 6vw, 3.5rem); border-radius: 1rem; font-size: 1.5rem; }
+.menu-page-header .menu-page-description { grid-area: description; margin-top: .15rem; color: #e3e6f5; font-size: .8125rem; line-height: 1.4; }
+.menu-page-header--dashboard .menu-page-description { margin: .7rem 0 0; font-size: .92rem; line-height: 1.5; }
+.menu-page-summary { grid-area: summary; }
 .menu-page-date {
+  grid-area: date;
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: .4rem;
@@ -125,8 +157,8 @@ defineProps({
 }
 .menu-page-header--hover :deep(.menu-page-action:hover:not(:disabled)) { background-color: color-mix(in srgb, var(--hero-ring) 30%, #fff); }
 .menu-page-header :deep(.menu-page-action:focus-visible) { outline: 2px solid #fff; outline-offset: 3px; }
-@media (max-width: 540px) { .menu-page-header { gap: 1rem; } }
-@media (max-width: 375px) { .menu-page-heading { align-items: flex-start; } }
+@media (max-width: 540px) { .menu-page-header--dashboard { gap: 1rem; } }
+@media (max-width: 375px) { .menu-page-header--dashboard .menu-page-copy { align-items: start; } }
 @media (prefers-reduced-motion: reduce) {
   .menu-page-header--hover::after { transition: none; }
 }

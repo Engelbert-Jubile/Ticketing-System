@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto max-w-5xl space-y-6 px-4 py-6 pt-8 lg:px-6 lg:pt-10">
+  <div class="mx-auto max-w-5xl space-y-5 px-4 pb-6 pt-2 lg:px-6">
     <MenuPageHeader icon="confirmation_number" :title="$t('Create Ticket')"
       :description="$t('Lengkapi detail tiket dan pilih pengguna yang ditugaskan.')" />
     <DraftNotice :draft="draft" />
@@ -18,7 +18,7 @@
       {{ flash.error || submitError }}
     </section>
 
-    <form class="mt-4 flex flex-col gap-8 rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900/70 sm:p-7" @submit.prevent="submit">
+    <form class="flex flex-col gap-8 rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900/70 sm:p-7" @submit.prevent="submit">
       <section class="grid gap-4 md:grid-cols-2" aria-labelledby="ticket-info">
         <h2 id="ticket-info" class="col-span-full text-base font-semibold">{{ $t('Detail tiket') }}</h2>
         <div>

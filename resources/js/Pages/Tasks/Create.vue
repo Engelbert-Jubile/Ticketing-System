@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto max-w-5xl px-4 pb-8 pt-7 lg:px-6">
+  <div class="mx-auto max-w-5xl px-4 pb-8 pt-2 lg:px-6">
     <MenuPageHeader workspace="task" icon="task_alt" :title="$t('nav.createTask')" />
     <DraftNotice :draft="draft" class="mt-4" />
     <p v-if="form.hasErrors" role="alert" class="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
