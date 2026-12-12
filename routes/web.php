@@ -226,7 +226,10 @@ Route::middleware($emailVerificationEnabled
     Route::get('/search', [SearchController::class, 'index'])->name('search');
     Route::get('/my-work', [SearchController::class, 'work'])->name('work.index');
     Route::get('/guides-templates', [\App\Http\Controllers\KnowledgeController::class, 'index'])->name('knowledge.index');
+    Route::get('/guides-templates/{entry}', [\App\Http\Controllers\KnowledgeController::class, 'show'])->whereNumber('entry')->name('knowledge.show');
+    Route::get('/guides-templates/{entry}/documents/{document}', [\App\Http\Controllers\KnowledgeController::class, 'document'])->whereNumber(['entry', 'document'])->name('knowledge.document');
     Route::post('/dashboard/knowledge', [\App\Http\Controllers\KnowledgeController::class, 'save'])->name('knowledge.save');
+    Route::delete('/dashboard/knowledge/{entry}', [\App\Http\Controllers\KnowledgeController::class, 'destroy'])->whereNumber('entry')->name('knowledge.destroy');
 
     /* Ã°Å¸â€˜Â¤ Profil user */
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

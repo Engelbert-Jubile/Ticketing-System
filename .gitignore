@@ -192,3 +192,4 @@ docs/workflow-language-update*.md
 /tests/Feature/PortalReportsTest*.php
 /tests/Feature/TicketDeadlineClosureTest*.php
 /tests/Feature/SecurityHeadersTest*.php
+/tests/Feature/KnowledgeLibraryTest*.php
