@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="dialog" class="attachment-preview" :class="{ 'attachment-preview--expanded': expanded }" :aria-label="tr('Preview lampiran', 'Attachment preview')" @cancel.prevent="close" @click="backdrop" @close="nativeClosed">
+  <dialog ref="dialog" class="attachment-preview" :class="{ 'attachment-preview--expanded': expanded, 'attachment-preview--static-colors': attachment?.noColorHover }" :aria-label="tr('Preview lampiran', 'Attachment preview')" @cancel.prevent="close" @click="backdrop" @close="nativeClosed">
     <div class="attachment-preview__panel">
       <header class="attachment-preview__header">
         <span class="attachment-preview__file-icon material-icons" aria-hidden="true">{{ kind === 'xlsx' ? 'table_chart' : kind === 'image' ? 'image' : 'description' }}</span>
@@ -7,7 +7,7 @@
           <p>{{ tr('Preview lampiran', 'Attachment preview') }}</p>
           <h2 :title="name">{{ name || tr('Memuat lampiran…', 'Loading attachment…') }}</h2>
         </div>
-        <a v-if="attachment" :href="attachment.downloadUrl" class="btn-download attachment-preview__download" :aria-label="tr('Unduh file asli', 'Download original file')">
+        <a v-if="attachment?.downloadUrl" :href="attachment.downloadUrl" class="btn-download attachment-preview__download" :aria-label="tr('Unduh file asli', 'Download original file')">
           <span class="material-icons" aria-hidden="true">download</span><span>{{ tr('Unduh', 'Download') }}</span>
         </a>
         <button type="button" class="attachment-preview__icon-button attachment-preview__expand" :aria-label="expanded ? tr('Perkecil', 'Restore size') : tr('Perbesar', 'Expand')" :title="expanded ? tr('Perkecil', 'Restore size') : tr('Perbesar', 'Expand')" @click="expanded = !expanded"><span class="material-icons" aria-hidden="true">{{ expanded ? 'close_fullscreen' : 'open_in_full' }}</span></button>
@@ -28,7 +28,7 @@
           <span class="attachment-preview__empty-icon material-icons" aria-hidden="true">{{ status === 'error' ? 'error_outline' : 'insert_drive_file' }}</span>
           <h3>{{ status === 'error' ? tr('Preview belum tersedia', 'Preview unavailable') : tr('Format ini belum mendukung preview', 'Preview is not supported for this format') }}</h3>
           <p>{{ error || tr('Unduh file untuk membukanya dengan aplikasi yang sesuai.', 'Download this file to open it in a compatible application.') }}</p>
-          <div class="attachment-preview__message-actions"><button v-if="status === 'error'" type="button" @click="load(attachment)">{{ tr('Coba lagi', 'Try again') }}</button><a :href="attachment?.downloadUrl">{{ tr('Unduh file', 'Download file') }}</a></div>
+          <div class="attachment-preview__message-actions"><button v-if="status === 'error'" type="button" @click="load(attachment)">{{ tr('Coba lagi', 'Try again') }}</button><a v-if="attachment?.downloadUrl" :href="attachment.downloadUrl">{{ tr('Unduh file', 'Download file') }}</a></div>
         </div>
         <div v-else-if="kind === 'image'" class="attachment-preview__image"><img :src="objectUrl" :alt="name" :style="{ width: `${zoom * 100}%` }" @error="renderError" /></div>
         <iframe v-else-if="kind === 'pdf'" :src="objectUrl" :title="name" class="attachment-preview__pdf"></iframe>
@@ -47,7 +47,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { attachmentName, columnLabel, openOfficePreview, previewKind, readOfficeText, readPreviewResponse, readWorkbook, readWorksheet } from '../utils/attachmentPreview';
+import { attachmentName, columnLabel, MAX_PREVIEW_BYTES, openOfficePreview, previewKind, readOfficeText, readPreviewResponse, readWorkbook, readWorksheet } from '../utils/attachmentPreview';
 
 const props = defineProps({ state: { type: Object, required: true } });
 const attachment = computed(() => props.state.attachment);
@@ -94,14 +94,19 @@ async function load(item) {
   const { signal } = controller;
   status.value = 'loading'; error.value = ''; kind.value = ''; name.value = ''; zoom.value = 1; activeSheet.value = 0;
   try {
-    const response = await fetch(item.viewUrl, { signal, credentials: 'same-origin', headers: { Accept: '*/*' } });
-    if (!response.ok) throw new Error(String(response.status));
-    if (response.redirected) throw new Error('session-expired');
-    name.value = attachmentName(response.headers.get('content-disposition') || '') || tr('Lampiran', 'Attachment');
-    const mime = (response.headers.get('content-type') || '').split(';')[0];
+    let response;
+    if (item.file) {
+      if (item.file.size > MAX_PREVIEW_BYTES) throw new Error('too-large');
+    } else {
+      response = await fetch(item.viewUrl, { signal, credentials: 'same-origin', headers: { Accept: '*/*' } });
+      if (!response.ok) throw new Error(String(response.status));
+      if (response.redirected) throw new Error('session-expired');
+    }
+    name.value = item.file?.name || attachmentName(response?.headers.get('content-disposition') || '') || tr('Lampiran', 'Attachment');
+    const mime = (item.file?.type || response?.headers.get('content-type') || '').split(';')[0];
     kind.value = previewKind(name.value, mime);
-    if (kind.value === 'unsupported') { await response.body?.cancel(); status.value = 'unsupported'; return; }
-    const blob = await readPreviewResponse(response, signal);
+    if (kind.value === 'unsupported') { await response?.body?.cancel(); status.value = 'unsupported'; return; }
+    const blob = item.file ?? await readPreviewResponse(response, signal);
     if (current !== revision) return;
     if (['xlsx', 'docx', 'pptx'].includes(kind.value)) {
       const loadedOffice = await openOfficePreview(blob);

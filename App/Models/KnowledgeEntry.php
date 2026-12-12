@@ -8,6 +8,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class KnowledgeEntry extends Model
 {
+    public const GUIDE = 'article';
+    public const TICKET_TEMPLATE = 'template';
+    public const TASK_TEMPLATE = 'task_template';
+    public const PROJECT_TEMPLATE = 'project_template';
+
+    public const KINDS = [self::GUIDE, self::TICKET_TEMPLATE, self::TASK_TEMPLATE, self::PROJECT_TEMPLATE];
+
     protected $guarded = ['id'];
 
     protected $casts = ['checklist' => 'array', 'published' => 'boolean'];

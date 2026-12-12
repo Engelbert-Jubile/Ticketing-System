@@ -6,13 +6,7 @@ const state = reactive({ attachment: null });
 let mounted = false;
 let opening = 0;
 
-document.addEventListener('click', async event => {
-  const link = event.target.closest?.('a[href]');
-  if (!link || event.defaultPrevented || event.button !== 0) return;
-  const url = new URL(link.href, window.location.href);
-  if (url.origin !== window.location.origin || !/\/dashboard\/attachments\/[^/]+\/view\/?$/.test(url.pathname)) return;
-
-  event.preventDefault();
+export async function openAttachmentPreview(attachment) {
   const current = ++opening;
   if (!mounted) {
     try {
@@ -31,12 +25,26 @@ document.addEventListener('click', async event => {
       return;
     }
   }
-  state.attachment = {
+  state.attachment = { ...attachment, locale: document.documentElement.lang };
+}
+
+document.addEventListener('click', event => {
+  const link = event.target.closest?.('a[href]');
+  if (!link || event.defaultPrevented || event.button !== 0) return;
+  const url = new URL(link.href, window.location.href);
+  const download = link.dataset.attachmentDownload;
+  const isWorkItem = /\/dashboard\/attachments\/[^/]+\/view\/?$/.test(url.pathname);
+  if (url.origin !== window.location.origin || (!isWorkItem && !download)) return;
+  const downloadUrl = new URL(download || url.href.replace(/\/view\/?(?=[?#]|$)/, '/download'), window.location.href);
+  if (downloadUrl.origin !== window.location.origin) return;
+
+  event.preventDefault();
+  void openAttachmentPreview({
     viewUrl: url.href,
-    downloadUrl: url.href.replace(/\/view\/?(?=[?#]|$)/, '/download'),
-    locale: document.documentElement.lang,
+    downloadUrl: downloadUrl.href,
+    noColorHover: Boolean(download),
     trigger: link,
-  };
+  });
 }, true);
 
 const closePreview = () => { opening++; state.attachment = null; };

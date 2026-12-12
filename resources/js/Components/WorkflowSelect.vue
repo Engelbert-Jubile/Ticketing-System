@@ -4,14 +4,14 @@
       :aria-expanded="open" :aria-controls="hasGroups ? menuId : listId" :aria-activedescendant="!hasGroups && open && active >= 0 ? optionId(active) : undefined"
       :aria-label="hasGroups && hasSelection ? `${ariaLabel}: ${displayLabel}` : ariaLabel"
       :aria-required="!hasGroups && required ? true : undefined" :aria-owns="!hasGroups && open ? listId : undefined"
-      :disabled="disabled || loading" class="workflow-select-trigger" @click="toggle" @keydown="onKeydown" @blur="!searchable && close()">
+      :disabled="disabled || loading" class="workflow-select-trigger" :class="{ 'workflow-select-trigger--static-colors': noColorHover }" @click="toggle" @keydown="onKeydown" @blur="!searchable && close()">
       <span class="truncate" :class="hasSelection ? '' : 'text-slate-400'">{{ displayLabel }}</span>
       <span v-if="loading" class="workflow-select-spinner" aria-hidden="true"></span>
       <span v-else class="material-icons text-lg text-slate-400 transition-transform" :class="open && 'rotate-180'">expand_more</span>
     </button>
-    <Teleport to="body">
+    <Teleport :to="teleportTo || 'body'">
       <Transition name="workflow-select-fade">
-        <div v-if="open" :id="menuId" ref="panel" class="workflow-select-panel" :class="{ 'workflow-select-grouped': hasGroups }" :style="panelStyle">
+        <div v-if="open" :id="menuId" ref="panel" class="workflow-select-panel" :class="{ 'workflow-select-grouped': hasGroups, 'workflow-select-panel--static-colors': noColorHover }" :style="panelStyle">
           <div v-if="hasGroups" role="tablist" :aria-label="ariaLabel" class="workflow-select-tabs">
             <button v-for="(group, index) in optionGroups" :id="tabId(index)" :key="group.label" type="button" role="tab"
               :aria-controls="groupPanelId" :aria-selected="index === activeGroupIndex" :tabindex="index === activeGroupIndex ? 0 : -1"
@@ -32,7 +32,7 @@
               <div v-else-if="!visibleOptions.length" class="workflow-select-message" role="status">{{ activeGroup?.emptyText ?? emptyText }}</div>
               <button v-for="(option, index) in visibleOptions" v-else :id="optionId(index)" :key="option.value" type="button" role="option" tabindex="-1"
                 :aria-selected="String(option.value) === String(modelValue)" :aria-disabled="option.disabled || undefined" :disabled="option.disabled"
-                class="workflow-select-option" :class="optionClass(option, index)" @mouseenter="!option.disabled && (active = index)" @click="choose(option)">
+                class="workflow-select-option" :class="optionClass(option, index)" @mouseenter="!noColorHover && !option.disabled && (active = index)" @click="choose(option)">
                 <span class="truncate">{{ option.label }}</span><span v-if="String(option.value) === String(modelValue)" class="material-icons text-base">check</span>
               </button>
             </div>
@@ -47,7 +47,7 @@
 import { translateUi as uiText } from '../i18n'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-const props = defineProps({ id: String, required: Boolean, modelValue: { type: [String, Number, null], default: null }, options: { type: Array, default: () => [] }, optionGroups: { type: Array, default: () => [] }, placeholder: { type: String, default: () => uiText("Pilih opsi") }, ariaLabel: { type: String, default: () => uiText("Pilih opsi") }, disabled: Boolean, loading: Boolean, loadingText: { type: String, default: () => uiText("Memuat opsi...") }, emptyText: { type: String, default: () => uiText("Tidak ada opsi tersedia") }, searchable: Boolean, searchPlaceholder: String })
+const props = defineProps({ id: String, required: Boolean, modelValue: { type: [String, Number, null], default: null }, options: { type: Array, default: () => [] }, optionGroups: { type: Array, default: () => [] }, placeholder: { type: String, default: () => uiText("Pilih opsi") }, ariaLabel: { type: String, default: () => uiText("Pilih opsi") }, disabled: Boolean, loading: Boolean, loadingText: { type: String, default: () => uiText("Memuat opsi...") }, emptyText: { type: String, default: () => uiText("Tidak ada opsi tersedia") }, searchable: Boolean, searchPlaceholder: String, teleportTo: [String, Object], noColorHover: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const anchor = ref(null), trigger = ref(null), panel = ref(null), open = ref(false), active = ref(-1), panelStyle = ref({})
 const searchInput = ref(null)
@@ -198,4 +198,10 @@ watch(() => props.disabled || props.loading, value => { if (value) close() })
 .workflow-select-tabpanel .workflow-select-search { position: static; flex: none; }
 .workflow-select-tabpanel .workflow-select-options { min-height: 0; overflow-y: auto; }
 .workflow-select-trigger{display:flex;width:100%;min-height:2.75rem;align-items:center;justify-content:space-between;gap:.75rem;border:1px solid #cbd5e1;border-radius:.75rem;background:#fff;padding:.65rem .8rem;text-align:left;font-size:.875rem;color:#334155;transition:border-color .15s,box-shadow .15s}.workflow-select-trigger:hover:not(:disabled){border-color:#67e8f9}.workflow-select-trigger:focus-visible{border-color:#0891b2;outline:none;box-shadow:0 0 0 3px rgb(6 182 212/.18)}.workflow-select-trigger:disabled{cursor:not-allowed;opacity:.55}.workflow-select-panel{z-index:2147483002;overflow:auto;border:1px solid #bae6fd;border-radius:.85rem;background:#fff;padding:.4rem;box-shadow:0 18px 45px rgb(15 23 42/.18)}.workflow-select-option{display:flex;width:100%;align-items:center;justify-content:space-between;gap:.75rem;border-radius:.6rem;padding:.65rem .75rem;text-align:left;font-size:.85rem;color:#475569}.workflow-select-option:hover,.workflow-select-option.is-active{background:#ecfeff;color:#0e7490}.workflow-select-option.is-selected{background:#cffafe;color:#155e75;font-weight:700}.workflow-select-option:disabled{cursor:not-allowed;color:#cbd5e1}.workflow-select-message{display:flex;align-items:center;justify-content:center;gap:.5rem;padding:1rem;color:#94a3b8;font-size:.8rem}.workflow-select-spinner{height:1rem;width:1rem;border:2px solid #cbd5e1;border-top-color:#0891b2;border-radius:999px;animation:workflow-spin .8s linear infinite}.dark .workflow-select-trigger,.dark .workflow-select-panel{border-color:#475569;background:#0f172a;color:#e2e8f0}.dark .workflow-select-option{color:#cbd5e1}.dark .workflow-select-option:hover,.dark .workflow-select-option.is-active{background:rgb(8 145 178/.15);color:#a5f3fc}.dark .workflow-select-option.is-selected{background:rgb(6 182 212/.2);color:#cffafe}@keyframes workflow-spin{to{transform:rotate(360deg)}}.workflow-select-fade-enter-active,.workflow-select-fade-leave-active{transition:opacity .12s ease,transform .12s ease}.workflow-select-fade-enter-from,.workflow-select-fade-leave-to{opacity:0;transform:translateY(-3px)}
+.workflow-select-trigger--static-colors:hover:not(:disabled, :focus-visible) { border-color: #cbd5e1; }
+.dark .workflow-select-trigger--static-colors:hover:not(:disabled, :focus-visible) { border-color: #475569; }
+.workflow-select-panel--static-colors { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+.dark .workflow-select-panel--static-colors { scrollbar-color: #64748b transparent; }
+.workflow-select-panel--static-colors .workflow-select-option:hover:not(.is-active, .is-selected) { background: transparent; color: #475569; }
+.dark .workflow-select-panel--static-colors .workflow-select-option:hover:not(.is-active, .is-selected) { color: #cbd5e1; }
 </style>

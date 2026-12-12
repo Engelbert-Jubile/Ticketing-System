@@ -27,7 +27,7 @@ class KnowledgeController extends Controller
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:150'],
-            'kind' => ['nullable', Rule::in(['article', 'template'])],
+            'kind' => ['nullable', Rule::in(KnowledgeEntry::KINDS)],
             'category' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::in(['published', 'draft'])],
             'sort' => ['nullable', Rule::in(['updated', 'title'])],
@@ -113,16 +113,18 @@ class KnowledgeController extends Controller
 
         $file = $request->file('document');
         $extension = $file instanceof UploadedFile ? strtolower($file->getClientOriginalExtension()) : '';
+        $kind = $request->input('kind');
+        $isTemplate = $kind !== KnowledgeEntry::GUIDE && in_array($kind, KnowledgeEntry::KINDS, true);
         $data = $request->validate([
             'id' => ['nullable', 'integer'],
-            'kind' => ['required', Rule::in(['article', 'template'])],
+            'kind' => ['required', Rule::in(KnowledgeEntry::KINDS)],
             'title' => ['required', 'string', 'max:255'],
-            'body' => ['nullable', 'required_if:kind,template', 'string', 'max:20000'],
+            'body' => ['nullable', Rule::requiredIf($isTemplate), 'string', 'max:20000'],
             'category' => ['nullable', 'string', 'max:100'],
             'published' => ['required', 'boolean'],
             'checklist' => ['sometimes', 'array', 'max:30'],
             'checklist.*' => ['required', 'string', 'max:255'],
-            'default_assignee_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->whereNull('deleted_at')
+            'default_assignee_id' => ['exclude_unless:kind,'.KnowledgeEntry::TICKET_TEMPLATE, 'nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->whereNull('deleted_at')
                 ->when(! RoleHelpers::userIsSuperAdmin($user), fn ($query) => $query->where('unit', $user->unit)))],
             'document' => ['bail', 'nullable', 'file', 'max:10240', 'extensions:pdf,doc,docx',
                 'mimes:'.(isset(self::DOCUMENT_TYPES[$extension]) ? $extension : 'pdf,doc,docx')],
@@ -142,7 +144,7 @@ class KnowledgeController extends Controller
         }
 
         try {
-            [$entry, $removedPaths] = DB::transaction(function () use ($user, $existing, $data, $file, $extension, $path) {
+            [$entry, $removedPaths] = DB::transaction(function () use ($user, $existing, $data, $file, $extension, $path, $isTemplate) {
                 $entry = $existing
                     ? KnowledgeEntry::visibleTo($user)->lockForUpdate()->findOrFail($existing->id)
                     : new KnowledgeEntry(['author_id' => $user->id, 'unit' => $user->unit ?: null]);
@@ -161,8 +163,8 @@ class KnowledgeController extends Controller
                     'body' => $body,
                     'category' => $data['category'] ?? null,
                     'published' => $data['published'],
-                    'checklist' => $data['kind'] === 'template' ? $data['checklist'] ?? [] : null,
-                    'default_assignee_id' => $data['kind'] === 'template' ? $data['default_assignee_id'] ?? null : null,
+                    'checklist' => $isTemplate ? $data['checklist'] ?? [] : null,
+                    'default_assignee_id' => $data['default_assignee_id'] ?? null,
                 ])->save();
 
                 if ($removedPaths !== []) {
@@ -231,6 +233,12 @@ class KnowledgeController extends Controller
 
         return [
             'can_manage' => $canManage,
+            'kinds' => [
+                ['value' => KnowledgeEntry::GUIDE, 'label' => __('Panduan'), 'icon' => 'menu_book'],
+                ['value' => KnowledgeEntry::TICKET_TEMPLATE, 'label' => __('Template ticket'), 'icon' => 'confirmation_number'],
+                ['value' => KnowledgeEntry::TASK_TEMPLATE, 'label' => __('Template task'), 'icon' => 'task_alt'],
+                ['value' => KnowledgeEntry::PROJECT_TEMPLATE, 'label' => __('Template project'), 'icon' => 'folder_open'],
+            ],
             'index_url' => route('knowledge.index', ['locale' => $locale], false),
             'save_url' => $canManage ? route('knowledge.save', ['locale' => $locale], false) : null,
             'assignees' => $canManage ? User::query()
@@ -244,7 +252,7 @@ class KnowledgeController extends Controller
         return [
             ...$entry->only('id', 'kind', 'title', 'category', 'published', 'unit', 'updated_at'),
             'url' => route('knowledge.show', ['locale' => $locale, 'entry' => $entry], false),
-            'use_url' => $entry->kind === 'template' && $entry->published
+            'use_url' => $entry->kind === KnowledgeEntry::TICKET_TEMPLATE && $entry->published
                 ? route('tickets.create', ['locale' => $locale, 'template' => $entry->id], false) : null,
         ];
     }
@@ -256,7 +264,7 @@ class KnowledgeController extends Controller
         return [
             ...$document->only('id', 'name', 'size', 'mime_type'),
             'download_url' => route('knowledge.document', $params, false),
-            'preview_url' => $document->mime_type === 'application/pdf'
+            'preview_url' => in_array($document->mime_type, [self::DOCUMENT_TYPES['pdf'], self::DOCUMENT_TYPES['docx']], true)
                 ? route('knowledge.document', $params + ['preview' => 1], false) : null,
         ];
     }
