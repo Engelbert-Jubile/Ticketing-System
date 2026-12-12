@@ -1,11 +1,6 @@
 <template>
   <div class="mx-auto max-w-3xl space-y-6 px-4 py-6">
-    <header class="flex items-center justify-between">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t("Edit User") }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Perbarui informasi pengguna dan hak akses.") }}</p>
-      </div>
-    </header>
+    <MenuPageHeader icon="manage_accounts" :title="$t('Edit User')" :description="$t('Perbarui informasi pengguna dan hak akses.')" />
 
     <form :action="meta.updateUrl" method="post" class="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900" @submit="isSubmitting = true">
       <input type="hidden" name="_token" :value="meta.csrfToken" />
@@ -143,6 +138,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { useRoute } from 'ziggy-js';

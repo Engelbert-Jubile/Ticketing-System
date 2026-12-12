@@ -1,22 +1,18 @@
 <template>
   <div class="mx-auto max-w-6xl space-y-6 px-4 py-6 lg:px-6">
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ heading }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ subtitle }}</p>
-      </div>
+    <MenuPageHeader :icon="headerIcon" :title="heading" :description="subtitle">
       <div class="flex flex-wrap items-center gap-2">
         <slot name="controls" />
-        <Link :href="reportUrl" :class="buttonClass">
+        <Link :href="reportUrl" :class="headerIcon ? 'menu-page-action' : buttonClass">
           <span class="material-icons !text-base" aria-hidden="true">list</span>
           {{ reportLabel || $t('nav.ticketsReport') }}
         </Link>
-        <button type="button" :class="buttonClass" :disabled="busy" @click="$emit('refresh')">
+        <button type="button" :class="headerIcon ? 'menu-page-action disabled:opacity-60' : buttonClass" :disabled="busy" @click="$emit('refresh')">
           <span class="material-icons !text-base" aria-hidden="true">{{ busy ? 'hourglass_top' : 'refresh' }}</span>
           {{ $t('Segarkan') }}
         </button>
       </div>
-    </header>
+    </MenuPageHeader>
     <slot name="filters" />
     <section class="overflow-x-auto rounded-3xl border border-slate-200 bg-white/80 shadow-sm dark:border-slate-700 dark:bg-slate-900/70"
       tabindex="0" role="region" :aria-label="heading" :aria-busy="busy">
@@ -77,12 +73,14 @@
 </template>
 
 <script setup>
+import MenuPageHeader from './MenuPageHeader.vue'
 import { Link } from '@inertiajs/vue3'
 import StatusPill from './StatusPill.vue'
 import { formatStatusLabel } from '../utils/statusTheme'
 
 defineProps({
-  heading: String,
+  heading: { type: String, required: true },
+  headerIcon: String,
   subtitle: String,
   emptyMessage: String,
   reportUrl: String,

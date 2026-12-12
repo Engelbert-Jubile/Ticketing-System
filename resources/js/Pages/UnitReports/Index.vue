@@ -2,22 +2,15 @@
   <div class="mx-auto max-w-7xl space-y-6 px-4 py-6">
     <Head :title="`${$t('Laporan Unit')} · ${workspace.title}`" />
 
-    <header class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex items-start gap-4">
-        <span aria-hidden="true" class="material-icons grid h-12 w-12 shrink-0 place-items-center rounded-2xl" :class="workspace.iconClass">{{ workspace.icon }}</span>
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ $t('Laporan Unit') }} · {{ workspace.title }}</h1>
-          <p class="mt-1 text-sm text-slate-500 dark:text-slate-300">{{ unitName }}</p>
-        </div>
-      </div>
-      <label v-if="canFilterUnits" class="grid w-full gap-1 text-sm font-medium sm:w-72">
+    <MenuPageHeader :icon="workspace.icon" :title="`${$t('Laporan Unit')} · ${workspace.title}`" :description="unitName">
+      <label v-if="canFilterUnits" class="grid w-full gap-1 text-sm font-medium text-white sm:w-72">
         Unit
-        <select :value="unitFilter" class="rounded-xl border-slate-300 bg-white text-sm dark:border-slate-700 dark:bg-slate-900" @change="visit($event.target.value)">
+        <select :value="unitFilter" class="rounded-xl border-slate-300 bg-white text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" @change="visit($event.target.value)">
           <option value="">{{ $t('Semua Unit') }}</option>
           <option v-for="unit in unitOptions" :key="unit" :value="unit">{{ unit }}</option>
         </select>
       </label>
-    </header>
+    </MenuPageHeader>
 
     <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <div v-for="metric in metrics" :key="metric.icon" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
@@ -160,6 +153,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { computed, reactive, watch } from 'vue'
 import StatusPill from '@/Components/StatusPill.vue'
@@ -191,15 +185,12 @@ watch(() => props.filters, filters => Object.assign(search, filters))
 const workspaces = {
   ticket: {
     title: 'nav.tickets', items: 'Daftar Tiket', icon: 'confirmation_number', barClass: 'bg-indigo-500',
-    iconClass: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
   },
   task: {
     title: 'nav.tasks', items: 'Daftar Task', icon: 'task_alt', barClass: 'bg-teal-500',
-    iconClass: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
   },
   project: {
     title: 'nav.projects', items: 'Daftar Project', icon: 'folder', barClass: 'bg-orange-500',
-    iconClass: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
   },
 }
 const statusColors = {

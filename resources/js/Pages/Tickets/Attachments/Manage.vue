@@ -1,11 +1,6 @@
 ﻿<template>
   <div class="mx-auto max-w-4xl space-y-6 px-4 py-8 lg:px-8">
-    <header class="flex flex-col gap-3">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t("Kelola Lampiran") }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Unggah lampiran baru atau hapus lampiran yang tidak relevan.") }}</p>
-      </div>
-    </header>
+    <MenuPageHeader icon="attach_file" :title="$t('Kelola Lampiran')" :description="$t('Unggah lampiran baru atau hapus lampiran yang tidak relevan.')" />
 
     <section class="rounded-3xl border border-slate-200 bg-white/80 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70 md:p-7">
       <header class="flex items-center justify-between">
@@ -82,6 +77,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import { translateUi as uiText } from '../../../i18n'
 
 import { router, useForm } from '@inertiajs/vue3';

@@ -1,5 +1,6 @@
 <template>
   <WorkItemProgress
+    header-icon="pending_actions"
     :heading="$t('Tickets - In Progress')"
     :subtitle="$t('Daftar ticket yang sedang diproses.')"
     :empty-message="$t('Tidak ada ticket yang sedang diproses.')"

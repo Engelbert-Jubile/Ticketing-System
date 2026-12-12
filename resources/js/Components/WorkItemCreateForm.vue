@@ -1,11 +1,7 @@
 <template>
   <div class="mx-auto max-w-5xl space-y-6 px-4 py-6 pt-8 lg:px-6 lg:pt-10">
-    <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t('Create Ticket') }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Lengkapi detail tiket dan pilih pengguna yang ditugaskan.') }}</p>
-      </div>
-    </header>
+    <MenuPageHeader icon="confirmation_number" :title="$t('Create Ticket')"
+      :description="$t('Lengkapi detail tiket dan pilih pengguna yang ditugaskan.')" />
     <DraftNotice :draft="draft" />
     <p v-if="defaults.assignment_reason" class="rounded-xl bg-blue-50 p-3 text-sm text-blue-800 dark:bg-blue-950 dark:text-blue-200">{{ defaults.assignment_reason }}</p>
 
@@ -128,6 +124,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from './MenuPageHeader.vue';
 import { translateUi as uiText } from '../i18n'
 
 import { useFormDraft } from '@/composables/useFormDraft';

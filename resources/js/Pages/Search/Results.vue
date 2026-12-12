@@ -1,11 +1,13 @@
 <template>
   <div class="mx-auto max-w-7xl space-y-6">
     <Head :title="heading || (personal ? $t('Pekerjaan Saya') : $t('Pencarian'))" />
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 class="text-2xl font-bold">{{ heading || (personal ? $t("Pekerjaan Saya") : $t("Pencarian")) }}</h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ personal ? $t("Mulai pekerjaan harian di sini: pilih prioritas, buka pekerjaan, lalu tindak lanjuti.") : $t("Cari nomor, judul, atau deskripsi ticket, task, dan project.") }}</p></div>
-      <Link :href="resolveRoute('tickets.create')" class="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white">{{ $t("Buat ticket") }}</Link>
-    </header>
+    <MenuPageHeader :icon="personal ? 'assignment_ind' : undefined"
+      :title="heading || (personal ? $t('Pekerjaan Saya') : $t('Pencarian'))"
+      :description="personal ? $t('Mulai pekerjaan harian di sini: pilih prioritas, buka pekerjaan, lalu tindak lanjuti.') : $t('Cari nomor, judul, atau deskripsi ticket, task, dan project.')">
+      <Link :href="resolveRoute('tickets.create')" :class="personal ? 'menu-page-action' : 'rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white'">
+        <span v-if="personal" class="material-icons !text-lg" aria-hidden="true">add</span>{{ $t('Buat ticket') }}
+      </Link>
+    </MenuPageHeader>
     <aside v-if="personal" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100">
       <p><strong>{{ $t("Fokus menu ini: pekerjaan yang perlu Anda perhatikan.") }}</strong><br />{{ $t("Untuk melihat tahapan dan catatan perpindahan status, gunakan Alur & Riwayat.") }}</p>
       <Link v-if="canViewWorkflows" :href="resolveRoute('workflows.index')" class="inline-flex items-center gap-1 rounded-lg px-3 py-2 font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2">{{ $t("Lihat alur proses") }} <span aria-hidden="true">→</span></Link>
@@ -55,6 +57,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import { translateUi as uiText } from '../../i18n'
 
 import { Head, Link, router, usePage } from '@inertiajs/vue3'

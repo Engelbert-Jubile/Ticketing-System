@@ -1,18 +1,14 @@
 <template>
   <div class="mx-auto max-w-5xl space-y-6 px-4 py-6 pt-8 lg:px-6 lg:pt-10">
-    <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t("Edit Ticket") }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Perbarui informasi ticket dan tambahkan lampiran baru bila diperlukan.") }}</p>
-      </div>
+    <MenuPageHeader icon="edit_note" :title="$t('Edit Ticket')" :description="$t('Perbarui informasi ticket dan tambahkan lampiran baru bila diperlukan.')">
       <Link
         :href="route('tickets.report.detail.view', { ticket: ticket.ticket_no })"
-        class="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm text-slate-600 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+        class="menu-page-action"
       >
         <span class="material-icons text-base">visibility</span>
         {{ $t("Lihat Ticket") }}
       </Link>
-    </header>
+    </MenuPageHeader>
 
     <form class="mt-4 space-y-6 rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70" @submit.prevent="submit">
       <section class="grid gap-4 md:grid-cols-2">
@@ -381,6 +377,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import TicketConfirmationFields from "../../Components/TicketConfirmationFields.vue";
 import { translateUi as uiText, uiLocale } from '../../i18n'
 

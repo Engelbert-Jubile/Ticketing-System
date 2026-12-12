@@ -1,9 +1,6 @@
 <template>
   <div class="mx-auto max-w-xl space-y-6 px-4 py-6">
-    <header class="space-y-1">
-      <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t("Ubah Password") }}</h1>
-      <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Pastikan memilih password yang kuat dan mudah diingat.") }}</p>
-    </header>
+    <MenuPageHeader icon="lock" :title="$t('Ubah Password')" :description="$t('Pastikan memilih password yang kuat dan mudah diingat.')" />
 
     <section v-if="flash.success" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-900/30 dark:text-emerald-200">
       {{ flash.success }}
@@ -121,6 +118,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import { computed, reactive } from 'vue';
 import { Link, useForm, usePage } from '@inertiajs/vue3';
 

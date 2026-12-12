@@ -1,20 +1,19 @@
 <template>
   <div class="work-item-report mx-auto max-w-7xl space-y-5 px-4 py-6">
     <Head :title="heading" />
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-bold">{{ heading }}</h1>
+    <MenuPageHeader :icon="kind === 'ticket' ? (archived ? 'delete_outline' : 'bar_chart') : undefined" :title="heading">
       <div class="flex flex-wrap items-center gap-2">
         <Link v-if="reportLinks?.toggleArchive" :href="reportLinks.toggleArchive"
-          class="report-button report-button--archive rounded-lg border px-4 py-2 text-sm font-semibold dark:border-slate-700">
+          class="menu-page-action">
           <span class="material-icons" aria-hidden="true">{{ archived ? 'arrow_back' : 'delete_outline' }}</span>
           {{ archived ? $t('Kembali ke Laporan Tiket') : $t('Tiket Dihapus') }}
         </Link>
-        <a :href="downloadUrl" class="btn-download min-h-10 shadow-sm">
+        <a :href="downloadUrl" :class="kind === 'ticket' ? 'menu-page-action' : 'btn-download min-h-10 shadow-sm'">
           <span class="material-icons !text-base" aria-hidden="true">file_download</span>
           {{ $t('Unduh PDF') }}
         </a>
       </div>
-    </header>
+    </MenuPageHeader>
     <form class="grid gap-3 rounded-2xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end" @submit.prevent="apply">
       <label class="min-w-0 text-sm">{{ $t('Kata Kunci') }}
         <input v-model="form.q" type="search" class="mt-1 w-full rounded-lg border-slate-300 bg-transparent text-sm dark:border-slate-600" />
@@ -166,6 +165,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useI18n } from '../i18n'
@@ -252,10 +252,6 @@ function deleteTicket() {
   @apply text-base leading-none;
 }
 
-.work-item-report .report-button--archive {
-  @apply min-h-10 border-slate-300 bg-white text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-100
-    dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-500 dark:hover:bg-slate-700;
-}
 
 .work-item-report :is(.report-button--edit, .report-button--delete) {
   @apply min-h-8 gap-1 rounded-lg border px-2 text-xs font-semibold;

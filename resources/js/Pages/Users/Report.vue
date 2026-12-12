@@ -1,9 +1,6 @@
 <template>
   <div class="mx-auto max-w-6xl space-y-6 px-4 py-6 lg:px-0">
-    <header>
-      <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">{{ $t("User Report") }}</h1>
-      <p class="mt-1 text-sm text-slate-500 dark:text-slate-300">{{ $t("Kelola akun pengguna dan hak akses di sistem.") }}</p>
-    </header>
+    <MenuPageHeader icon="groups" :title="$t('User Report')" :description="$t('Kelola akun pengguna dan hak akses di sistem.')" />
 
     <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900" :aria-busy="isFiltering">
       <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)_auto] sm:items-center">
@@ -194,6 +191,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import { translateUi as uiText } from '../../i18n'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';

@@ -1,6 +1,7 @@
 <template>
   <div class="profile-page mx-auto max-w-[1440px] space-y-4 px-4 py-5">
-    <header><p class="eyebrow">TICKME! / {{ tr('Akun saya', 'My account') }}</p><h1 class="mt-2 text-3xl font-bold">{{ tr('Profil & preferensi', 'Profile & preferences') }}</h1><p class="mt-2 text-sm text-slate-500">{{ tr('Kelola identitas, foto, dan keamanan akun Anda dalam satu tempat.', 'Manage your identity, photo, and account security in one place.') }}</p></header>
+    <MenuPageHeader icon="manage_accounts" :title="tr('Profil & preferensi', 'Profile & preferences')"
+      :description="tr('Kelola identitas, foto, dan keamanan akun Anda dalam satu tempat.', 'Manage your identity, photo, and account security in one place.')" />
     <div v-if="flash.success || flash.error" role="status" class="notice text-sm" :class="flash.error ? 'text-rose-600' : 'text-emerald-600'">{{ flash.success || flash.error }}</div>
     <section class="account-summary flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-3 dark:border-slate-700 dark:bg-slate-900" :aria-label="tr('Ringkasan akun', 'Account summary')">
       <ProfileAvatar :src="avatar" :template="form.avatar_template" :label="fullName" class="h-12 w-12" />
@@ -43,6 +44,7 @@
   </div>
 </template>
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import ProfileAvatar from '@/Components/ProfileAvatar.vue'
@@ -103,7 +105,7 @@ onBeforeUnmount(() => { clearPreview(); closeEditor() })
 <style scoped>
 .profile-page{color:#0f172a;--accent:var(--user-accent-color,#4338ca)}.dark .profile-page{color:#f1f5f9}
 .panel{border:1px solid #e2e8f0;border-radius:1.5rem;background:#fff;padding:1.5rem;box-shadow:0 8px 32px -24px #33415533;scroll-margin-top:100px}.dark .panel{background:#0f172a;border-color:#334155}
-.eyebrow{font-size:.65rem;font-weight:700;letter-spacing:.16em;color:var(--accent);text-transform:uppercase}.profile-cover{background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 65%,white),var(--accent),color-mix(in srgb,var(--accent) 70%,black))}
+.profile-cover{background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 65%,white),var(--accent),color-mix(in srgb,var(--accent) 70%,black))}
 .role-chip{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}.dark .role-chip{color:color-mix(in srgb,var(--accent) 40%,white)}
 .input{width:100%;border:1px solid #cbd5e1;border-radius:.8rem;background:transparent;padding:.75rem .9rem;font-size:.875rem;transition:border-color .15s,box-shadow .15s}.input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}.dark .input{border-color:#475569;color:#e2e8f0;color-scheme:dark}
 .primary,.secondary{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:.75rem;padding:.7rem 1rem;font-size:.8rem;font-weight:600}.primary{background:var(--accent);color:#fff}.secondary{border:1px solid #cbd5e1}.primary:hover,.secondary:hover{filter:brightness(.93)}button:disabled{opacity:.5;cursor:wait}.error{margin-top:.5rem;color:#e11d48;font-size:.75rem}

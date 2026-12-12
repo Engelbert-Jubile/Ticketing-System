@@ -1,21 +1,17 @@
 <template>
   <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 lg:px-6">
-    <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h1 class="text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ $t("Tickets") }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Kelola dan telusuri daftar ticket terbaru.") }}</p>
-      </div>
+    <MenuPageHeader icon="confirmation_number" :title="$t('Tickets')" :description="$t('Kelola dan telusuri daftar ticket terbaru.')">
       <div class="flex flex-wrap gap-2">
-        <a :href="downloadUrl" class="btn-download">
+        <a :href="downloadUrl" class="menu-page-action">
           <span class="material-icons text-[18px]" aria-hidden="true">picture_as_pdf</span>
           {{ $t("Download PDF") }}
         </a>
-        <Link :href="createUrl" class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-blue-700">
+        <Link :href="createUrl" class="menu-page-action">
           <span class="material-icons text-[18px]">add</span>
           {{ $t("Buat Ticket") }}
         </Link>
       </div>
-    </header>
+    </MenuPageHeader>
 
     <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <form class="flex flex-col gap-3 sm:flex-row sm:items-center" @submit.prevent="submit">
@@ -122,6 +118,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import { translateUi as uiText } from '../../i18n'
 
 import { uiLocale } from '../../i18n'

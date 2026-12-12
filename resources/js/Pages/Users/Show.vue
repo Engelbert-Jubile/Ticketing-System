@@ -1,15 +1,11 @@
 <template>
   <div class="mx-auto max-w-3xl space-y-6 px-4 py-6">
-    <header class="flex items-center justify-between">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t("User Detail") }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Informasi lengkap akun pengguna.") }}</p>
-      </div>
-      <Link :href="backUrl" class="inline-flex items-center gap-2 text-sm text-blue-600 hover:underline dark:text-blue-300">
+    <MenuPageHeader icon="badge" :title="$t('User Detail')" :description="$t('Informasi lengkap akun pengguna.')">
+      <Link :href="backUrl" class="menu-page-action">
         <span class="material-icons text-base">arrow_back</span>
         {{ $t("Kembali") }}
       </Link>
-    </header>
+    </MenuPageHeader>
 
     <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <div class="flex items-start justify-between gap-4">
@@ -94,6 +90,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 

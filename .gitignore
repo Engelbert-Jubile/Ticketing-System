@@ -110,6 +110,7 @@ resources/js/Components/*
 !resources/js/Components/AttachmentPreview.vue
 !resources/js/Components/BrandLogo.vue
 !resources/js/Components/SaveButton.vue
+!resources/js/Components/MenuPageHeader.vue
 !resources/js/Components/FlashNotifications.vue
 !resources/js/Components/WorkItemProgress.vue
 !resources/js/Components/WorkItemStepper.vue

@@ -1,41 +1,36 @@
 <template>
   <div class="mx-auto max-w-5xl space-y-6 px-4 py-6 lg:px-6">
 
-    <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
-      <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div>
-          <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">{{ ticket.title }}</h1>
-          <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Ticket No:") }} {{ ticket.ticket_no ?? '—' }}</p>
-          <a href="#ticket-review" class="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-300">
-            <span aria-hidden="true" class="material-icons text-base">star_outline</span>
-            {{ $t('Lihat penilaian') }}
+    <MenuPageHeader icon="confirmation_number" :title="ticket.title" :description="`${$t('Ticket No:')} ${ticket.ticket_no ?? '—'}`">
+      <template #summary>
+        <a href="#ticket-review" class="mt-2 inline-flex items-center gap-1.5 text-sm font-medium !text-white hover:underline">
+          <span aria-hidden="true" class="material-icons text-base">star_outline</span>
+          {{ $t('Lihat penilaian') }}
+        </a>
+      </template>
+      <div class="flex flex-col items-start gap-3 md:items-end">
+        <div class="flex flex-wrap gap-2">
+          <Link v-if="ticket.links?.edit" :href="ticket.links.edit" class="menu-page-action">
+            <span class="material-icons text-base" aria-hidden="true">edit</span>
+            {{ $t('Edit Tiket') }}
+          </Link>
+          <Link v-else-if="ticket.deletion" :href="ticket.links.index" class="menu-page-action">
+            <span class="material-icons text-base" aria-hidden="true">arrow_back</span>
+            {{ $t('Tiket Dihapus') }}
+          </Link>
+          <a v-if="ticket.links?.pdf" :href="ticket.links.pdf" target="_blank" rel="noopener" class="menu-page-action">
+            <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
+            {{ $t('Unduh PDF') }}
           </a>
         </div>
-        <div class="flex flex-col items-start gap-3 md:items-end">
-          <div class="flex flex-wrap gap-2">
-            <Link v-if="ticket.links?.edit" :href="ticket.links.edit"
-              class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
-              <span class="material-icons text-base" aria-hidden="true">edit</span>
-              {{ $t('Edit Tiket') }}
-            </Link>
-            <Link v-else-if="ticket.deletion" :href="ticket.links.index"
-              class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
-              <span class="material-icons text-base" aria-hidden="true">arrow_back</span>
-              {{ $t('Tiket Dihapus') }}
-            </Link>
-            <a v-if="ticket.links?.pdf" :href="ticket.links.pdf" target="_blank" rel="noopener"
-              class="btn-download">
-              <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
-              {{ $t('Unduh PDF') }}
-            </a>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <StatusPill :status="ticket.status" :label="ticket.status_label" size="sm" />
-            <StatusPill :status="ticket.priority" :label="ticket.priority ?? $t(&quot;Priority&quot;)" variant="priority" size="sm" />
-          </div>
+        <div class="flex flex-wrap gap-2">
+          <StatusPill :status="ticket.status" :label="ticket.status_label" size="sm" />
+          <StatusPill :status="ticket.priority" :label="ticket.priority ?? $t(&quot;Priority&quot;)" variant="priority" size="sm" />
         </div>
       </div>
+    </MenuPageHeader>
 
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
       <dl class="grid gap-4 text-sm text-slate-600 dark:text-slate-300 md:grid-cols-3">
         <div>
           <dt class="font-semibold text-slate-500 dark:text-slate-400">{{ $t("Status ID") }}</dt>
@@ -156,6 +151,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import { Link } from '@inertiajs/vue3'
 import { translateUi as uiText, uiLocale } from '../../i18n'
 
