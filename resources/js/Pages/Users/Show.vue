@@ -7,40 +7,20 @@
       </Link>
     </MenuPageHeader>
 
-    <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-      <div class="flex items-start justify-between gap-4">
-        <div class="space-y-4">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">{{ $t("User ID") }}</p>
-            <p class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ user.id }}</p>
-          </div>
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">{{ $t("Username") }}</p>
-            <p class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ user.username }}</p>
-          </div>
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">{{ $t("Nama Lengkap") }}</p>
-            <p class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ user.name || '—' }}</p>
-          </div>
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">Email</p>
-            <a :href="`mailto:${user.email}`" class="text-lg font-semibold text-blue-600 hover:underline dark:text-blue-300">{{ user.email }}</a>
-          </div>
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">{{ $t("Roles") }}</p>
-            <div class="mt-2 flex flex-wrap gap-2">
-              <span
-                v-for="role in user.roles"
-                :key="role.name"
-                :class="['inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold', role.badge]"
-              >
-                {{ role.label }}
-              </span>
-            </div>
+    <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-6" aria-labelledby="user-profile-name">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="flex min-w-0 items-center gap-4">
+          <ProfileAvatar :src="user.photo_url" :template="user.avatar_template" class="h-16 w-16 sm:h-20 sm:w-20" aria-hidden="true" />
+          <div class="min-w-0">
+            <h2 id="user-profile-name" class="break-words text-xl font-bold">{{ user.name || user.username }}</h2>
+            <dl class="mt-2 inline-flex items-center gap-2 rounded-lg bg-slate-100 px-2.5 py-1 text-xs dark:bg-slate-800">
+              <dt class="font-medium text-slate-600 dark:text-slate-300">{{ $t('User ID') }}</dt>
+              <dd class="font-bold tabular-nums">{{ user.id }}</dd>
+            </dl>
           </div>
         </div>
 
-        <div class="flex flex-col gap-2">
+        <div class="flex flex-wrap gap-2">
           <Link
             v-if="can.update"
             :href="user.links.edit"
@@ -60,6 +40,23 @@
           </button>
         </div>
       </div>
+
+      <dl class="mt-6 grid gap-x-6 gap-y-4 border-t border-slate-200 pt-5 text-sm dark:border-slate-700 sm:grid-cols-2">
+        <div v-for="field in profileFields" :key="field.key" class="min-w-0" :class="{ 'sm:col-span-2': field.multiline }">
+          <dt class="text-xs font-semibold text-slate-600 dark:text-slate-300">{{ field.label }}</dt>
+          <dd class="mt-1 break-words font-medium" :class="{ 'whitespace-pre-wrap': field.multiline }">
+            <a v-if="field.key === 'email' && user.email" :href="`mailto:${user.email}`" class="text-blue-700 hover:underline dark:text-blue-300">{{ user.email }}</a>
+            <template v-else>{{ user[field.key] || '—' }}</template>
+          </dd>
+        </div>
+        <div class="sm:col-span-2">
+          <dt class="text-xs font-semibold text-slate-600 dark:text-slate-300">{{ $t('Roles') }}</dt>
+          <dd class="mt-2 flex flex-wrap gap-2">
+            <span v-for="role in user.roles" :key="role.name" :class="['rounded-full px-2.5 py-1 text-xs font-semibold', role.badge]">{{ role.label }}</span>
+            <span v-if="!user.roles.length">—</span>
+          </dd>
+        </div>
+      </dl>
     </section>
 
     <Teleport to="body">
@@ -91,8 +88,10 @@
 
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue';
+import ProfileAvatar from '@/Components/ProfileAvatar.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
+import { useI18n } from '@/i18n';
 
 const props = defineProps({
   user: { type: Object, required: true },
@@ -133,6 +132,18 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleEscape));
 const user = computed(() => props.user);
 const can = computed(() => props.can ?? {});
 const backUrl = computed(() => props.meta?.backUrl || '/');
+const { t } = useI18n();
+const profileFields = computed(() => [
+  { key: 'username', label: t('Username') },
+  { key: 'email', label: 'Email' },
+  { key: 'first_name', label: t('Nama depan') },
+  { key: 'last_name', label: t('Nama belakang') },
+  { key: 'unit', label: 'Unit' },
+  { key: 'position', label: t('Jabatan') },
+  { key: 'phone_wa', label: t('Nomor telepon / WhatsApp') },
+  { key: 'address', label: t('Alamat'), multiline: true },
+  { key: 'bio', label: t('Tentang pengguna'), multiline: true },
+]);
 </script>
 
 <style scoped>

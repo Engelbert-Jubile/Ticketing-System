@@ -1,6 +1,6 @@
 <template>
   <span class="inline-flex shrink-0 overflow-hidden rounded-full bg-indigo-100" role="img" :aria-label="label">
-    <img v-if="src && !failed" :src="src" :alt="label" class="h-full w-full object-cover" @error="failed = true" />
+    <img v-if="src && !failed" :src="src" :alt="label" :loading="loading" class="h-full w-full object-cover" @error="failed = true" />
     <svg v-else viewBox="0 0 120 120" class="h-full w-full" aria-hidden="true">
       <rect width="120" height="120" fill="#e0e7ff" />
       <path v-if="template === 'female'" d="M27 91V53c0-48 66-48 66 0v38" fill="#334155" />
@@ -15,7 +15,7 @@
 </template>
 <script setup>
 import { ref, watch } from 'vue'
-const props = defineProps({ src: String, template: { type: String, default: 'male' }, label: { type: String, default: 'Avatar' } })
+const props = defineProps({ src: String, template: { type: String, default: 'male' }, label: { type: String, default: 'Avatar' }, loading: String })
 const failed = ref(false)
 watch(() => props.src, () => { failed.value = false })
 </script>

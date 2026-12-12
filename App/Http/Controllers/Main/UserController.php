@@ -18,7 +18,7 @@ use Spatie\Permission\Models\Role;
 class UserController extends Controller
 {
     /** Tampilkan daftar user. */
-    public function report(Request $request): Response
+    public function report(Request $request): Response|RedirectResponse
     {
         $this->authorize('viewAny', User::class);
 
@@ -43,11 +43,15 @@ class UserController extends Controller
             ->when($filters['roles'], function (Builder $query) use ($filters) {
                 $query->whereHas('roles', fn (Builder $roles) => $roles->whereIn('name', $filters['roles']));
             })
-            ->orderBy('username')
+            ->orderBy('username')->orderBy('id')
             ->paginate($filters['per_page'])
             ->withQueryString();
 
-        $users = $users->through(fn (User $user) => $this->transformUserSummary($user, $viewer));
+        if ($users->currentPage() > $users->lastPage()) {
+            return redirect()->to($users->url($users->lastPage()));
+        }
+
+        $users->through(fn (User $user) => $this->transformUserSummary($user, $viewer, $request->getRequestUri()));
 
         $roleOptions = Role::query()
             ->select(['name'])
@@ -75,15 +79,25 @@ class UserController extends Controller
     {
         $this->authorize('view', $user);
         $user->load('roles');
+        $from = $request->query('from');
+        $reportPaths = [routeLocale('users.report', absolute: false), routeLocale('users.index', absolute: false)];
+        $backUrl = is_string($from) && in_array(explode('?', $from, 2)[0], $reportPaths, true) ? $from : $reportPaths[0];
 
         return Inertia::render('Users/Show', [
-            'user' => $this->transformUserDetail($user),
+            'user' => $this->transformUserDetail($user) + [
+                'position' => $user->position,
+                'phone_wa' => $user->phone_wa,
+                'address' => $user->address,
+                'bio' => $user->bio,
+                'avatar_template' => $user->avatar_template ?? 'male',
+                'photo_url' => $this->directoryPhotoUrl($user),
+            ],
             'can' => [
                 'update' => $request->user()->can('update', $user),
                 'delete' => $request->user()->can('delete', $user),
             ],
             'meta' => [
-                'backUrl' => $request->query('from') ?: routeLocale('users.report'),
+                'backUrl' => $backUrl,
             ],
         ]);
     }
@@ -336,7 +350,7 @@ class UserController extends Controller
         return max(10, min($perPage ?: 15, 100));
     }
 
-    private function transformUserSummary(User $user, User $viewer): array
+    private function transformUserSummary(User $user, User $viewer, string $from): array
     {
         $roles = $user->roles->map(function ($role) {
             $canonical = RoleHelpers::canonical($role->name) ?? $role->name;
@@ -354,10 +368,12 @@ class UserController extends Controller
             'name' => trim($user->first_name.' '.($user->last_name ?? '')) ?: null,
             'email' => $user->email,
             'initials' => strtoupper(substr($user->username ?? $user->email, 0, 1)),
+            'photo_url' => $this->directoryPhotoUrl($user),
+            'avatar_template' => $user->avatar_template ?? 'male',
             'roles' => $roles,
             'unit' => $user->unit,
             'links' => [
-                'show' => routeLocale('users.show', ['user' => $user->id]),
+                'show' => routeLocale('users.show', ['user' => $user->id, 'from' => $from]),
                 'edit' => $viewer->can('update', $user) ? routeLocale('users.edit', ['user' => $user->id]) : null,
                 'destroy' => $viewer->can('delete', $user) ? routeLocale('users.destroy', ['user' => $user->id]) : null,
             ],
@@ -366,6 +382,14 @@ class UserController extends Controller
                 'delete' => $viewer->can('delete', $user),
             ],
         ];
+    }
+
+    private function directoryPhotoUrl(User $user): ?string
+    {
+        return $user->photo ? routeLocale('users.photo', [
+            'user' => $user,
+            'v' => substr(hash('sha256', $user->photo), 0, 16),
+        ], absolute: false) : null;
     }
 
     private function transformUserDetail(User $user): array

@@ -502,6 +502,7 @@ Route::middleware($emailVerificationEnabled
             Route::get('/create', fn (Request $request) => $redirectPortalRoute($request, 'users.create'));
             Route::post('/', [UserController::class, 'store'])->name('store');
             Route::get('/{user}', [UserController::class, 'show'])->name('show');
+            Route::get('/{user}/photo', [AccountController::class, 'userPhoto'])->name('photo');
             Route::get('/{user}/edit', [UserController::class, 'edit'])->name('edit');
             Route::put('/{user}', [UserController::class, 'update'])->name('update');
             Route::delete('/{user}', [UserController::class, 'destroy'])->name('destroy');

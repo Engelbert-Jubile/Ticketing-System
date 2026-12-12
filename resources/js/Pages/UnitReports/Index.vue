@@ -57,7 +57,7 @@
     <section class="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <div class="p-5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold">{{ workspace.items }}</h2>
+          <h2 id="unit-work-list" class="text-lg font-semibold">{{ workspace.items }}</h2>
           <span class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Hasil') }} <strong class="tabular-nums">{{ formatNumber(items.total) }}</strong></span>
         </div>
         <form class="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,13rem)_auto]" @submit.prevent="visit()">
@@ -70,7 +70,7 @@
           <button type="submit" class="btn-filter-apply rounded-xl">{{ $t('Terapkan') }}</button>
         </form>
       </div>
-      <div class="overflow-x-auto border-t border-slate-200 dark:border-slate-700">
+      <div ref="itemsScroll" class="report-table-scroll border-t border-slate-200 dark:border-slate-700" tabindex="0" role="region" aria-labelledby="unit-work-list">
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <tr>
@@ -110,16 +110,12 @@
           </tbody>
         </table>
       </div>
-      <nav v-if="items.last_page > 1" class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 p-4 dark:border-slate-700" :aria-label="$t('Halaman')">
-        <Link v-if="items.prev_page_url" :href="items.prev_page_url" preserve-scroll class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700">{{ $t('Sebelumnya') }}</Link>
-        <span class="px-2 text-sm tabular-nums">{{ items.current_page }} / {{ items.last_page }}</span>
-        <Link v-if="items.next_page_url" :href="items.next_page_url" preserve-scroll class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700">{{ $t('Berikutnya') }}</Link>
-      </nav>
+      <ReportPagination :pagination="items" :label="workspace.items" />
     </section>
 
     <section class="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-      <h2 class="px-5 py-4 text-lg font-semibold">{{ $t(showUnitSummary ? 'Ringkasan per Unit' : 'Anggota Unit') }}</h2>
-      <div class="overflow-x-auto border-t border-slate-200 dark:border-slate-700">
+      <h2 id="unit-breakdown" class="px-5 py-4 text-lg font-semibold">{{ breakdownTitle }}</h2>
+      <div ref="membersScroll" class="report-table-scroll border-t border-slate-200 dark:border-slate-700" tabindex="0" role="region" aria-labelledby="unit-breakdown">
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <tr>
@@ -148,6 +144,7 @@
           </tbody>
         </table>
       </div>
+      <ReportPagination :pagination="breakdownPagination" :label="breakdownTitle" />
     </section>
   </div>
 </template>
@@ -155,7 +152,8 @@
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import ReportPagination from '@/Components/ReportPagination.vue'
 import StatusPill from '@/Components/StatusPill.vue'
 import { uiLocale, useI18n } from '@/i18n'
 import resolveRoute from '@/utils/resolveRoute'
@@ -173,6 +171,7 @@ const props = defineProps({
   statusLabels: { type: Object, required: true },
   activity: { type: Array, required: true },
   breakdown: { type: Array, required: true },
+  breakdownPagination: { type: Object, required: true },
   items: { type: Object, required: true },
   filters: { type: Object, required: true },
 })
@@ -180,7 +179,14 @@ const props = defineProps({
 const { t } = useI18n()
 const page = usePage()
 const search = reactive({ ...props.filters })
+const itemsScroll = ref(null)
+const membersScroll = ref(null)
 watch(() => props.filters, filters => Object.assign(search, filters))
+watch([() => props.items.current_page, () => props.filters.q, () => props.filters.status, () => props.unitFilter, () => props.reportWorkspace],
+  () => itemsScroll.value?.scrollTo({ top: 0 }), { flush: 'post' })
+watch([() => props.breakdownPagination.current_page, () => props.unitFilter, () => props.reportWorkspace],
+  () => membersScroll.value?.scrollTo({ top: 0 }), { flush: 'post' })
+const breakdownTitle = computed(() => t(props.showUnitSummary ? 'Ringkasan per Unit' : 'Anggota Unit'))
 
 const workspaces = {
   ticket: {
@@ -214,17 +220,19 @@ const numberFormat = computed(() => new Intl.NumberFormat(uiLocale.value))
 const formatNumber = value => numberFormat.value.format(value)
 const percentage = (part, whole) => whole > 0 ? (part / whole) * 100 : 0
 
-function reportUrl(unit, filters = {}) {
+function reportUrl(unit, filters = {}, membersPage = 1) {
   return resolveRoute('dashboard.unit-reports', {
     locale: page.props.locale,
     workspace: props.reportWorkspace,
     ...(unit ? { unit } : {}),
     ...(filters.q?.trim() ? { q: filters.q.trim() } : {}),
     ...(filters.status ? { status: filters.status } : {}),
+    ...(membersPage > 1 ? { members_page: membersPage } : {}),
   })
 }
 
 function visit(unit = props.unitFilter) {
-  router.get(reportUrl(unit, search), {}, { preserveScroll: true })
+  const membersPage = unit === props.unitFilter ? props.breakdownPagination.current_page : 1
+  router.get(reportUrl(unit, search, membersPage), {}, { preserveScroll: true, preserveState: true })
 }
 </script>

@@ -64,10 +64,10 @@
 
     <section class="rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-        <h2 class="font-semibold">{{ $t('nav.userList') }}</h2>
+        <h2 id="report-user-list" class="font-semibold">{{ $t('nav.userList') }}</h2>
         <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Total Data') }} <strong class="tabular-nums">{{ users.total }}</strong></p>
       </div>
-      <div class="overflow-x-auto">
+      <div ref="tableScroll" class="report-table-scroll" tabindex="0" role="region" aria-labelledby="report-user-list">
         <table class="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-700">
           <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-300">
             <tr>
@@ -83,7 +83,8 @@
             <tr v-for="user in rows" :key="user.id" class="transition hover:bg-slate-50/70 dark:hover:bg-slate-800/60">
               <td class="px-4 py-3">
                 <div class="flex items-center gap-3">
-                  <div class="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-base font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  <ProfileAvatar v-if="user.photo_url" :src="user.photo_url" :template="user.avatar_template" loading="lazy" class="h-10 w-10" aria-hidden="true" />
+                  <div v-else aria-hidden="true" class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-100 text-base font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     {{ user.initials }}
                   </div>
                   <div>
@@ -143,22 +144,7 @@
         </table>
       </div>
 
-      <footer v-if="users.links && users.links.length > 3" class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
-        <button
-          v-for="link in users.links"
-          :key="link.label"
-          type="button"
-          class="rounded-lg border px-3 py-1.5 text-sm transition"
-          :class="link.active
-            ? 'border-blue-500 bg-blue-500 text-white shadow-sm'
-            : link.url
-              ? 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-              : 'border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500'"
-          :disabled="!link.url"
-          @click="goTo(link.url)"
-          v-html="link.label"
-        />
-      </footer>
+      <ReportPagination :pagination="users" :label="$t('nav.userList')" />
     </section>
 
     <Teleport to="body">
@@ -200,6 +186,8 @@ import { route as ziggyRoute } from 'ziggy-js';
 import { Ziggy } from '@/ziggy';
 import Dropdown from '@/Components/Dropdown.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
+import ProfileAvatar from '@/Components/ProfileAvatar.vue';
+import ReportPagination from '@/Components/ReportPagination.vue';
 
 const props = defineProps({
   users: { type: Object, required: true },
@@ -392,6 +380,8 @@ function goTo(url) {
 }
 
 const rows = computed(() => props.users?.data ?? []);
+const tableScroll = ref(null);
+watch(() => props.users, () => tableScroll.value?.scrollTo({ top: 0 }), { flush: 'post' });
 
 const deleteDialog = ref({ open: false, user: null, processing: false, error: '' });
 

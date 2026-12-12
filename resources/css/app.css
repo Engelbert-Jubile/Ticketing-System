@@ -5,6 +5,23 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  .report-table-scroll {
+    max-height: min(58dvh, 28rem);
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 transparent;
+  }
+
+  .report-table-scroll > table > thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  .dark .report-table-scroll { scrollbar-color: #64748b transparent; }
+}
+
 /* Page theme base styling */
 
 /* Page theme base styling */

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Main;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\WorkItemNotifier;
 use App\Support\SecurityPolicy;
 use Illuminate\Http\JsonResponse;
@@ -76,7 +77,19 @@ class AccountController extends Controller
 
     public function photo(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
     {
-        $path = $request->user()->photo;
+        return $this->profilePhotoResponse($request->user());
+    }
+
+    public function userPhoto(string $locale, User $user): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $this->authorize('view', $user);
+
+        return $this->profilePhotoResponse($user);
+    }
+
+    private function profilePhotoResponse(User $user): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $path = $user->photo;
         $disk = Storage::disk('public');
         abort_unless($path && str_starts_with($path, 'profile-photos/') && ! str_contains($path, '..'), 404);
         abort_unless($disk->exists($path), 404);

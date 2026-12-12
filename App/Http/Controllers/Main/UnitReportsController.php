@@ -13,12 +13,17 @@ use App\Support\WorkflowStatus;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class UnitReportsController extends Controller
 {
+    private const PAGE_SIZE = 15;
+
+    private const MEMBERS_PAGE = 'members_page';
+
     public function index(Request $request): Response
     {
         $workspace = $request->query('workspace');
@@ -60,9 +65,9 @@ class UnitReportsController extends Controller
             ? collect([...UserUnitOptions::values(), ...$units->keys(), $unit])->filter()->unique()->sort()->values()
             : collect();
 
-        $breakdown = $showUnitSummary
-            ? $this->unitBreakdown($items, $unitOptions->all(), $units->all())
-            : $this->memberBreakdown($items, $unit, $workspace);
+        $breakdown = ($showUnitSummary
+            ? $this->paginateBreakdown($this->unitBreakdown($items, $unitOptions->all(), $units->all()))
+            : $this->memberBreakdown($items, $unit, $workspace))->withQueryString();
 
         $q = trim($request->string('q')->toString());
         $status = $request->query('status');
@@ -86,7 +91,7 @@ class UnitReportsController extends Controller
         }
 
         $recentItems = $list->orderByDesc($table.'.created_at')->orderByDesc($table.'.id')
-            ->paginate(15)->withQueryString();
+            ->paginate(self::PAGE_SIZE)->withQueryString();
         $taskAssignees = $workspace === 'task'
             ? User::query()->whereKey($recentItems->getCollection()->flatMap(fn (Task $task) => $task->assignedUserIds())->unique()->all())
                 ->get(['id', 'first_name', 'last_name', 'username', 'email'])->keyBy('id')
@@ -100,11 +105,12 @@ class UnitReportsController extends Controller
             'canFilterUnits' => $allUnitsAllowed,
             'unitOptions' => $unitOptions,
             'showUnitSummary' => $showUnitSummary,
-            'usersCount' => $showUnitSummary ? $units->sum() : $breakdown->count(),
+            'usersCount' => $showUnitSummary ? $units->sum() : $breakdown->total(),
             'statusCounts' => $counts,
             'statusLabels' => WorkflowStatus::labels(),
             'activity' => $this->monthlyActivity($items, $table.'.created_at'),
-            'breakdown' => $breakdown,
+            'breakdown' => $breakdown->items(),
+            'breakdownPagination' => array_diff_key($breakdown->toArray(), ['data' => true]),
             'items' => $recentItems,
             'filters' => ['q' => $q, 'status' => $status],
         ]);
@@ -166,26 +172,47 @@ class UnitReportsController extends Controller
         ])->sortByDesc('total')->values();
     }
 
-    private function memberBreakdown(Builder $items, string $unit, string $workspace): Collection
+    private function paginateBreakdown(Collection $rows): LengthAwarePaginator
+    {
+        $page = LengthAwarePaginator::resolveCurrentPage(self::MEMBERS_PAGE);
+
+        return new LengthAwarePaginator($rows->forPage($page, self::PAGE_SIZE)->values(), $rows->count(), self::PAGE_SIZE, $page, [
+            'path' => LengthAwarePaginator::resolveCurrentPath(),
+            'pageName' => self::MEMBERS_PAGE,
+        ]);
+    }
+
+    private function memberBreakdown(Builder $items, string $unit, string $workspace): LengthAwarePaginator
     {
         if ($unit === '') {
-            return collect();
+            return $this->paginateBreakdown(collect());
         }
 
-        $counts = $this->groupedCounts($items, 'report_requester.id');
+        $submissions = (clone $items)->select('report_requester.id as member_id')->selectRaw('COUNT(*) as total')
+            ->groupBy('report_requester.id');
 
-        return User::query()->where('unit', $unit)
-            ->select(['id', 'first_name', 'last_name', 'username', 'email'])
+        $members = User::query()->where('users.unit', $unit)
+            ->leftJoinSub($submissions, 'report_submissions', 'report_submissions.member_id', '=', 'users.id')
+            ->select(['users.id', 'users.first_name', 'users.last_name', 'users.username', 'users.email'])
+            ->selectRaw('COALESCE(report_submissions.total, 0) as submitted_count')
             ->addSelect(['involved' => $this->memberParticipation($items, $workspace)])
-            ->orderBy('first_name')->orderBy('last_name')->orderBy('username')->get()
-            ->map(fn (User $user) => [
-                'id' => $user->id,
-                'name' => $user->display_name,
-                'email' => $user->email,
-                'total' => $counts[$user->id]['total'] ?? 0,
-                'done' => $counts[$user->id]['done'] ?? 0,
-                'involved' => (int) $user->involved,
-            ])->sortByDesc('total')->values();
+            ->orderByDesc('submitted_count')->orderBy('users.first_name')->orderBy('users.last_name')
+            ->orderBy('users.username')->orderBy('users.id')->paginate(self::PAGE_SIZE, ['*'], self::MEMBERS_PAGE);
+
+        if ($members->isEmpty()) {
+            return $members;
+        }
+
+        $counts = $this->groupedCounts((clone $items)->whereIn('report_requester.id', $members->getCollection()->pluck('id')), 'report_requester.id');
+
+        return $members->through(fn (User $user) => [
+            'id' => $user->id,
+            'name' => $user->display_name,
+            'email' => $user->email,
+            'total' => (int) $user->submitted_count,
+            'done' => $counts[$user->id]['done'] ?? 0,
+            'involved' => (int) $user->involved,
+        ]);
     }
 
     private function memberParticipation(Builder $items, string $workspace): Builder
