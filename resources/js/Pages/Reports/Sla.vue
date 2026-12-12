@@ -1,12 +1,6 @@
 <template>
   <div class="mx-auto max-w-7xl space-y-8 px-4 py-6 lg:px-6">
-    <MenuPageHeader v-if="type === 'ticket'" icon="schedule" :title="$t('Service Level Agreement Reports')" :description="typeLabel" />
-    <header v-else class="space-y-4">
-      <div>
-        <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">{{ $t("Service Level Agreement Reports") }}</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-300">{{ typeLabel }}</p>
-      </div>
-    </header>
+    <MenuPageHeader :workspace="type" icon="schedule" :title="$t('Service Level Agreement Reports')" :description="typeLabel" />
 
     <section class="flex flex-wrap items-center justify-end gap-3">
       <div class="flex flex-wrap gap-2">

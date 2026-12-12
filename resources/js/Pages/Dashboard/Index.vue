@@ -1,16 +1,7 @@
 <template>
   <div class="workspace-dashboard" :class="'workspace-dashboard--' + workspace">
-    <header class="dashboard-header">
-      <div class="hero-copy">
-        <p class="dashboard-date">
-          <span class="material-icons" aria-hidden="true">calendar_today</span>{{ dateLabel }}
-        </p>
-        <div class="dashboard-heading">
-          <span class="workspace-icon material-icons" aria-hidden="true">{{ workspaceIcon }}</span>
-          <h1>{{ label(workspace + '.title') }}</h1>
-        </div>
-        <p class="hero-description">{{ label(workspace + '.description') }}</p>
-      </div>
+    <MenuPageHeader :workspace="workspace" :icon="workspaceIcon" :date="dateLabel" :title="label(workspace + '.title')"
+      :description="label(workspace + '.description')" static-colors>
       <div class="hero-completion">
         <div class="completion-ring" :style="{ '--completion': percent(summary.done, summary.total) + '%' }">
           <strong>{{ completionLabel }}</strong>
@@ -24,7 +15,7 @@
           <p v-else class="completion-detail">{{ label('noRecords') }}</p>
         </div>
       </div>
-    </header>
+    </MenuPageHeader>
 
     <dl class="dashboard-stats">
       <div
@@ -287,6 +278,7 @@
 import { Link, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import GeminiChatWidget from '../../Components/GeminiChatWidget.vue'
+import MenuPageHeader from '../../Components/MenuPageHeader.vue'
 import TicketRatingFeed from '../../Components/TicketRatingFeed.vue'
 import { useI18n } from '../../i18n'
 import resolveRoute from '../../utils/resolveRoute'
@@ -403,10 +395,6 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .workspace-dashboard {
   --accent: #4f46c8;
   --header: #ebedff;
-  --hero-start: #131a38;
-  --hero-end: #302653;
-  --hero-glow: #594ca2;
-  --hero-ring: #c0b6ff;
   --surface: #fff;
   --line: #e0e6ef;
   --text: #162139;
@@ -433,20 +421,12 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .workspace-dashboard--task {
   --accent: #0b716e;
   --header: #e2f6f1;
-  --hero-start: #102a34;
-  --hero-end: #123c3c;
-  --hero-glow: #247468;
-  --hero-ring: #8ae5d2;
   --completed: #4f46c8;
 }
 
 .workspace-dashboard--project {
   --accent: #9b4d1a;
   --header: #fff1df;
-  --hero-start: #2d2028;
-  --hero-end: #512f25;
-  --hero-glow: #945030;
-  --hero-ring: #ffc28e;
 }
 
 .dark .workspace-dashboard {
@@ -473,67 +453,6 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   --header: #433020;
 }
 
-.dashboard-header {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  min-height: 12.25rem;
-  gap: 1.4rem 2rem;
-  padding: clamp(1.35rem, 3.2vw, 2.4rem);
-  border: 1px solid #ffffff15;
-  border-radius: 1.5rem;
-  background:
-    radial-gradient(ellipse at 91% -8%, var(--hero-glow), transparent 67%),
-    linear-gradient(120deg, var(--hero-start), var(--hero-end));
-  color: #fff;
-  box-shadow: 0 16px 30px -22px var(--hero-start);
-}
-
-.dashboard-header::before {
-  position: absolute;
-  z-index: -1;
-  right: -6rem;
-  top: -20rem;
-  width: min(75%, 43rem);
-  aspect-ratio: 1;
-  border: 1px solid #ffffff26;
-  border-radius: 50%;
-  box-shadow: 0 0 0 2.7rem #ffffff0b, 0 0 0 5.7rem #ffffff08;
-  content: '';
-  pointer-events: none;
-}
-.hero-copy { min-width: 0; }
-.dashboard-heading { display: flex; align-items: center; gap: clamp(.8rem, 3vw, 1.25rem); }
-.workspace-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: clamp(2.7rem, 6vw, 3.5rem);
-  aspect-ratio: 1;
-  border-radius: 1rem;
-  border: 1px solid #ffffff29;
-  background: #ffffff14;
-  color: var(--hero-ring);
-}
-.dashboard-heading h1 { color: #fff; font-size: clamp(1.8rem, 3.7vw, 2.85rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.08; }
-.hero-description { margin: .7rem 0 0; color: #e3e6f5; font-size: .92rem; }
-.dashboard-date {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  margin: 0 0 .75rem;
-  padding: .32rem .65rem;
-  border: 1px solid #ffffff24;
-  border-radius: 2rem;
-  background: #ffffff0d;
-  color: #eef0f9;
-  font-size: .76rem;
-}
-.dashboard-date .material-icons { color: var(--hero-ring); font-size: .9rem; }
 .hero-completion {
   display: flex;
   align-items: center;
@@ -934,7 +853,7 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 @media (prefers-reduced-motion: no-preference) {
   .workspace-dashboard { --motion-ease: cubic-bezier(.22, 1, .36, 1); }
 
-  .hero-copy, .stat, .dashboard-grid > section, .timeline-cell {
+  .workspace-dashboard :deep(.menu-page-copy), .stat, .dashboard-grid > section, .timeline-cell {
     animation: dashboard-arrive 420ms var(--motion-ease) backwards;
   }
   .stat { animation-delay: calc(55ms + var(--entry-order) * 35ms); }
@@ -1002,7 +921,6 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 }
 
 @media (max-width: 540px) {
-  .dashboard-header { gap: 1rem; }
   .hero-completion { width: 100%; padding: .65rem .8rem; }
   .completion-ring { width: 3.7rem; }
   .completion-ring strong { font-size: .88rem; }
@@ -1012,7 +930,6 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 }
 
 @media (max-width: 375px) {
-  .dashboard-heading { align-items: flex-start; }
   .stat dt, .timeline-cell dt { font-size: .75rem; }
   .chart-month { font-size: .65rem; }
 }

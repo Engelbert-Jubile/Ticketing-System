@@ -1,18 +1,12 @@
 <template>
   <div class="project-edit" :class="{ 'project-create': isCreate }">
     <div class="edit-shell">
-      <header class="edit-header">
-        <div class="edit-header__left">
-          <div>
-            <h1>{{ titleLabel }}</h1>
-            <p class="edit-subtitle">{{ subtitleLabel }}</p>
-          </div>
-        </div>
+      <MenuPageHeader workspace="project" icon="folder" :title="titleLabel" :description="subtitleLabel" :class="isCreate ? 'mb-6' : 'mb-10'">
         <aside v-if="!isCreate" class="edit-header__right">
           <StatusPill :status="form.status || 'new'" :label="statusDisplay" size="lg" />
           <StatusPill :status="project.status_id || 'status-id'" :label="`Status ID: ${project.status_id || '-'}`" size="sm" />
         </aside>
-      </header>
+      </MenuPageHeader>
     <DraftNotice v-if="isCreate" :draft="draft" />
 
       <form class="edit-form" novalidate @submit.prevent="handleSubmit">
@@ -721,6 +715,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import { useFormDraft } from '@/composables/useFormDraft';
@@ -1643,28 +1638,6 @@ function submitForm() {
   max-width: 64rem;
 }
 
-.project-create .edit-header {
-  margin-bottom: 1.5rem;
-}
-
-.project-create .edit-header h1 {
-  font-size: 1.5rem;
-}
-
-.edit-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 1.5rem;
-  margin-bottom: 2.5rem;
-}
-
-.edit-header__left {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-}
-
 .edit-back {
   display: inline-flex;
   align-items: center;
@@ -1683,18 +1656,6 @@ function submitForm() {
   border-color: #93c5fd;
 }
 
-
-.edit-header h1 {
-  font-size: 2rem;
-  font-weight: 700;
-  color: #0f172a;
-  margin-bottom: 0.25rem;
-}
-
-.edit-subtitle {
-  font-size: 0.9rem;
-  color: #475569;
-}
 
 .edit-header__right {
   display: flex;
@@ -2159,11 +2120,6 @@ function submitForm() {
     grid-column: span 1;
   }
 
-  .edit-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
   .edit-header__right {
     align-items: flex-start;
   }
@@ -2214,14 +2170,6 @@ function submitForm() {
 
 .dark .btn-secondary:hover {
   background: rgba(51, 65, 85, 0.8);
-}
-
-.dark .edit-header h1 {
-  color: #e2e8f0;
-}
-
-.dark .edit-subtitle {
-  color: #94a3b8;
 }
 
 .dark .panel-title h2 {

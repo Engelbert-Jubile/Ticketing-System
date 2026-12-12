@@ -1,36 +1,114 @@
 <template>
-  <header class="flex flex-wrap items-center justify-between" :class="icon ? 'menu-page-header gap-5 rounded-3xl px-5 py-6 sm:px-8 sm:py-8' : 'gap-3'">
-    <div :class="icon ? 'flex min-w-0 items-start gap-3 sm:items-center sm:gap-5' : undefined">
-      <span v-if="icon" aria-hidden="true" class="material-icons menu-page-icon h-11 w-11 shrink-0 rounded-2xl text-2xl sm:h-14 sm:w-14 sm:text-3xl">{{ icon }}</span>
-      <div class="min-w-0">
-        <h1 class="menu-page-heading break-words font-bold" :class="icon ? 'text-2xl tracking-tight sm:text-3xl' : 'text-2xl'">{{ title }}</h1>
-        <p v-if="description" class="menu-page-description text-sm text-slate-500 dark:text-slate-300" :class="icon ? 'mt-1.5 leading-6' : undefined">{{ description }}</p>
-        <slot name="summary" />
+  <header class="flex flex-wrap items-center justify-between" :class="icon ? ['menu-page-header', { 'menu-page-header--hover': !staticColors }] : 'gap-3'" :data-workspace="workspace || activeWorkspace">
+    <div class="menu-page-copy min-w-0">
+      <p v-if="date" class="menu-page-date">
+        <span class="material-icons" aria-hidden="true">calendar_today</span>{{ date }}
+      </p>
+      <div :class="icon && 'menu-page-heading'">
+        <span v-if="icon" aria-hidden="true" class="material-icons menu-page-icon">{{ icon }}</span>
+        <h1 class="min-w-0 break-words text-2xl font-bold">{{ title }}</h1>
       </div>
+      <p v-if="description" class="menu-page-description text-sm text-slate-500 dark:text-slate-300">{{ description }}</p>
+      <slot name="summary" />
     </div>
     <slot />
   </header>
 </template>
 
 <script setup>
+import { inject } from 'vue'
+
+const activeWorkspace = inject('menuHeaderWorkspace', 'ticket')
+
 defineProps({
   title: { type: String, required: true },
   description: String,
   icon: String,
+  workspace: String,
+  date: String,
+  staticColors: Boolean,
 })
 </script>
 
 <style scoped>
 .menu-page-header {
-  background-color: #244948;
-  background-image: linear-gradient(112deg, rgb(10 28 32 / 67%), transparent 70%), radial-gradient(ellipse at 87% 0%, rgb(113 196 176 / 24%), transparent 72%);
+  --hero-start: #131a38;
+  --hero-end: #302653;
+  --hero-glow: #594ca2;
+  --hero-ring: #c0b6ff;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 12.25rem;
+  gap: 1.4rem 2rem;
+  padding: clamp(1.35rem, 3.2vw, 2.4rem);
+  border: 1px solid #ffffff15;
+  border-radius: 1.5rem;
+  background: radial-gradient(ellipse at 91% -8%, var(--hero-glow), transparent 67%), linear-gradient(120deg, var(--hero-start), var(--hero-end));
   color: #fff;
-  transition: background-color .2s ease;
+  box-shadow: 0 16px 30px -22px var(--hero-start);
 }
-.menu-page-header:is(:hover, :focus-within) { background-color: #2d5853; }
-.menu-page-header .menu-page-heading, .menu-page-icon { color: #fff; }
-.menu-page-header .menu-page-description { color: #e0f5ee; }
-.menu-page-icon { display: grid; place-items: center; border: 1px solid rgb(255 255 255 / 26%); background: rgb(255 255 255 / 12%); }
+.menu-page-header[data-workspace='task'] {
+  --hero-start: #102a34;
+  --hero-end: #123c3c;
+  --hero-glow: #247468;
+  --hero-ring: #8ae5d2;
+}
+.menu-page-header[data-workspace='project'] {
+  --hero-start: #2d2028;
+  --hero-end: #512f25;
+  --hero-glow: #945030;
+  --hero-ring: #ffc28e;
+}
+.menu-page-header::before, .menu-page-header--hover::after {
+  position: absolute;
+  z-index: -1;
+  content: '';
+  pointer-events: none;
+}
+.menu-page-header::before {
+  right: -6rem;
+  top: -20rem;
+  width: min(75%, 43rem);
+  aspect-ratio: 1;
+  border: 1px solid #ffffff26;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2.7rem #ffffff0b, 0 0 0 5.7rem #ffffff08;
+}
+.menu-page-header--hover::after {
+  inset: 0;
+  background: radial-gradient(ellipse at 90% 0%, color-mix(in srgb, var(--hero-ring) 18%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+.menu-page-header--hover:is(:hover, :focus-within)::after { opacity: 1; }
+.menu-page-heading { display: flex; align-items: center; gap: clamp(.8rem, 3vw, 1.25rem); }
+.menu-page-heading h1 { color: #fff; font-size: clamp(1.8rem, 3.7vw, 2.85rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.08; }
+.menu-page-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: clamp(2.7rem, 6vw, 3.5rem);
+  aspect-ratio: 1;
+  border-radius: 1rem;
+  border: 1px solid #ffffff29;
+  background: #ffffff14;
+  color: var(--hero-ring);
+}
+.menu-page-header .menu-page-description { margin: .7rem 0 0; color: #e3e6f5; font-size: .92rem; }
+.menu-page-date {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0 0 .75rem;
+  padding: .32rem .65rem;
+  border: 1px solid #ffffff24;
+  border-radius: 2rem;
+  background: #ffffff0d;
+  color: #eef0f9;
+  font-size: .76rem;
+}
+.menu-page-date .material-icons { color: var(--hero-ring); font-size: .9rem; }
 .menu-page-header :deep(.menu-page-action) {
   display: inline-flex;
   min-height: 2.5rem;
@@ -40,14 +118,16 @@ defineProps({
   border: 1px solid transparent;
   border-radius: .75rem;
   padding: .5rem .85rem;
-  color: #13443e;
+  color: var(--hero-start);
   background: #fff;
   font-size: .875rem;
   font-weight: 600;
 }
-.menu-page-header :deep(.menu-page-action:hover:not(:disabled)) { background-color: #e0f5ee; }
+.menu-page-header--hover :deep(.menu-page-action:hover:not(:disabled)) { background-color: color-mix(in srgb, var(--hero-ring) 30%, #fff); }
 .menu-page-header :deep(.menu-page-action:focus-visible) { outline: 2px solid #fff; outline-offset: 3px; }
+@media (max-width: 540px) { .menu-page-header { gap: 1rem; } }
+@media (max-width: 375px) { .menu-page-heading { align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) {
-  .menu-page-header { transition: none; }
+  .menu-page-header--hover::after { transition: none; }
 }
 </style>

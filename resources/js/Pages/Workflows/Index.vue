@@ -2,11 +2,9 @@
   <div class="mx-auto max-w-7xl space-y-6">
     <Head :title="$t(&quot;Alur & Riwayat&quot;)" />
     <Transition name="fade"><div v-if="notice" :class="notice.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'" class="fixed right-5 top-20 z-[70] max-w-sm rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg">{{ notice.message }}</div></Transition>
-    <MenuPageHeader v-if="isTicketView" icon="account_tree" :title="$t('Alur & Riwayat')" :description="workspaceLabel" />
-    <header v-else class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div><p class="text-xs font-bold uppercase tracking-[0.2em] text-cyan-600">{{ workspaceLabel }}</p><h1 class="mt-1 text-3xl font-bold text-slate-900 dark:text-white">{{ $t("Alur & Riwayat") }}</h1></div>
-      <Link v-if="can.create" :href="resolveRoute('workflows.create', { type: filters.type })" class="primary">{{ $t("Buat definisi alur") }}</Link>
-    </header>
+    <MenuPageHeader :workspace="filters.type" icon="account_tree" :title="$t('Alur & Riwayat')" :description="workspaceLabel">
+      <Link v-if="can.create && !isTicketView" :href="resolveRoute('workflows.create', { type: filters.type })" class="menu-page-action">{{ $t('Buat definisi alur') }}</Link>
+    </MenuPageHeader>
 
     <section class="grid gap-4 sm:grid-cols-3">
       <article v-for="metric in metrics" :key="metric.label" class="summary-card"><span class="material-icons border" :class="workflowStatusClass(metric.status, 'iconTone')">{{ metric.icon }}</span><div><p>{{ metric.label }}</p><strong>{{ metric.value }}</strong></div></article>

@@ -1,9 +1,11 @@
 <template>
   <WorkItemProgress
+    header-icon="pending_actions"
     :heading="$t('Task sedang dikerjakan')"
     :subtitle="$t('Daftar task yang sedang dikerjakan.')"
     :empty-message="$t('Tidak ada pekerjaan untuk filter ini')"
     :report-url="resolveRoute('tasks.report')"
+    :report-label="$t('Laporan Task')"
     :items="items"
     :first-row="results.from ?? 1"
     :pagination="results"

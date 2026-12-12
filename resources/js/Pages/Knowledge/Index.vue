@@ -89,18 +89,12 @@
     </template>
 
     <template v-else>
-      <header class="knowledge-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl px-6 py-8 text-white sm:px-9 sm:py-10">
-        <div class="flex min-w-0 items-start gap-4 sm:items-center sm:gap-5">
-          <span aria-hidden="true" class="material-icons knowledge-hero-icon hidden rounded-2xl border border-white/25 bg-white/10 p-3 text-4xl sm:inline-flex">auto_stories</span>
-          <div class="min-w-0">
-            <h1 class="knowledge-hero-title text-3xl font-bold tracking-tight sm:text-4xl">{{ $t('Panduan dan template') }}</h1>
-            <p class="mt-2 max-w-xl text-sm leading-6 text-teal-50 sm:text-base">{{ $t('Temukan panduan, template, dan dokumen untuk ticket, task, dan project.') }}</p>
-          </div>
-        </div>
-        <button v-if="can_manage" type="button" class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-teal-900 shadow-sm" @click="editor?.open(activeKind || 'article')">
-          <span class="material-icons text-xl" aria-hidden="true">add</span>{{ $t('Tambah panduan atau template') }}
+      <MenuPageHeader icon="auto_stories" :title="$t('Panduan dan template')"
+        :description="$t('Temukan panduan, template, dan dokumen untuk ticket, task, dan project.')" static-colors>
+        <button v-if="can_manage" type="button" class="menu-page-action" @click="editor?.open(activeKind || 'article')">
+          <span class="material-icons !text-xl" aria-hidden="true">add</span>{{ $t('Tambah panduan atau template') }}
         </button>
-      </header>
+      </MenuPageHeader>
 
       <div class="mt-6 rounded-2xl border border-slate-200 bg-white px-4 pt-2 dark:border-slate-700 dark:bg-slate-900 sm:px-6">
         <nav :aria-label="$t('Jenis panduan')" class="flex flex-wrap gap-x-4 border-b border-slate-200 dark:border-slate-700 sm:gap-x-7">
@@ -189,6 +183,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from '@/i18n'
+import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import WorkflowSelect from '@/Components/WorkflowSelect.vue'
 import Editor from './Editor.vue'
 
@@ -283,10 +278,3 @@ function deleteEntry() {
   removal.delete(props.entry.delete_url, { onSuccess: () => deleteDialog.value?.close() })
 }
 </script>
-
-<style scoped>
-.knowledge-hero {
-  background: radial-gradient(ellipse at 85% 0%, #128478 0%, transparent 58%), linear-gradient(110deg, #123638 0%, #14534f 62%, #126c60 100%);
-}
-.knowledge-hero-title, .knowledge-hero-icon { color: white; }
-</style>

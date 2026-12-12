@@ -321,6 +321,7 @@ const workspaceBadge = computed(() => badgeValue(sidebarMetrics.value[workspaceO
 const isPortal = computed(() => page.component === 'Portal')
 const portalUrl = computed(() => page.props.portalUrl)
 const sidebarWorkspace = ref(null)
+provide('menuHeaderWorkspace', computed(() => (workspaceOnPage.value || sidebarWorkspace.value || 'tickets').slice(0, -1)))
 const sidebarWorkspaceKey = userId => `sidebar:workspace:${userId}`
 
 watch([() => authUser.value?.id, workspaceOnPage], ([userId, workspace], [previousUserId]) => {

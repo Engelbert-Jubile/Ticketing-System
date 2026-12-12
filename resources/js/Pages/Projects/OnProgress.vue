@@ -1,9 +1,11 @@
 <template>
   <WorkItemProgress
+    header-icon="pending_actions"
     :heading="$t('Project In Progress')"
     :subtitle="$t('Daftar project yang sedang berjalan.')"
     :empty-message="$t('Tidak ada project yang sedang berjalan.')"
     :report-url="resolveRoute('projects.report')"
+    :report-label="$t('Laporan Project')"
     :items="items"
     :first-row="projects.from ?? 1"
     :pagination="projects"
@@ -12,9 +14,9 @@
     @refresh="refresh"
   >
     <template #controls>
-      <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+      <label class="flex items-center gap-2 text-sm text-white">
         {{ $t('Tampilkan') }}
-        <select class="rounded-lg border-slate-300 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+        <select class="rounded-lg border-slate-300 py-1 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
           :value="filters.per_page" :disabled="loading" @change="changePerPage">
           <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
         </select>

@@ -1,14 +1,14 @@
 <template>
   <div class="work-item-report mx-auto max-w-7xl space-y-5 px-4 py-6">
     <Head :title="heading" />
-    <MenuPageHeader :icon="kind === 'ticket' ? (archived ? 'delete_outline' : 'bar_chart') : undefined" :title="heading">
+    <MenuPageHeader :workspace="kind" :icon="archived ? 'delete_outline' : 'bar_chart'" :title="heading">
       <div class="flex flex-wrap items-center gap-2">
         <Link v-if="reportLinks?.toggleArchive" :href="reportLinks.toggleArchive"
           class="menu-page-action">
           <span class="material-icons" aria-hidden="true">{{ archived ? 'arrow_back' : 'delete_outline' }}</span>
           {{ archived ? $t('Kembali ke Laporan Tiket') : $t('Tiket Dihapus') }}
         </Link>
-        <a :href="downloadUrl" :class="kind === 'ticket' ? 'menu-page-action' : 'btn-download min-h-10 shadow-sm'">
+        <a :href="downloadUrl" class="menu-page-action">
           <span class="material-icons !text-base" aria-hidden="true">file_download</span>
           {{ $t('Unduh PDF') }}
         </a>

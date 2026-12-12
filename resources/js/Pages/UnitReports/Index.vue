@@ -2,7 +2,7 @@
   <div class="mx-auto max-w-7xl space-y-6 px-4 py-6">
     <Head :title="`${$t('Laporan Unit')} · ${workspace.title}`" />
 
-    <MenuPageHeader :icon="workspace.icon" :title="`${$t('Laporan Unit')} · ${workspace.title}`" :description="unitName">
+    <MenuPageHeader :workspace="reportWorkspace" :icon="workspace.icon" :title="`${$t('Laporan Unit')} · ${workspace.title}`" :description="unitName">
       <label v-if="canFilterUnits" class="grid w-full gap-1 text-sm font-medium text-white sm:w-72">
         Unit
         <select :value="unitFilter" class="rounded-xl border-slate-300 bg-white text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" @change="visit($event.target.value)">
