@@ -19,7 +19,7 @@ class SearchController extends Controller
             $query = trim($filters['query'] ?? '');
 
             return response()->json([
-                'items' => mb_strlen($query) >= 2 ? $service->suggest($request->user(), $filters) : [],
+                'items' => mb_strlen($query) >= 2 ? $service->suggest($request->user(), $this->categoryFilters($filters)) : [],
             ]);
         }
 
@@ -34,6 +34,9 @@ class SearchController extends Controller
     private function render(Request $request, WorkListService $service, bool $personal): Response
     {
         $filters = $this->filters($request);
+        if (! $personal) {
+            $filters = $this->categoryFilters($filters);
+        }
 
         return Inertia::render('Search/Results', [
             'personal' => $personal, 'filters' => $filters,
@@ -41,6 +44,23 @@ class SearchController extends Controller
             'statuses' => WorkflowStatus::labels(),
             'results' => $service->fetch($request->user(), $filters, $personal, ranked: ! $personal),
         ]);
+    }
+
+    private function categoryFilters(array $filters): array
+    {
+        $category = match (mb_strtolower(trim($filters['query'] ?? ''))) {
+            'ticket', 'tickets', 'tiket' => 'ticket',
+            'task', 'tasks', 'tugas' => 'task',
+            'project', 'projects', 'proyek' => 'project',
+            default => null,
+        };
+
+        if ($category !== null) {
+            $filters['type'] = $category;
+            $filters['query'] = '';
+        }
+
+        return $filters;
     }
 
     private function filters(Request $request): array

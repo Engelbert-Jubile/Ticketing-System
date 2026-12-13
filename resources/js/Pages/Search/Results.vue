@@ -33,7 +33,7 @@
       <span role="status">{{ savedMessage }}</span>
     </div>
     </div>
-    <p class="text-sm text-slate-500 dark:text-slate-400" role="status">{{ results.total }} {{ personal ? $t("pekerjaan") : $t("hasil") }} {{ $t(!personal && !endpoint && filters?.query ? '· Diurutkan berdasarkan relevansi' : '· Diurutkan berdasarkan deadline terdekat') }}</p>
+    <p class="text-sm text-slate-500 dark:text-slate-400" role="status">{{ results.total }} {{ personal ? $t("pekerjaan") : $t("hasil") }} {{ sortLabel }}</p>
     <section v-if="!results.data.length" class="rounded-2xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-600">
       <h2 class="font-semibold">{{ $t("Tidak ada pekerjaan untuk filter ini") }}</h2><p class="mt-2 text-sm text-slate-500">{{ $t("Ubah kata kunci atau reset filter untuk melihat hasil lainnya.") }}</p>
     </section>
@@ -67,6 +67,13 @@ import WorkflowSelect from '../../Components/WorkflowSelect.vue'
 import resolveRoute from '@/utils/resolveRoute'
 const props = defineProps({ personal: Boolean, filters: Object, statuses: Object, results: Object, heading: String, endpoint: String, canViewWorkflows: Boolean })
 const page = usePage()
+const sortLabel = computed(() => {
+  if (!props.personal && !props.endpoint) {
+    if (props.filters?.query) return uiText('· Diurutkan berdasarkan relevansi')
+    if (props.filters?.type) return uiText('· Diurutkan berdasarkan pembaruan terbaru')
+  }
+  return uiText('· Diurutkan berdasarkan deadline terdekat')
+})
 const clean = f => ({ query: f?.query || '', type: f?.type || '', status: f?.status || '', view: f?.view || 'mine' })
 const form = reactive(clean(props.filters))
 const statusOptions = computed(() => [

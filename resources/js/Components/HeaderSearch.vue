@@ -7,7 +7,7 @@
         <span class="material-icons !text-xl" aria-hidden="true">search</span>
       </button>
       <input id="header-search" ref="input" v-model="query" type="text" name="query" maxlength="150" autocomplete="off" enterkeyhint="search"
-        role="combobox" aria-autocomplete="list" aria-keyshortcuts="Control+K Meta+K" :aria-expanded="expanded" :aria-controls="expanded ? 'header-search-options' : undefined"
+        role="combobox" aria-autocomplete="list" :aria-expanded="expanded" :aria-controls="expanded ? 'header-search-options' : undefined"
         :aria-activedescendant="expanded && activeIndex >= 0 ? `header-search-option-${activeIndex}` : undefined"
         :placeholder="placeholder" :aria-label="placeholder"
         class="min-w-0 flex-1 truncate !border-0 !bg-transparent !p-0 !text-sm !text-inherit !shadow-none !ring-0 placeholder:text-slate-600 dark:placeholder:text-slate-300"
@@ -17,7 +17,6 @@
         @click="clear">
         <span class="material-icons !text-[18px]" aria-hidden="true">close</span>
       </button>
-      <kbd v-else aria-hidden="true" class="hidden shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 md:inline-flex">{{ shortcut }}</kbd>
     </div>
 
     <div v-if="expanded" class="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xl shadow-slate-950/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
@@ -86,7 +85,6 @@ const items = ref([])
 const loading = ref(false)
 const failed = ref(false)
 const activeIndex = ref(-1)
-const shortcut = ref('Ctrl K')
 const keyword = computed(() => query.value.trim())
 const expanded = computed(() => open.value && keyword.value.length >= 2)
 const placeholder = computed(() => t(scopes[props.scope]?.placeholder ?? 'topbar.searchPlaceholder'))
@@ -190,21 +188,10 @@ function closeOutside(event) {
   if (!searchBox.value?.contains(event.target)) open.value = false
 }
 
-function openShortcut(event) {
-  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k' || event.isComposing) return
-  event.preventDefault()
-  input.value?.focus()
-  input.value?.select()
-  open.value = true
-}
-
 onMounted(() => {
-  if (/Mac|iPhone|iPad/i.test(navigator.platform)) shortcut.value = '⌘ K'
   document.addEventListener('pointerdown', closeOutside)
-  document.addEventListener('keydown', openShortcut)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', closeOutside)
-  document.removeEventListener('keydown', openShortcut)
 })
 </script>

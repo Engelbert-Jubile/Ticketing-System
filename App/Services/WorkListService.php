@@ -24,7 +24,7 @@ class WorkListService
 
     public function suggest(User $viewer, array $filters): Collection
     {
-        if ($this->terms(trim($filters['query'] ?? '')) === []) {
+        if (empty($filters['type']) && trim($filters['query'] ?? '') === '') {
             return collect();
         }
 
@@ -128,6 +128,10 @@ class WorkListService
         $items = DB::query()->fromSub($union, 'work_items');
         if ($terms !== []) {
             $items->where('search_score', '>', 0)->orderByDesc('search_score');
+        }
+
+        if ($ranked && $keyword === '' && ! empty($filters['type'])) {
+            return $items->orderByDesc('updated_at')->orderByDesc('id');
         }
 
         return $items
