@@ -112,6 +112,7 @@ class HandleInertiaRequests extends Middleware
             'impersonation' => [
                 'active' => $request->session()->has('impersonator_id'),
                 'impersonator_id' => $request->session()->get('impersonator_id'),
+                'expires_at' => $request->session()->get('impersonation_expires_at'),
             ],
         ]);
     }
@@ -252,76 +253,12 @@ class HandleInertiaRequests extends Middleware
 
     private function resolveAnnouncement(): array
     {
-        $empty = [
-            'enabled' => false,
-            'title' => null,
-            'body' => null,
-            'message' => null,
-            'start_at' => null,
-            'end_at' => null,
-            'starts_at' => null,
-            'ends_at' => null,
-        ];
-
-        try {
-            /** @var SettingsService $settings */
-            $settings = app(SettingsService::class);
-            $general = $settings->getGroup('general');
-
-            $enabled = (bool) ($general['announcement_enabled'] ?? false);
-            if (! $enabled) {
-                return $empty;
-            }
-
-            $start = $general['announcement_starts_at'] ?? null;
-            $end = $general['announcement_ends_at'] ?? null;
-            $now = Carbon::now();
-
-            $startsAt = $start ? Carbon::parse($start)->startOfDay() : null;
-            $endsAt = $end ? Carbon::parse($end)->endOfDay() : null;
-
-            if ($startsAt && $now->lt($startsAt)) {
-                return $empty;
-            }
-            if ($endsAt && $now->gt($endsAt)) {
-                return $empty;
-            }
-
-            $body = $general['announcement_body'] ?? null;
-
-            return [
-                'enabled' => true,
-                'title' => $general['announcement_title'] ?? null,
-                'body' => $body,
-                'message' => $body,
-                'start_at' => $start,
-                'end_at' => $end,
-                'starts_at' => $start,
-                'ends_at' => $end,
-            ];
-        } catch (\Throwable $e) {
-            return $empty;
-        }
+        return \App\Support\PortalNotices::announcement();
     }
 
     private function resolveMaintenance(): array
     {
-        try {
-            /** @var SettingsService $settings */
-            $settings = app(SettingsService::class);
-            $enabled = (bool) $settings->getRaw('general', 'maintenance_enabled', false);
-            $message = $settings->getRaw('general', 'maintenance_message', null);
-
-            return [
-                'enabled' => $enabled,
-                'message' => $message ?: null,
-            ];
-        } catch (\Throwable $e) {
-            return [
-                'enabled' => false,
-                'message' => null,
-            ];
-        }
+        return \App\Support\PortalNotices::maintenance();
     }
 }
 

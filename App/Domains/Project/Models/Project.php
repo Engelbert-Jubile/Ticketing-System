@@ -74,6 +74,10 @@ class Project extends BaseProject
     /** Format: PRJYYYYNNNN (mis. PRJ20250001) — reset tiap tahun */
     public static function nextNumber(): string
     {
+        $configured = app(\App\Services\WorkItemDefaults::class)->number('project', (new static)->getTable());
+        if ($configured !== null) {
+            return $configured;
+        }
         $prefix = 'PRJ'.now()->format('Y');
 
         $last = static::query()

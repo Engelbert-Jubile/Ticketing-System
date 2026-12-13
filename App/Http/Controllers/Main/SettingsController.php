@@ -7,13 +7,14 @@ use App\Models\SettingsAuditLog;
 use App\Models\User;
 use App\Services\ReportExportService;
 use App\Services\SettingsService;
+use App\Services\SettingsMail;
+use App\Services\ExcelExportService;
 use App\Support\RoleHelpers;
 use App\Support\WorkflowStatus;
 use App\Domains\Project\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
 use Carbon\Carbon;
-use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,10 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
+use App\Support\Branding;
+use App\Support\SecurityPolicy;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -40,17 +45,14 @@ class SettingsController extends Controller
         $notifications = $settings->getGroupWithMeta('notifications');
         $defaults = $settings->getGroupWithMeta('defaults');
 
-        $logoPath = $general['values']['app_logo_path'] ?? null;
-        /** @var FilesystemAdapter $publicDisk */
-        $publicDisk = Storage::disk('public');
-        $logoUrl = $logoPath ? $publicDisk->url($logoPath) : null;
+        $logoUrl = Branding::customLogoUrl();
 
         $rolesPayload = [];
         $permissionsPayload = [];
 
         try {
-            $roles = Role::query()->with('permissions')->orderBy('name')->get();
-            $permissions = Permission::query()->orderBy('name')->get();
+            $roles = Role::query()->where('guard_name', 'web')->with('permissions')->withCount('users')->orderBy('name')->get();
+            $permissions = Permission::query()->where('guard_name', 'web')->orderBy('name')->get();
             $builtInRoles = ['superadmin', 'admin', 'user'];
 
             $rolesPayload = $roles->map(fn (Role $role) => [
@@ -58,6 +60,8 @@ class SettingsController extends Controller
                 'name' => $role->name,
                 'label' => RoleHelpers::displayLabel($role->name),
                 'is_builtin' => in_array(RoleHelpers::canonical($role->name), $builtInRoles, true),
+                'protected' => RoleHelpers::canonical($role->name) === 'superadmin',
+                'users_count' => $role->users_count,
                 'permissions' => $role->permissions->pluck('name')->values()->all(),
             ])->values()->all();
 
@@ -65,6 +69,7 @@ class SettingsController extends Controller
                 'id' => $permission->id,
                 'name' => $permission->name,
                 'label' => Str::of($permission->name)->replace('_', ' ')->title()->toString(),
+                'module' => $this->permissionModule($permission->name),
             ])->values()->all();
         } catch (\Throwable) {
             $rolesPayload = [];
@@ -100,6 +105,7 @@ class SettingsController extends Controller
                 'notifications' => $notifications['meta'],
                 'defaults' => $defaults['meta'],
                 'logo_url' => $logoUrl,
+                'default_logo_url' => asset(Branding::LOGO),
             ],
             'options' => [
                 'timezones' => \DateTimeZone::listIdentifiers(),
@@ -121,7 +127,7 @@ class SettingsController extends Controller
                 'permissions' => $permissionsPayload,
             ],
             'features' => [
-                'two_factor' => (bool) config('features.two_factor', false),
+                'current_ip' => $request->ip(),
                 'impersonation' => (bool) config('features.impersonation', false),
                 'ip_restrictions' => (bool) config('features.ip_restrictions', false),
                 'maintenance_controls' => (bool) config('features.maintenance_controls', true),
@@ -135,31 +141,42 @@ class SettingsController extends Controller
 
     public function updateGeneral(Request $request, SettingsService $settings): RedirectResponse
     {
-        $payload = $request->except(['app_logo']);
-
+        $request->validate([
+            'app_logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,gif', 'max:2048', 'dimensions:max_width=4096,max_height=4096'],
+            'app_logo_clear' => ['nullable', 'boolean'],
+            'announcement_starts_at' => ['nullable', 'date_format:Y-m-d'],
+            'announcement_ends_at' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $announcement = array_replace($settings->getGroup('general'), $request->only(['announcement_starts_at', 'announcement_ends_at']));
+        if ($announcement['announcement_starts_at'] && $announcement['announcement_ends_at'] && $announcement['announcement_starts_at'] > $announcement['announcement_ends_at']) {
+            throw ValidationException::withMessages(['announcement_ends_at' => __('The announcement end date must be on or after its start date.')]);
+        }
+        $payload = $request->except(['app_logo', 'app_logo_path']);
+        $disk = Storage::disk('public');
+        $path = null;
+        $oldLogo = Branding::storedLogo();
         if ($request->boolean('app_logo_clear')) {
             $payload['app_logo_path'] = null;
-            $oldLogo = $settings->getRaw('general', 'app_logo_path');
-            if ($oldLogo) {
-                Storage::disk('public')->delete($oldLogo);
-            }
         }
-
-        if ($request->hasFile('app_logo')) {
-            $request->validate([
-                'app_logo' => ['image', 'max:2048'],
-            ]);
-
-            $oldLogo = $settings->getRaw('general', 'app_logo_path');
-            $path = $request->file('app_logo')->store('settings', 'public');
+        if ($file = $request->file('app_logo')) {
+            $path = $file->store('settings', 'public');
+            if (! $path) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['app_logo' => __('Unable to save the logo.')]);
+            }
             $payload['app_logo_path'] = $path;
-
-            if ($oldLogo && $oldLogo !== $path) {
-                Storage::disk('public')->delete($oldLogo);
-            }
         }
 
-        $result = $settings->updateGroup('general', $payload, $request->user(), $request);
+        try {
+            $result = $settings->updateGroup('general', $payload, $request->user(), $request);
+        } catch (\Throwable $exception) {
+            if ($path) {
+                $disk->delete($path);
+            }
+            throw $exception;
+        }
+        if ($oldLogo && isset($result['changes']['app_logo_path']) && $oldLogo !== $path) {
+            $disk->delete($oldLogo);
+        }
 
         if (! empty($result['changes']['maintenance_enabled']) && config('features.maintenance_controls', true)) {
             $this->applyMaintenanceMode($settings);
@@ -184,13 +201,33 @@ class SettingsController extends Controller
 
     public function updateSecurity(Request $request, SettingsService $settings): RedirectResponse
     {
-        $settings->updateGroup('security', $request->all(), $request->user(), $request);
+        $data = $request->validate([
+            'ip_allowlist' => ['sometimes', 'nullable', 'array', 'max:200'],
+            'ip_blocklist' => ['sometimes', 'nullable', 'array', 'max:200'],
+            'ip_allowlist.*' => ['bail', 'string', fn ($key, $value, $fail) => SecurityPolicy::validNetwork($value) ?: $fail(__('Enter an IPv4 or IPv6 address or CIDR range.'))],
+            'ip_blocklist.*' => ['bail', 'string', fn ($key, $value, $fail) => SecurityPolicy::validNetwork($value) ?: $fail(__('Enter an IPv4 or IPv6 address or CIDR range.'))],
+            'allowed_email_domains.*' => ['string', 'regex:/^@?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]+$/iD'],
+        ]);
+        $candidate = array_replace($settings->getGroup('security'), $request->only(['enforce_ip_restrictions', 'allow_superadmin_ip_bypass']), $data);
+        if (config('features.ip_restrictions') && filter_var($candidate['enforce_ip_restrictions'], FILTER_VALIDATE_BOOL)
+            && ! filter_var($candidate['allow_superadmin_ip_bypass'], FILTER_VALIDATE_BOOL)
+            && ! SecurityPolicy::ipMatchesPolicy($request->ip(), $candidate['ip_allowlist'] ?? [], $candidate['ip_blocklist'] ?? [])) {
+            throw ValidationException::withMessages(['ip_allowlist' => __('The policy must allow your current address or enable superadmin bypass.')]);
+        }
+        $settings->updateGroup('security', $request->except('require_2fa'), $request->user(), $request);
 
         return back()->with('success', 'Security settings updated.');
     }
 
     public function updateNotifications(Request $request, SettingsService $settings): RedirectResponse
     {
+        $request->validate([
+            'smtp_host' => ['bail', 'nullable', 'string', function ($key, $value, $fail) {
+                if (! filter_var($value, FILTER_VALIDATE_IP) && ! filter_var($value, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+                    $fail(__('Enter an SMTP hostname or IP address.'));
+                }
+            }],
+        ]);
         $settings->updateGroup('notifications', $request->all(), $request->user(), $request);
 
         return back()->with('success', 'Notification settings updated.');
@@ -198,57 +235,55 @@ class SettingsController extends Controller
 
     public function updateDefaults(Request $request, SettingsService $settings): RedirectResponse
     {
+        $request->validate([
+            'ticket_default_status' => ['sometimes', \Illuminate\Validation\Rule::in(WorkflowStatus::all())],
+            'task_default_status' => ['sometimes', \Illuminate\Validation\Rule::in(WorkflowStatus::all())],
+            'project_default_status' => ['sometimes', \Illuminate\Validation\Rule::in(WorkflowStatus::all())],
+            'default_priority' => ['sometimes', 'in:low,medium,high'],
+            'auto_assign_role' => ['nullable', 'required_if:auto_assign_enabled,true,1', \Illuminate\Validation\Rule::exists('roles', 'name')->where('guard_name', 'web')],
+            'ticket_numbering_format' => ['bail', 'sometimes', 'string', $this->numberLengthRule(40)],
+            'task_numbering_format' => ['bail', 'sometimes', 'string', $this->numberLengthRule(20)],
+            'project_numbering_format' => ['bail', 'sometimes', 'string', $this->numberLengthRule(20)],
+        ]);
         $settings->updateGroup('defaults', $request->all(), $request->user(), $request);
 
         return back()->with('success', 'Defaults updated.');
+    }
+
+    private function numberLengthRule(int $limit): \Closure
+    {
+        return function ($attribute, $value, $fail) use ($limit) {
+            $rendered = preg_replace('/[{}]/', '', $value);
+            if (mb_strlen($rendered) > $limit) {
+                $fail(__('The generated reference may contain up to :limit characters.', ['limit' => $limit]));
+            }
+        };
     }
 
     public function updateRoles(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'roles' => ['required', 'array'],
-            'roles.*.id' => ['required', 'integer', 'exists:roles,id'],
+            'roles.*.id' => ['required', 'integer', 'distinct', \Illuminate\Validation\Rule::exists('roles', 'id')->where('guard_name', 'web')],
             'roles.*.permissions' => ['nullable', 'array'],
-            'roles.*.permissions.*' => ['string', 'exists:permissions,name'],
+            'roles.*.permissions.*' => ['string', \Illuminate\Validation\Rule::exists('permissions', 'name')->where('guard_name', 'web')],
         ]);
 
         $incoming = collect($data['roles']);
-        $roles = Role::query()->with('permissions')->whereIn('id', $incoming->pluck('id'))->get();
-
-        foreach ($incoming as $roleData) {
-            $role = $roles->firstWhere('id', $roleData['id']);
-            if (! $role) {
-                continue;
+        DB::transaction(function () use ($incoming, $request) {
+            $roles = Role::query()->whereIn('id', $incoming->pluck('id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            foreach ($incoming as $roleData) {
+                $this->saveRolePermissions($request, $roles[$roleData['id']], $roleData['permissions'] ?? []);
             }
-
-            $previous = $role->permissions->pluck('name')->sort()->values()->all();
-            $next = collect($roleData['permissions'] ?? [])->sort()->values()->all();
-
-            if (json_encode($previous) === json_encode($next)) {
-                continue;
-            }
-
-            $role->syncPermissions($next);
-
-            SettingsAuditLog::create([
-                'user_id' => $request->user()?->id,
-                'action' => 'roles.update',
-                'group' => 'roles',
-                'key' => $role->name,
-                'old_value' => json_encode($previous, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                'new_value' => json_encode($next, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                'ip_address' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-            ]);
-        }
+        });
 
         return back()->with('success', 'Role permissions updated.');
     }
 
     public function rbac(): JsonResponse
     {
-        $roles = Role::query()->with('permissions')->orderBy('name')->get();
-        $permissions = Permission::query()->orderBy('name')->get();
+        $roles = Role::query()->where('guard_name', 'web')->with('permissions')->withCount('users')->orderBy('name')->get();
+        $permissions = Permission::query()->where('guard_name', 'web')->orderBy('name')->get();
         $builtInRoles = ['superadmin', 'admin', 'user'];
 
         return response()->json([
@@ -257,12 +292,15 @@ class SettingsController extends Controller
                 'name' => $role->name,
                 'label' => RoleHelpers::displayLabel($role->name),
                 'is_builtin' => in_array(RoleHelpers::canonical($role->name), $builtInRoles, true),
+                'protected' => RoleHelpers::canonical($role->name) === 'superadmin',
+                'users_count' => $role->users_count,
                 'permissions' => $role->permissions->pluck('name')->values()->all(),
             ])->values()->all(),
             'permissions' => $permissions->map(fn (Permission $permission) => [
                 'id' => $permission->id,
                 'name' => $permission->name,
                 'label' => Str::of($permission->name)->replace('_', ' ')->title()->toString(),
+                'module' => $this->permissionModule($permission->name),
             ])->values()->all(),
         ]);
     }
@@ -271,15 +309,32 @@ class SettingsController extends Controller
     {
         $data = $request->validate([
             'permissions' => ['nullable', 'array'],
-            'permissions.*' => ['string', 'exists:permissions,name'],
+            'permissions.*' => ['string', \Illuminate\Validation\Rule::exists('permissions', 'name')->where('guard_name', $role->guard_name)],
         ]);
+        $changed = DB::transaction(fn () => $this->saveRolePermissions($request, Role::query()->lockForUpdate()->findOrFail($role->id), $data['permissions'] ?? []));
 
-        $previous = $role->permissions->pluck('name')->sort()->values()->all();
-        $next = collect($data['permissions'] ?? [])->sort()->values()->all();
+        return response()->json(['message' => $changed ? 'Role permissions updated.' : 'No changes detected.']);
+    }
 
-        if (json_encode($previous) === json_encode($next)) {
-            return response()->json(['message' => 'No changes detected.']);
+    private function permissionModule(string $permission): string
+    {
+        foreach (['tickets', 'tasks', 'projects', 'workflows', 'reports', 'users', 'settings', 'notifications', 'units'] as $module) {
+            if (str_contains(strtolower($permission), $module)) {
+                return ucfirst($module);
+            }
         }
+
+        return 'Portal';
+    }
+
+    private function saveRolePermissions(Request $request, Role $role, array $permissions): bool
+    {
+        $previous = $role->permissions->pluck('name')->sort()->values()->all();
+        $next = collect($permissions)->unique()->sort()->values()->all();
+        if ($previous === $next) {
+            return false;
+        }
+        abort_if(RoleHelpers::canonical($role->name) === 'superadmin', 403, __('Superadmin permissions are protected.'));
 
         $role->syncPermissions($next);
 
@@ -294,10 +349,10 @@ class SettingsController extends Controller
             'user_agent' => $request->userAgent(),
         ]);
 
-        return response()->json(['message' => 'Role permissions updated.']);
+        return true;
     }
 
-    public function testEmail(Request $request, SettingsService $settings): JsonResponse
+    public function testEmail(Request $request, SettingsMail $smtp): JsonResponse
     {
         $validated = $request->validate([
             'recipient' => ['nullable', 'email'],
@@ -308,114 +363,51 @@ class SettingsController extends Controller
             return response()->json(['message' => 'Recipient email is required.'], 422);
         }
 
-        $host = $settings->getRaw('notifications', 'smtp_host');
-        $port = $settings->getRaw('notifications', 'smtp_port');
-        $username = $settings->getRaw('notifications', 'smtp_username');
-        $password = $settings->getRaw('notifications', 'smtp_password');
-        $encryption = $settings->getRaw('notifications', 'smtp_encryption');
-
-        if (! $host) {
-            return response()->json(['message' => 'SMTP host is required.'], 422);
-        }
-
-        config([
-            'mail.default' => 'smtp',
-            'mail.mailers.smtp.host' => $host,
-            'mail.mailers.smtp.port' => $port ?: 587,
-            'mail.mailers.smtp.username' => $username,
-            'mail.mailers.smtp.password' => $password,
-            'mail.mailers.smtp.encryption' => $encryption === 'none' ? null : $encryption,
-        ]);
-
         try {
-            Mail::mailer('smtp')->raw('Test email from TICKME! Settings.', function ($message) use ($recipient) {
-                $message->to($recipient)->subject('TICKME! SMTP Test');
+            $mailer = $smtp->configure();
+            if (! $mailer) {
+                return response()->json(['message' => 'Save an SMTP host before sending a test email.'], 422);
+            }
+            Mail::mailer($mailer)->raw('Test email from '.Branding::name().' Settings.', function ($message) use ($recipient) {
+                $message->to($recipient)->subject(Branding::name().' SMTP Test');
             });
         } catch (\Throwable $e) {
-            return response()->json(['message' => 'SMTP test failed: '.$e->getMessage()], 500);
+            return response()->json(['message' => __('SMTP delivery failed. Check the saved host, transport security, credentials, and sender.')], 502);
         }
 
         return response()->json(['message' => 'Test email sent successfully.']);
     }
 
-    public function audit(Request $request): JsonResponse
-    {
-        if (! \Illuminate\Support\Facades\Schema::hasTable('audit_logs')) {
-            return response()->json([
-                'data' => [],
-                'meta' => [
-                    'current_page' => 1,
-                    'last_page' => 1,
-                    'total' => 0,
-                ],
-            ]);
-        }
-
-        $logs = SettingsAuditLog::query()
-            ->with('user')
-            ->orderByDesc('id')
-            ->paginate(15);
-
-        $search = $request->query('q');
-        if (is_string($search) && trim($search) !== '') {
-            $term = '%'.trim($search).'%';
-            $logs = SettingsAuditLog::query()
-                ->with('user')
-                ->where(function ($query) use ($term) {
-                    $query->where('action', 'like', $term)
-                        ->orWhere('group', 'like', $term)
-                        ->orWhere('key', 'like', $term)
-                        ->orWhere('ip_address', 'like', $term)
-                        ->orWhere('old_value', 'like', $term)
-                        ->orWhere('new_value', 'like', $term)
-                        ->orWhereHas('user', function ($builder) use ($term) {
-                            $builder->where('name', 'like', $term)
-                                ->orWhere('email', 'like', $term);
-                        });
-                })
-                ->orderByDesc('id')
-                ->paginate(15);
-        }
-
-        return response()->json([
-            'data' => $logs->getCollection()->map(function (SettingsAuditLog $log) {
-                return [
-                    'id' => $log->id,
-                    'action' => $log->action,
-                    'group' => $log->group,
-                    'key' => $log->key,
-                    'old_value' => $log->old_value,
-                    'new_value' => $log->new_value,
-                    'ip_address' => $log->ip_address,
-                    'user_agent' => $log->user_agent,
-                    'actor' => $log->user ? [
-                        'id' => $log->user->id,
-                        'name' => $log->user->name ?? $log->user->email,
-                    ] : null,
-                    'created_at' => optional($log->created_at)->toIsoString(),
-                ];
-            })->values(),
-            'meta' => [
-                'current_page' => $logs->currentPage(),
-                'last_page' => $logs->lastPage(),
-                'total' => $logs->total(),
-            ],
-        ]);
-    }
-
     public function health(): JsonResponse
     {
+        $checks = [];
+        $measurements = [];
+        foreach ([
+            'database' => fn () => DB::select('select 1'),
+            'cache' => fn () => \Illuminate\Support\Facades\Cache::get('health:deadline-notifier:last-success'),
+            'storage' => fn () => is_writable(storage_path('app')) ?: throw new \RuntimeException('Storage is unavailable'),
+            'audit' => fn () => app(\App\Services\PortalAudit::class)->available() ?: throw new \RuntimeException('Audit schema is unavailable'),
+        ] as $key => $probe) {
+            $start = hrtime(true);
+            try {
+                $measurements[$key] = $probe();
+                $checks[$key] = ['status' => 'ok', 'duration_ms' => (int) ((hrtime(true) - $start) / 1_000_000)];
+            } catch (\Throwable) {
+                $checks[$key] = ['status' => 'error'];
+            }
+        }
         return response()->json([
-            'app_name' => config('app.name'),
+            'app_name' => Branding::name(),
             'environment' => config('app.env'),
             'timezone' => config('app.timezone'),
             'framework_version' => app()->version(),
             'php_version' => PHP_VERSION,
             'queue_connection' => config('queue.default'),
-            'deadline_notifier_last_success' => \Illuminate\Support\Facades\Cache::get('health:deadline-notifier:last-success'),
+            'deadline_notifier_last_success' => $measurements['cache'] ?? null,
             'cache_driver' => config('cache.default'),
             'storage_driver' => config('filesystems.default'),
             'timestamp' => now()->toIsoString(),
+            'checks' => $checks,
         ]);
     }
 
@@ -435,12 +427,14 @@ class SettingsController extends Controller
         }
 
         try {
-            Artisan::call('cache:clear');
-            Artisan::call('config:clear');
-            Artisan::call('route:clear');
-            Artisan::call('view:clear');
+            foreach (['cache:clear', 'config:clear', 'route:clear', 'view:clear'] as $command) {
+                if (Artisan::call($command) !== 0) {
+                    throw new \RuntimeException($command.' failed');
+                }
+            }
         } catch (\Throwable $e) {
-            return response()->json(['message' => 'Cache clear failed: '.$e->getMessage()], 500);
+            report($e);
+            return response()->json(['message' => 'Cache clearing failed. Review system logs for the failed command.'], 500);
         }
 
         SettingsAuditLog::create([
@@ -473,10 +467,12 @@ class SettingsController extends Controller
         }
 
         try {
-            Artisan::call('optimize:clear');
-            Artisan::call('optimize');
+            if (Artisan::call('optimize') !== 0) {
+                throw new \RuntimeException('Optimization failed.');
+            }
         } catch (\Throwable $e) {
-            return response()->json(['message' => 'Index rebuild failed: '.$e->getMessage()], 500);
+            report($e);
+            return response()->json(['message' => 'Optimization failed. Review system logs for the failed command.'], 500);
         }
 
         SettingsAuditLog::create([
@@ -490,19 +486,19 @@ class SettingsController extends Controller
             'user_agent' => $request->userAgent(),
         ]);
 
-        return response()->json(['message' => 'Indexes rebuilt successfully.']);
+        return response()->json(['message' => 'Application caches rebuilt successfully.']);
     }
 
-    public function export(Request $request, ReportExportService $reports)
+    public function export(Request $request, ReportExportService $reports, ExcelExportService $excel)
     {
         $validated = $request->validate([
-            'type' => ['required', 'string', 'in:tickets,tasks,projects,users'],
-            'format' => ['required', 'string', 'in:csv,pdf'],
+            'type' => ['required', 'string', 'in:tickets,tasks,projects,users,units,workflows,knowledge'],
+            'format' => ['required', 'string', 'in:csv,pdf,xlsx'],
             'q' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', 'string', 'max:60'],
             'role' => ['nullable', 'string', 'max:60'],
             'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:5000'],
         ]);
 
@@ -536,15 +532,19 @@ class SettingsController extends Controller
         if ($format === 'pdf') {
             return $reports->downloadPdf($title, $columns, $rows, ['filters' => $filters], $filename.'.pdf');
         }
+        if ($format === 'xlsx') {
+            return $excel->download(array_column($columns, 'label'), $rows, $filename.'.xlsx');
+        }
 
         $outputName = $filename.'.csv';
 
         return response()->streamDownload(function () use ($columns, $rows) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, [config('app.name'), config('app.tagline')]);
-            fputcsv($handle, array_map(fn ($col) => $col['label'], $columns));
+            fputcsv($handle, [Branding::name(), config('app.tagline')], escape: '');
+            fputcsv($handle, array_column($columns, 'label'), escape: '');
             foreach ($rows as $row) {
-                fputcsv($handle, $row);
+                $safe = array_map(fn ($value) => is_string($value) && preg_match('/^[\s]*[=+@-]|^[\t\r\n]/', $value) ? "'".$value : $value, $row);
+                fputcsv($handle, $safe, escape: '');
             }
             fclose($handle);
         }, $outputName);
@@ -556,15 +556,14 @@ class SettingsController extends Controller
             abort(403);
         }
 
-        if (! $settings->get('security', 'allow_impersonation', false)) {
+        abort_if($request->session()->has('impersonator_id'), 409);
+        $reasonRule = $user || $request->boolean('allow_impersonation') ? 'nullable' : 'required';
+        $details = $request->validate(['reason' => [$reasonRule, 'string', 'max:300']]);
+        $enablePolicy = ! $settings->get('security', 'allow_impersonation', false);
+        if ($enablePolicy) {
             if (! $request->boolean('allow_impersonation')) {
                 abort(403);
             }
-
-            $settings->updateGroup('security', array_merge(
-                $settings->getGroup('security'),
-                ['allow_impersonation' => true]
-            ), $request->user(), $request);
         }
 
         $target = $user;
@@ -575,11 +574,16 @@ class SettingsController extends Controller
             $target = User::query()->findOrFail($data['user_id']);
         }
 
-        if (RoleHelpers::userIsSuperAdmin($target)) {
-            return back()->withErrors(['user_id' => __('Tidak dapat impersonate superadmin lain.')]);
+        if (RoleHelpers::userIsSuperAdmin($target) || $target->is($request->user())) {
+            throw ValidationException::withMessages(['user_id' => __('Tidak dapat impersonate superadmin lain.')]);
+        }
+        if ($enablePolicy) {
+            $settings->updateGroup('security', ['allow_impersonation' => true], $request->user(), $request);
         }
 
+        $expires = now()->addMinutes((int) $settings->get('security', 'impersonation_minutes', 30));
         $request->session()->put('impersonator_id', $request->user()?->id);
+        $request->session()->put('impersonation_expires_at', $expires->timestamp);
         Auth::guard('web')->login($target);
 
         SettingsAuditLog::create([
@@ -589,6 +593,7 @@ class SettingsController extends Controller
             'key' => (string) $target->id,
             'old_value' => null,
             'new_value' => json_encode(['user_id' => $target->id, 'email' => $target->email]),
+            ...($this->impersonationContext(['target_user_id' => $target->id, 'reason' => $details['reason'] ?? null, 'expires_at' => $expires->toIso8601String()])),
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
@@ -611,24 +616,58 @@ class SettingsController extends Controller
             return back()->withErrors(['impersonation' => __('Tidak ada sesi impersonasi aktif.')]);
         }
 
-        Auth::guard('web')->loginUsingId($impersonatorId);
+        $target = $request->user();
+        $request->session()->forget('impersonation_expires_at');
+        $impersonator = User::find($impersonatorId);
+        if (! RoleHelpers::userIsSuperAdmin($impersonator)) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login', ['locale' => $request->route('locale') ?? app()->getLocale()]);
+        }
+        Auth::guard('web')->login($impersonator);
 
         SettingsAuditLog::create([
             'user_id' => $impersonatorId,
             'action' => 'impersonation.stop',
             'group' => 'impersonation',
             'key' => (string) $impersonatorId,
-            'old_value' => null,
+            'old_value' => json_encode(['user_id' => $target?->id, 'email' => $target?->email]),
             'new_value' => null,
+            ...($this->impersonationContext(['target_user_id' => $target?->id, 'reason' => $request->attributes->get('impersonation_stop_reason', 'manual')])),
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
 
-        $locale = app()->getLocale() ?? config('app.locale', 'en');
+        $locale = $request->route('locale') ?? app()->getLocale();
 
         $request->session()->flash('success', 'Impersonation stopped.');
 
-        return Inertia::location(route('settings', ['locale' => $locale]));
+        $url = route('settings', ['locale' => $locale, 'section' => 'security']);
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json(['redirect' => $url], 409);
+        }
+
+        return Inertia::location($url);
+    }
+
+    private function impersonationContext(array $context): array
+    {
+        return app(\App\Services\PortalAudit::class)->available() ? ['context' => $context] : [];
+    }
+
+    public function impersonationUsers(Request $request): JsonResponse
+    {
+        abort_unless(config('features.impersonation'), 404);
+        $term = $request->validate(['q' => 'nullable|string|max:120'])['q'] ?? '';
+        $users = User::query()->with('roles')
+            ->where(fn ($query) => $query->where('first_name', 'like', '%'.$term.'%')->orWhere('last_name', 'like', '%'.$term.'%')->orWhere('email', 'like', '%'.$term.'%')->orWhere('username', 'like', '%'.$term.'%'))
+            ->orderBy('first_name')->limit(30)->get()
+            ->reject(fn (User $user) => RoleHelpers::userIsSuperAdmin($user))
+            ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'unit' => $user->unit])->values();
+
+        return response()->json(['data' => $users]);
     }
 
     private function applyMaintenanceMode(SettingsService $settings): void
@@ -668,7 +707,7 @@ class SettingsController extends Controller
                 });
             }
             if ($status) {
-                $query->where('status', $status);
+                WorkflowStatus::filterStatus($query, $status);
             }
             if ($fromDate) {
                 $query->where('created_at', '>=', $fromDate);
@@ -703,10 +742,10 @@ class SettingsController extends Controller
         if ($type === 'tasks') {
             $query = Task::query();
             if ($q) {
-                $query->where('title', 'like', '%'.$q.'%');
+                $query->where(fn ($builder) => $builder->where('title', 'like', '%'.$q.'%')->orWhere('task_no', 'like', '%'.$q.'%'));
             }
             if ($status) {
-                $query->where('status', $status);
+                WorkflowStatus::filterStatus($query, $status);
             }
             if ($fromDate) {
                 $query->where('created_at', '>=', $fromDate);
@@ -747,7 +786,7 @@ class SettingsController extends Controller
                     ->orWhere('project_no', 'like', '%'.$q.'%');
             }
             if ($status) {
-                $query->where('status', $status);
+                WorkflowStatus::filterStatus($query, $status);
             }
             if ($fromDate) {
                 $query->where('created_at', '>=', $fromDate);
@@ -781,10 +820,40 @@ class SettingsController extends Controller
             return [$columns, $data, 'Projects Export', 'projects-export'];
         }
 
-        $query = User::query();
+        if ($type === 'units') {
+            $data = User::query()
+                ->when($q, fn ($query) => $query->where('unit', 'like', '%'.$q.'%'))
+                ->when($fromDate, fn ($query) => $query->where('created_at', '>=', $fromDate))
+                ->when($toDate, fn ($query) => $query->where('created_at', '<=', $toDate))
+                ->select('unit')->selectRaw('count(*) as members')->groupBy('unit')->orderBy('unit')->limit($limit)->get()
+                ->map(fn ($row) => [$row->unit ?? '—', $row->unit ? (\App\Support\UserUnitOptions::isPlant($row->unit) ? 'Plant' : 'Unit') : '—', $row->members])->all();
+
+            return [[['label' => 'Unit / Plant'], ['label' => 'Type'], ['label' => 'Users']], $data, 'Unit / Plant Export', 'units-export'];
+        }
+
+        if (in_array($type, ['workflows', 'knowledge'], true)) {
+            $workflow = $type === 'workflows';
+            $titleColumn = $workflow ? 'name' : 'title';
+            $model = $workflow ? \App\Models\Workflow::class : \App\Models\KnowledgeEntry::class;
+            $records = $model::query()
+                ->when($q, fn ($query) => $query->where($titleColumn, 'like', '%'.$q.'%'))
+                ->when($fromDate, fn ($query) => $query->where('created_at', '>=', $fromDate))
+                ->when($toDate, fn ($query) => $query->where('created_at', '<=', $toDate))
+                ->latest()->limit($limit)->get();
+            $columns = $workflow ? ['Name', 'Code', 'Module', 'Version', 'Active', 'Description', 'Updated at']
+                : ['Title', 'Kind', 'Published', 'Author ID', 'Content', 'Updated at'];
+            $rows = $records->map(fn ($record) => $workflow
+                ? [$record->name, $record->code, $record->entity_type, $record->version, $record->is_active ? 'Yes' : 'No', $record->description, $record->updated_at?->toIso8601String()]
+                : [$record->title, $record->kind, $record->published ? 'Yes' : 'No', $record->author_id, strip_tags((string) $record->body), $record->updated_at?->toIso8601String()]);
+
+            return [array_map(fn ($label) => ['label' => $label], $columns), $rows->all(), $workflow ? 'Workflows Export' : 'Guides & Templates Export', $type.'-export'];
+        }
+
+        $query = User::query()->with('roles');
         if ($q) {
             $query->where(function ($builder) use ($q) {
-                $builder->where('name', 'like', '%'.$q.'%')
+                $builder->where('first_name', 'like', '%'.$q.'%')
+                    ->orWhere('last_name', 'like', '%'.$q.'%')
                     ->orWhere('email', 'like', '%'.$q.'%')
                     ->orWhere('username', 'like', '%'.$q.'%');
             });

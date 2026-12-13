@@ -49,7 +49,11 @@ class NotificationController extends Controller
 
     public function readAll(Request $request): RedirectResponse|JsonResponse
     {
-        NotificationFeed::query($request->user())->unread()->update(['read_at' => now()]);
+        $readAt = now();
+        $count = NotificationFeed::query($request->user())->unread()->update(['read_at' => $readAt]);
+        if ($count > 0) {
+            app(\App\Services\PortalAudit::class)->change($request, 'notifications', 'Mark all as read', ['unread_count' => $count], ['updated_count' => $count, 'read_at' => $readAt->toIso8601String()]);
+        }
 
         return $this->notificationResponse($request);
     }

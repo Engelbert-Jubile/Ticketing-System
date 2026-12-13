@@ -4,7 +4,7 @@
 <head>
     @include('partials.public-theme-bootstrap')
     <meta charset="UTF-8">
-    <title>{{ config('app.browser_title') }}</title>
+    <title>{{ \App\Support\Branding::name().' - '.\App\Support\Branding::TAGLINE }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     @include('partials.browser-icons')
     <link rel="stylesheet" href="{{ asset('fonts/remixicon/remixicon.css') }}">
@@ -32,12 +32,13 @@
                 <div>
                     <p class="font-semibold">{{ __('Maintenance Mode') }}</p>
                     <p>{{ $maintenanceMessage }}</p>
+                    <a class="underline" href="{{ route('maintenance.status', ['locale' => $locale]) }}">{{ __('View maintenance status') }}</a>
                 </div>
             </aside>
         @endif
 
         @if($announcementEnabled)
-            <aside class="welcome-notice" aria-label="{{ __('Announcement') }}">
+            <aside @class(['welcome-notice', 'welcome-notice--maintenance' => in_array($announcement['level'] ?? 'info', ['warning', 'critical'], true)]) aria-label="{{ __('Announcement') }}">
                 <i class="ri-megaphone-line" aria-hidden="true"></i>
                 <div>
                     <p class="font-semibold">{{ $announcementTitle }}</p>

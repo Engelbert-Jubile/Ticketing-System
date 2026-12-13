@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Services\SettingsService;
+use App\Support\PortalNotices;
 use Closure;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
@@ -50,10 +50,8 @@ class CheckMaintenanceMode
             return $next($request);
         }
 
-        /** @var SettingsService $settings */
-        $settings = app(SettingsService::class);
-        $enabled = (bool) $settings->getRaw('general', 'maintenance_enabled', false);
-        $message = $settings->getRaw('general', 'maintenance_message', 'Maintenance in progress.');
+        $maintenance = PortalNotices::maintenance();
+        $enabled = $maintenance['enabled'];
 
         if (! $enabled) {
             return $next($request);
@@ -75,7 +73,7 @@ class CheckMaintenanceMode
 
         // Logged-in non-superadmin gets blocked everywhere (except logout and whitelisted assets) while maintenance is active.
         if ($user && ! $this->isLogoutRoute($request) && ! $this->isAuthEntryPoint($request) && ! $this->isWhitelisted($request)) {
-            return $this->maintenanceResponse($request, $message, 503, true);
+            return $this->maintenanceResponse($request, $maintenance);
         }
 
         // Allow login form/submit to load so superadmin can sign in and turn off maintenance.
@@ -84,7 +82,7 @@ class CheckMaintenanceMode
         }
 
         if (! $isLoginRoute && $this->isAuthEntryPoint($request)) {
-            return $this->maintenanceResponse($request, $message, 503, true);
+            return $this->maintenanceResponse($request, $maintenance);
         }
 
         // All other cases: allow the request to proceed (including login for superadmin).
@@ -94,7 +92,7 @@ class CheckMaintenanceMode
     private function isWhitelisted(Request $request): bool
     {
         $routeName = $request->route()?->getName();
-        if (in_array($routeName, ['inertia.health', 'root.locale.redirect', 'home', 'welcome'], true)) {
+        if (in_array($routeName, ['inertia.health', 'root.locale.redirect', 'home', 'welcome', 'maintenance.status', 'branding.logo', 'settings.impersonate.stop'], true)) {
             return true;
         }
 
@@ -182,12 +180,17 @@ class CheckMaintenanceMode
         return $roles->contains(fn ($name) => in_array($name, ['superadmin', 'super admin', 'super_admin'], true));
     }
 
-    private function maintenanceResponse(Request $request, ?string $message, int $status = 503, bool $forceView = false)
+    private function maintenanceResponse(Request $request, array $maintenance)
     {
-        if ($forceView || ! $request->expectsJson()) {
-            return response()->view('errors.maintenance', ['message' => $message], $status);
+        if ($request->header('X-Inertia')) {
+            return \Inertia\Inertia::location(route('maintenance.status', ['locale' => $request->route('locale') ?? app()->getLocale()]));
+        }
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $maintenance['message'] ?? __('Maintenance in progress.')], 503, ['Retry-After' => '60']);
         }
 
-        return response()->json(['message' => $message ?: 'Maintenance in progress.'], $status);
+        app()->setLocale($request->route('locale') ?? app()->getLocale());
+
+        return response()->view('errors.maintenance', ['maintenance' => $maintenance], 503, ['Retry-After' => '60']);
     }
 }

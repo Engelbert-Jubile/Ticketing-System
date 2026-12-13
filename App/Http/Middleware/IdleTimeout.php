@@ -26,14 +26,20 @@ class IdleTimeout
         );
         $now = time();
         $lastActivity = $request->session()->get('last_activity');
+        $started = $request->session()->get('session_started_at');
+        $maxMinutes = (int) $settings->get('security', 'session_max_minutes', 0);
 
-        if ($idleMinutes > 0 && $lastActivity !== null && $now - (int) $lastActivity >= $idleMinutes * 60) {
+        if (($idleMinutes > 0 && $lastActivity !== null && $now - (int) $lastActivity >= $idleMinutes * 60)
+            || ($maxMinutes > 0 && $started !== null && $now - (int) $started >= $maxMinutes * 60)) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
             SessionExpiry::remember();
 
             return SessionExpiry::response($request, $locale);
+        }
+        if ($started === null) {
+            $request->session()->put('session_started_at', $now);
         }
 
         $backgroundPoll = $request->routeIs('notifications.index') && $request->header('X-Background-Poll') === '1';

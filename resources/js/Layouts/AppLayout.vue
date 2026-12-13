@@ -66,39 +66,27 @@
           v-if="impersonationActive"
           class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-900/30 dark:text-amber-100"
         >
-          <span>{{ t('layout.impersonating') }}</span>
+          <span>{{ t('layout.impersonating') }} <strong>{{ page.props.auth?.user?.name }}</strong><span v-if="impersonationExpiry"> · {{ $t('Ends at') }} {{ impersonationExpiry }}</span></span>
           <button type="button" class="rounded-full border border-amber-300 px-3 py-1 text-xs font-semibold" @click="stopImpersonation">
             {{ t('layout.stopImpersonation') }}
           </button>
         </div>
-        <div
+        <aside
           v-if="announcement && showAnnouncement"
-          class="mb-4 rounded-xl border border-slate-200 bg-gradient-to-r from-amber-50 via-white to-amber-50 px-4 py-3 shadow-sm dark:border-amber-500/30 dark:from-amber-900/20 dark:via-slate-900 dark:to-amber-900/15"
+          class="portal-announcement"
+          :data-level="announcement.level || 'info'"
+          :role="announcement.level === 'critical' ? 'alert' : 'status'"
         >
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="flex items-start gap-3">
-              <div class="mt-0.5 flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-700 shadow-sm ring-1 ring-amber-200/60 dark:bg-amber-800/60 dark:text-amber-50 dark:ring-amber-500/50">
-                <span class="material-icons text-base">campaign</span>
-              </div>
-              <div class="space-y-1">
-                <p class="text-sm font-semibold text-amber-900 dark:text-amber-50">{{ announcement.title || 'Announcement' }}</p>
-                <p v-if="announcement.body" class="text-sm leading-relaxed text-amber-800/90 dark:text-amber-100/90">
-                  {{ announcement.body }}
-                </p>
-                <p v-if="displayWindow" class="text-xs font-medium text-amber-700/90 dark:text-amber-200/90">
-                  {{ displayWindow }}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              class="ml-auto text-xs font-semibold text-amber-800 underline underline-offset-4 transition hover:text-amber-900 dark:text-amber-100 dark:hover:text-white"
-              @click="dismissAnnouncement"
-            >
-              {{ $t("Tutup") }}
-            </button>
+          <span class="material-icons announcement-icon" aria-hidden="true">{{ announcementIcons[announcement.level] || 'campaign' }}</span>
+          <div class="min-w-0 flex-1">
+            <p class="font-bold">{{ announcement.title || $t('Announcement') }}</p>
+            <p v-if="announcement.body" class="whitespace-pre-wrap break-words text-sm leading-relaxed">{{ announcement.body }}</p>
+            <p v-if="displayWindow" class="mt-1 text-xs font-semibold opacity-80">{{ displayWindow }}</p>
           </div>
-        </div>
+          <button v-if="announcement.dismissible !== false" type="button" class="announcement-close" :aria-label="$t('Tutup')" @click="dismissAnnouncement">
+            <span class="material-icons text-lg" aria-hidden="true">close</span>
+          </button>
+        </aside>
         <nav
           v-if="workspaceTabs.length"
           class="mx-auto mb-4 flex w-fit max-w-full flex-wrap justify-center gap-1 rounded-xl border border-slate-200 bg-white/80 p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900/60"
@@ -230,6 +218,11 @@ const badgeValue = value => {
   return value > 99 ? '99+' : String(value)
 }
 
+const impersonationExpiry = computed(() => {
+  const timestamp = page.props.impersonation?.expires_at;
+  return timestamp ? new Date(timestamp * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+});
+
 const announcement = computed(() => {
   const raw = page.props.announcement ?? null
   if (!raw || !raw.enabled) return null
@@ -243,10 +236,11 @@ const announcement = computed(() => {
     ends_at: raw.end_at ?? raw.ends_at ?? null,
   }
 })
+const announcementIcons = { info: 'campaign', success: 'check_circle', warning: 'warning', critical: 'error' };
 const announcementKey = computed(() => {
   const a = announcement.value
   if (!a) return ''
-  return [a.title ?? '', a.body ?? '', a.start_at ?? a.starts_at ?? '', a.end_at ?? a.ends_at ?? ''].join('|')
+  return [a.title ?? '', a.body ?? '', a.start_at ?? a.starts_at ?? '', a.end_at ?? a.ends_at ?? '', a.level ?? '', a.dismissible ?? true].join('|')
 })
 const displayWindow = computed(() => {
   if (!announcement.value) return ''
@@ -783,7 +777,7 @@ const syncAnnouncement = () => {
       showAnnouncement.value = false
       return
     }
-    if (!announcementKey.value) {
+    if (!announcementKey.value || announcement.value.dismissible === false) {
       showAnnouncement.value = true
       return
     }
@@ -795,6 +789,7 @@ const syncAnnouncement = () => {
 }
 
 const dismissAnnouncement = () => {
+  if (announcement.value?.dismissible === false) return
   try {
     if (announcementKey.value) {
       localStorage.setItem('announcement:dismissed', announcementKey.value)
@@ -939,6 +934,19 @@ watch(
     padding: 1rem 0.875rem 1.25rem;
   }
 }
+</style>
+<style scoped>
+.portal-announcement { display:flex; align-items:flex-start; gap:.8rem; margin-bottom:1rem; padding:.85rem 1rem; border:1px solid #c1dced; border-left:.3rem solid #3174ad; border-radius:.9rem; background:#edf7ff; color:#214f73; box-shadow:0 8px 22px #17314d0c; }
+.portal-announcement[data-level=success] { background:#eaf9ef; border-color:#b9e5cd; border-left-color:#318156; color:#235942; }
+.portal-announcement[data-level=warning] { background:#fff6e1; border-color:#f1d9a1; border-left-color:#af7622; color:#774a13; }
+.portal-announcement[data-level=critical] { background:#fff0f2; border-color:#efc5cc; border-left-color:#b94656; color:#882b3e; }
+.announcement-icon,.announcement-close { display:grid; place-items:center; border-radius:.55rem; padding:.35rem; background:#ffffff94; }
+.announcement-close:hover { background:#fff; box-shadow:0 0 0 1px currentColor; }
+:global(.dark) .portal-announcement { background:#1d3449; color:#d6ecff; border-color:#446e93; }
+:global(.dark) .portal-announcement[data-level=success] { background:#1d3935; color:#d3f6e4; border-color:#477d66; }
+:global(.dark) .portal-announcement[data-level=warning] { background:#3d3224; color:#ffe8bb; border-color:#907044; }
+:global(.dark) .portal-announcement[data-level=critical] { background:#432c3b; color:#ffe0e7; border-color:#9f6172; }
+:global(.dark) .announcement-icon,:global(.dark) .announcement-close { background:#0002; }
 </style>
 
 

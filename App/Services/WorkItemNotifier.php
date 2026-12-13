@@ -218,6 +218,12 @@ class WorkItemNotifier
      */
     private function dispatch(Collection $recipients, string $event, array $payload, ?User $actor = null, bool $sendMail = true): void
     {
+        $type = $payload['subject_type'] ?? null;
+        $ruleEvent = $event === 'cancelled' ? 'status_changed' : $event;
+        if (in_array($type, ['ticket', 'task', 'project'], true)
+            && ! app(SettingsService::class)->get('notifications', 'notify_'.$type.'_'.$ruleEvent, true)) {
+            return;
+        }
         $actorName = $actor?->display_name ?? $actor?->name ?? null;
         $actorUnit = $actor?->unit ? trim((string) $actor->unit) : null;
 

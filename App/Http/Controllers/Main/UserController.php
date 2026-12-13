@@ -187,6 +187,7 @@ class UserController extends Controller
         Role::firstOrCreate(['name' => $validated['role'], 'guard_name' => 'web']);
         $this->authorize('assignRole', $user);
         $user->assignRole($validated['role']);
+        app(\App\Services\PortalAudit::class)->change($request, 'roles', 'User #'.$user->id, null, ['roles' => $user->getRoleNames()->all()], ['subject_id' => $user->id]);
 
         return to_route('users.report', ['locale' => request()->route('locale')])->with('success', 'User created successfully.');
     }
@@ -281,7 +282,9 @@ class UserController extends Controller
         // Sinkronisasi role Spatie
         Role::firstOrCreate(['name' => $validated['role'], 'guard_name' => 'web']);
         $this->authorize('assignRole', $user);
+        $previousRoles = $user->getRoleNames()->sort()->values()->all();
         $user->syncRoles([$validated['role']]);
+        app(\App\Services\PortalAudit::class)->change($request, 'roles', 'User #'.$user->id, ['roles' => $previousRoles], ['roles' => $user->getRoleNames()->sort()->values()->all()], ['subject_id' => $user->id]);
 
         return to_route('users.report', ['locale' => $locale])->with('success', 'User updated successfully.');
     }

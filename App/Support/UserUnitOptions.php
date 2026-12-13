@@ -119,4 +119,9 @@ class UserUnitOptions
 
         return in_array($unit, self::assignableValues(), true);
     }
+
+    public static function isPlant(?string $unit): bool
+    {
+        return in_array($unit, self::PLANTS, true);
+    }
 }

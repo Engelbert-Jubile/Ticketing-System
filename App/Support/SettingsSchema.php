@@ -21,17 +21,17 @@ class SettingsSchema
                 'timezone' => [
                     'type' => 'string',
                     'default' => config('app.timezone'),
-                    'rules' => ['required', 'string', 'max:60'],
+                    'rules' => ['required', 'timezone'],
                 ],
                 'date_format' => [
                     'type' => 'string',
                     'default' => 'd/m/Y',
-                    'rules' => ['required', 'string', 'max:20'],
+                    'rules' => ['required', \Illuminate\Validation\Rule::in(['d/m/Y', 'Y-m-d', 'd M Y', 'M d, Y'])],
                 ],
                 'locale' => [
                     'type' => 'string',
                     'default' => config('app.locale', 'en'),
-                    'rules' => ['required', 'string', 'max:10'],
+                    'rules' => ['required', \Illuminate\Validation\Rule::in(config('app.supported_locales', ['en', 'id']))],
                 ],
                 'default_page_size' => [
                     'type' => 'integer',
@@ -48,11 +48,16 @@ class SettingsSchema
                     'default' => null,
                     'rules' => ['nullable', 'string', 'max:180'],
                 ],
+                'maintenance_expected_at' => ['type' => 'datetime', 'default' => null, 'rules' => ['nullable', 'date_format:Y-m-d\TH:i']],
+                'maintenance_games_enabled' => ['type' => 'boolean', 'default' => true, 'rules' => ['boolean']],
                 'announcement_enabled' => [
                     'type' => 'boolean',
                     'default' => false,
                     'rules' => ['boolean'],
                 ],
+                'announcement_level' => ['type' => 'string', 'default' => 'info', 'rules' => ['in:info,success,warning,critical']],
+                'announcement_audience' => ['type' => 'string', 'default' => 'all', 'rules' => ['in:all,portal,public']],
+                'announcement_dismissible' => ['type' => 'boolean', 'default' => true, 'rules' => ['boolean']],
                 'announcement_title' => [
                     'type' => 'string',
                     'default' => null,
@@ -71,7 +76,7 @@ class SettingsSchema
                 'announcement_ends_at' => [
                     'type' => 'date',
                     'default' => null,
-                    'rules' => ['nullable', 'date', 'after_or_equal:announcement_starts_at'],
+                    'rules' => ['nullable', 'date_format:Y-m-d'],
                 ],
             ],
             'security' => [
@@ -90,6 +95,7 @@ class SettingsSchema
                     'default' => (int) config('session.idle_timeout', 30),
                     'rules' => ['required', 'integer', 'min:1', 'max:1440'],
                 ],
+                'session_max_minutes' => ['type' => 'integer', 'default' => 0, 'rules' => ['integer', 'min:0', 'max:10080']],
                 'max_login_attempts' => [
                     'type' => 'integer',
                     'default' => 5,
@@ -130,6 +136,7 @@ class SettingsSchema
                     'default' => false,
                     'rules' => ['boolean'],
                 ],
+                'impersonation_minutes' => ['type' => 'integer', 'default' => 30, 'rules' => ['integer', 'min:5', 'max:120']],
                 'ip_allowlist' => [
                     'type' => 'array',
                     'default' => [],
@@ -177,6 +184,9 @@ class SettingsSchema
                     'default' => 'tls',
                     'rules' => ['nullable', 'string', 'in:none,tls,ssl'],
                 ],
+                'smtp_from_address' => ['type' => 'string', 'default' => null, 'rules' => ['nullable', 'email', 'max:190']],
+                'smtp_from_name' => ['type' => 'string', 'default' => null, 'rules' => ['nullable', 'string', 'max:120']],
+                ...self::notificationRules(),
                 'notify_ticket_created' => [
                     'type' => 'boolean',
                     'default' => true,
@@ -221,18 +231,18 @@ class SettingsSchema
                 ],
                 'ticket_numbering_format' => [
                     'type' => 'string',
-                    'default' => 'TIC-{YYYY}-{####}',
-                    'rules' => ['required', 'string', 'max:60'],
+                    'default' => 'TCK-{YYYY}{MM}{DD}-{####}',
+                    'rules' => ['required', 'string', 'max:50', 'regex:'.\App\Services\WorkItemDefaults::NUMBER_FORMAT],
                 ],
                 'task_numbering_format' => [
                     'type' => 'string',
-                    'default' => 'TSK-{YYYY}-{####}',
-                    'rules' => ['required', 'string', 'max:60'],
+                    'default' => 'TSK{YYYY}{####}',
+                    'rules' => ['required', 'string', 'max:50', 'regex:'.\App\Services\WorkItemDefaults::NUMBER_FORMAT],
                 ],
                 'project_numbering_format' => [
                     'type' => 'string',
-                    'default' => 'PRJ-{YYYY}-{####}',
-                    'rules' => ['required', 'string', 'max:60'],
+                    'default' => 'PRJ{YYYY}{####}',
+                    'rules' => ['required', 'string', 'max:50', 'regex:'.\App\Services\WorkItemDefaults::NUMBER_FORMAT],
                 ],
                 'auto_assign_enabled' => [
                     'type' => 'boolean',
@@ -251,6 +261,18 @@ class SettingsSchema
                 ],
             ],
         ];
+    }
+
+    public static function notificationRules(): array
+    {
+        $rules = [];
+        foreach (['ticket' => ['reminder', 'deadline_changed'], 'task' => ['created', 'assigned', 'status_changed', 'reminder'], 'project' => ['created', 'status_changed', 'reminder']] as $type => $events) {
+            foreach ($events as $event) {
+                $rules['notify_'.$type.'_'.$event] = ['type' => 'boolean', 'default' => true, 'rules' => ['boolean']];
+            }
+        }
+
+        return $rules;
     }
 
     public static function group(string $group): array

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @include('partials.theme-bootstrap')
-    <title inertia>{{ config('app.browser_title') }}</title>
+    <title inertia>{{ \App\Support\Branding::name().' - '.\App\Support\Branding::TAGLINE }}</title>
     <meta name="application-name" content="TICKME!">
     <meta name="apple-mobile-web-app-title" content="TICKME!">
     @include('partials.browser-icons')

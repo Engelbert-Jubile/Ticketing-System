@@ -19,6 +19,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->trimStrings(except: ['smtp_password']);
         // ✅ Global middleware (untuk semua request)
         $middleware->use([
             \Illuminate\Http\Middleware\HandleCors::class,
@@ -36,6 +37,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EncryptCookies::class,
             \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
             \Illuminate\Session\Middleware\StartSession::class,
+            \App\Http\Middleware\RecordPortalActivity::class,
+            \App\Http\Middleware\EnforceImpersonationSession::class,
             \App\Http\Middleware\CheckMaintenanceMode::class,
             \Illuminate\View\Middleware\ShareErrorsFromSession::class,
             \App\Http\Middleware\VerifyCsrfToken::class,
@@ -69,6 +72,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->context(fn () => array_filter(['request_id' => request()->attributes->get('portal_audit_id')]));
         $exceptions->respond(function (Response $response, \Throwable $exception, Request $request) {
             $isInertiaRequest = $request->header('X-Inertia') === 'true';
 

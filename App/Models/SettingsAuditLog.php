@@ -17,7 +17,13 @@ class SettingsAuditLog extends Model
         'new_value',
         'ip_address',
         'user_agent',
+        'request_id',
+        'source',
+        'http_status',
+        'context',
     ];
+
+    protected $casts = ['context' => 'array'];
 
     public function user()
     {

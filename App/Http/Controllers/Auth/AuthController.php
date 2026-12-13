@@ -114,6 +114,7 @@ class AuthController extends Controller
         $lockoutMinutes = (int) $settings->get('security', 'lockout_minutes', 15);
 
         if ($maxAttempts > 0 && RateLimiter::tooManyAttempts($throttleKey, $maxAttempts)) {
+            event(new \Illuminate\Auth\Events\Lockout($request));
             $seconds = RateLimiter::availableIn($throttleKey);
 
             throw ValidationException::withMessages([
@@ -150,6 +151,10 @@ class AuthController extends Controller
         if (SecurityPolicy::ipRestrictionsEnabled($settings) && ! SecurityPolicy::ipAllowed($request->ip(), $settings)) {
             $allowBypass = (bool) $settings->get('security', 'allow_superadmin_ip_bypass', true);
             if (! ($allowBypass && $user && $user->hasRole('superadmin'))) {
+                app(\App\Services\PortalAudit::class)->record($request, [
+                    'action' => 'login.restricted', 'group' => 'authentication', 'key' => 'login', 'source' => 'auth',
+                    'context' => ['identifier' => $emailToQuery, 'policy' => 'ip_restrictions'],
+                ], $user);
                 return back()->withErrors([
                     'email' => 'Access blocked by IP restriction policy.',
                 ])->onlyInput('email');
@@ -157,6 +162,7 @@ class AuthController extends Controller
         }
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
+            event(new \Illuminate\Auth\Events\Failed('web', $user, ['email' => $emailToQuery]));
 
     if ($maxAttempts > 0) {
         RateLimiter::hit($throttleKey, $lockoutMinutes * 60);

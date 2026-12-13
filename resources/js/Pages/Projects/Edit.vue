@@ -97,7 +97,8 @@
             :users="userOptions" :unit-options="meta.unitOptions" :plant-options="meta.plantOptions"
             :can-select-requester="meta.canSelectRequester" :requester-label="meta.requesterLabel"
             :requester-title="$t('PIC / Penanggung Jawab')" :requester-prompt="$t('Pilih penanggung jawab')"
-            :requester-error="form.errors.requester_id" :assigned-error="teamError" required />
+            :requester-error="form.errors.requester_id" :assigned-error="teamError" :required="!isCreate || !meta.autoAssignEnabled" />
+          <p v-if="isCreate && meta.autoAssignEnabled" class="mt-2 text-xs text-slate-500">{{ $t('Leave the PIC empty to use automatic assignment.') }}</p>
           <template v-else>
             <p v-if="teamError" role="alert" class="field-error mb-4">{{ teamError }}</p>
             <div class="grid gap-6">
@@ -1538,7 +1539,7 @@ function validateForm() {
     goToStep(1);
     return false;
   }
-  if (!picMembers.value.some(member => member.user_id)) {
+  if (!picMembers.value.some(member => member.user_id) && (!isCreate.value || !props.meta.autoAssignEnabled)) {
     form.setError('project_pics', uiText('Minimal satu PIC wajib dipilih untuk project.'));
     goToStep(2);
     return false;

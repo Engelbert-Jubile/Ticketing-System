@@ -41,7 +41,9 @@ class TicketCollaborationController extends Controller
         abort_if($data['internal'] && ! $ticket->canReadInternalMessages($request->user()), 403);
         DB::transaction(function () use ($data, $request, $ticket, $locale) {
             $ticket = Ticket::lockForUpdate()->findOrFail($ticket->id);
-            DB::table('ticket_messages')->insert($data + ['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
+            $attributes = $data + ['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()];
+            $id = DB::table('ticket_messages')->insertGetId($attributes);
+            app(\App\Services\PortalAudit::class)->change($request, 'tickets', 'Ticket message #'.$id, null, $attributes, ['subject_id' => $ticket->id, 'reference' => $ticket->ticket_no]);
             // Mentions only notify existing participants who can read the message.
             preg_match_all('/@([a-zA-Z0-9_.-]+)/', $data['body'], $matches);
             $participants = $ticket->assignedUsers()->pluck('users.id')->push($ticket->agent_id, $ticket->assigned_id, $ticket->requester_id)->filter()->unique();
@@ -75,14 +77,19 @@ class TicketCollaborationController extends Controller
             $items = DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id);
             if (! empty($data['id'])) {
                 $item = $items->where('id', $data['id']);
-                abort_unless($item->exists(), 404);
-                $item->update(['done' => $data['done'] ?? false, 'updated_by' => $request->user()->id, 'updated_at' => now()]);
+                $previous = $item->first();
+                abort_unless($previous, 404);
+                $changes = ['done' => $data['done'] ?? false, 'updated_by' => $request->user()->id, 'updated_at' => now()];
+                $item->update($changes);
+                app(\App\Services\PortalAudit::class)->change($request, 'tickets', 'Ticket checklist #'.$data['id'], (array) $previous, array_replace((array) $previous, $changes), ['subject_id' => $ticket->id, 'reference' => $ticket->ticket_no]);
 
                 return;
             }
 
             abort_if($items->count() >= 100, 422, 'Maksimal 100 checklist.');
-            $items->insert(['ticket_id' => $ticket->id, 'title' => $data['title'], 'done' => false, 'updated_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
+            $attributes = ['ticket_id' => $ticket->id, 'title' => $data['title'], 'done' => false, 'updated_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()];
+            $id = $items->insertGetId($attributes);
+            app(\App\Services\PortalAudit::class)->change($request, 'tickets', 'Ticket checklist #'.$id, null, $attributes, ['subject_id' => $ticket->id, 'reference' => $ticket->ticket_no]);
         });
 
         return response()->json(['success' => true]);
@@ -110,7 +117,8 @@ class TicketCollaborationController extends Controller
 
             $feedback = TicketFeedback::create($data + ['ticket_id' => $current->id, 'user_id' => $request->user()->id]);
             if ($current->review_required) {
-                DB::table('tickets')->where('id', $current->id)->update(['review_required' => false]);
+                $current->review_required = false;
+                $current->save();
             }
             if (! $feedback->reopen_requested) {
                 return [$feedback, true];

@@ -133,6 +133,8 @@ resources/js/utils/*
 !resources/js/Pages/
 resources/js/Pages/*
 !resources/js/Pages/Portal.vue
+!resources/js/Pages/Settings/
+!resources/js/Pages/Settings/AuditLog.vue
 !resources/js/Pages/WorkItemReport.vue
 !resources/js/Pages/ServerRoomTemperature.vue
 !resources/js/Pages/Workflows/

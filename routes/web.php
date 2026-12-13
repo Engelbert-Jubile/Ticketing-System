@@ -34,86 +34,25 @@ $emailVerificationEnabled = (bool) config('features.email_verification', false);
 
 Route::pattern('locale', 'en|id');
 
+Route::get('/branding/current-logo', function () {
+    $path = \App\Support\Branding::storedLogo();
+    abort_unless($path, 404);
+    $mime = match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+        'jpg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'gif' => 'image/gif', default => 'image/png',
+    };
+
+    return \Illuminate\Support\Facades\Storage::disk('public')->response($path, null, ['Content-Type' => $mime, 'X-Content-Type-Options' => 'nosniff']);
+})->name('branding.logo');
+
 $resolveLocale = function (Request $request): string {
     return \App\Support\UserLocale::resolve($request->user());
 };
 
-$resolveAnnouncement = function (): array {
-    $empty = [
-        'enabled' => false,
-        'title' => null,
-        'body' => null,
-        'message' => null,
-        'start_at' => null,
-        'end_at' => null,
-        'starts_at' => null,
-        'ends_at' => null,
-    ];
+$publicWelcomeProps = fn (): array => [
+    'announcement' => \App\Support\PortalNotices::announcement(public: true),
+    'maintenance' => \App\Support\PortalNotices::maintenance(),
+];
 
-    try {
-        $settings = app(SettingsService::class);
-        $general = $settings->getGroup('general');
-
-        $enabled = (bool) ($general['announcement_enabled'] ?? false);
-        if (! $enabled) {
-            return $empty;
-        }
-
-        $start = $general['announcement_starts_at'] ?? null;
-        $end = $general['announcement_ends_at'] ?? null;
-        $now = Carbon::now();
-
-        $startsAt = $start ? Carbon::parse($start)->startOfDay() : null;
-        $endsAt = $end ? Carbon::parse($end)->endOfDay() : null;
-
-        if ($startsAt && $now->lt($startsAt)) {
-            return $empty;
-        }
-        if ($endsAt && $now->gt($endsAt)) {
-            return $empty;
-        }
-
-        $body = $general['announcement_body'] ?? null;
-
-        return [
-            'enabled' => true,
-            'title' => $general['announcement_title'] ?? null,
-            'body' => $body,
-            'message' => $body,
-            'start_at' => $start,
-            'end_at' => $end,
-            'starts_at' => $start,
-            'ends_at' => $end,
-        ];
-    } catch (\Throwable) {
-        return $empty;
-    }
-};
-
-$resolveMaintenance = function (): array {
-    try {
-        $settings = app(SettingsService::class);
-
-        return [
-            'enabled' => (bool) $settings->getRaw('general', 'maintenance_enabled', false),
-            'message' => $settings->getRaw('general', 'maintenance_message', null),
-        ];
-    } catch (\Throwable) {
-        return [
-            'enabled' => false,
-            'message' => null,
-        ];
-    }
-};
-
-$publicWelcomeProps = function () use ($resolveAnnouncement, $resolveMaintenance): array {
-    return [
-        'announcement' => $resolveAnnouncement(),
-        'maintenance' => $resolveMaintenance(),
-    ];
-};
-
-// Redirect legacy root tanpa prefix locale ke locale aktif/default
 Route::get('/', function (Request $request) use ($resolveLocale) {
     $locale = $resolveLocale($request);
 
@@ -138,6 +77,17 @@ Route::get('/', function (Request $request) use ($publicWelcomeProps) {
 Route::get('/welcome', function () use ($publicWelcomeProps) {
     return view('welcome', $publicWelcomeProps());
 })->name('welcome');
+
+Route::get('/maintenance', function (Request $request) {
+    $maintenance = \App\Support\PortalNotices::maintenance();
+
+    return $maintenance['enabled']
+        ? response()->view('errors.maintenance', compact('maintenance'), 503, ['Retry-After' => '60'])
+        : redirect()->route($request->user() ? 'portal' : 'welcome', ['locale' => $request->route('locale')]);
+})->name('maintenance.status');
+
+Route::post('/dashboard/settings/impersonate/stop', [SettingsController::class, 'stopImpersonate'])
+    ->middleware('auth')->name('settings.impersonate.stop');
 
 Route::get('/403', function (Request $request) {
     return Inertia::render('Errors/Forbidden', [
@@ -462,9 +412,6 @@ Route::middleware($emailVerificationEnabled
     });
 
     /* Ã¢Å¡â„¢Ã¯Â¸Â Settings */
-    Route::post('/dashboard/settings/impersonate/stop', [SettingsController::class, 'stopImpersonate'])
-        ->name('settings.impersonate.stop');
-
     Route::prefix('dashboard/settings')
         ->middleware('superadmin')
         ->group(function () {
@@ -472,12 +419,15 @@ Route::middleware($emailVerificationEnabled
             Route::post('/general', [SettingsController::class, 'updateGeneral'])->name('settings.general.update');
             Route::post('/security', [SettingsController::class, 'updateSecurity'])->name('settings.security.update');
             Route::post('/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.notifications.update');
-            Route::post('/notifications/test-email', [SettingsController::class, 'testEmail'])->name('settings.notifications.test');
+            Route::post('/notifications/test-email', [SettingsController::class, 'testEmail'])->middleware('throttle:5,1')->name('settings.notifications.test');
             Route::post('/defaults', [SettingsController::class, 'updateDefaults'])->name('settings.defaults.update');
             Route::post('/roles', [SettingsController::class, 'updateRoles'])->name('settings.roles.update');
             Route::get('/rbac', [SettingsController::class, 'rbac'])->name('settings.rbac');
             Route::put('/rbac/roles/{role}', [SettingsController::class, 'updateRole'])->name('settings.rbac.roles.update');
-            Route::get('/audit', [SettingsController::class, 'audit'])->name('settings.audit');
+            Route::get('/audit', [\App\Http\Controllers\Main\PortalAuditController::class, 'index'])->name('settings.audit');
+            Route::get('/audit/export/{format}/{log?}', [\App\Http\Controllers\Main\PortalAuditController::class, 'export'])
+                ->whereIn('format', ['pdf', 'xlsx'])->whereNumber('log')->name('settings.audit.export');
+            Route::get('/audit/{log}', [\App\Http\Controllers\Main\PortalAuditController::class, 'show'])->whereNumber('log')->name('settings.audit.show');
             Route::get('/health', [SettingsController::class, 'health'])->name('settings.health');
             Route::post('/system/clear-caches', [SettingsController::class, 'clearCaches'])->name('settings.system.clear-caches');
             Route::post('/system/clear-cache', [SettingsController::class, 'clearCaches'])->name('settings.system.clear-cache');
@@ -485,6 +435,7 @@ Route::middleware($emailVerificationEnabled
             Route::post('/system/rebuild-index', [SettingsController::class, 'rebuildIndexes'])->name('settings.system.rebuild-index');
             Route::get('/export', [SettingsController::class, 'export'])->name('settings.export');
             Route::post('/impersonate', [SettingsController::class, 'impersonate'])->name('settings.impersonate');
+            Route::get('/impersonate/users', [SettingsController::class, 'impersonationUsers'])->name('settings.impersonate.users');
             Route::post('/impersonate/{user}', [SettingsController::class, 'impersonate'])->name('settings.impersonate.user');
         });
     /* Ã°Å¸â€˜Â¥ Users (ADMIN) */

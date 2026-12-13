@@ -177,7 +177,7 @@ final class TaskController extends Controller
 
     private function taskReportPaginator(array $filters, bool $hasDueDateColumn, Request $request, ?User $viewer = null)
     {
-        $perPage = min(max($request->integer('per_page', 15), 5), 50);
+        $perPage = min(max($request->integer('per_page', app(\App\Services\SettingsService::class)->get('general', 'default_page_size', 15)), 5), 200);
 
         return $this->buildTaskReportQuery($filters, $hasDueDateColumn, $viewer, true)
             ->latest('created_at')->orderByDesc('id')
@@ -293,8 +293,10 @@ final class TaskController extends Controller
         $canSelectRequester = $this->userCanSelectRequester($viewer);
         $unitOptions = $this->unitOptionsForUser($users, $viewer);
 
+        $workDefaults = app(\App\Services\WorkItemDefaults::class);
         $defaults = [
-            'priority' => 'normal',
+            'priority' => $workDefaults->priority('task'),
+            'status' => $workDefaults->status('task'),
             'requester_id' => $request->user()?->id,
         ];
 
@@ -405,11 +407,19 @@ final class TaskController extends Controller
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
         ]);
 
+        $workDefaults = app(\App\Services\WorkItemDefaults::class);
+        if (! $request->filled('priority')) {
+            $request->merge(['priority' => $workDefaults->priority('task')]);
+        }
+        if (! $request->filled('assignees') && ! $request->filled('assignee_id') && ! $request->filled('assigned_to')
+            && ($assignee = $workDefaults->assignee('task', User::find($request->input('requester_id'))))) {
+            $request->merge(['assignees' => [$assignee], 'assignee_id' => $assignee, 'assigned_to' => [$assignee]]);
+        }
         $data = TaskData::fromRequest($request);
-        if ($this->userHasStatusOverride($viewer)) {
+        if ($this->userHasStatusOverride($viewer) && $request->filled('status')) {
             $data->status = WorkflowStatus::normalize($request->input('status'));
         } else {
-            $data->status = WorkflowStatus::default();
+            $data->status = $workDefaults->status('task');
         }
 
         $description = $data->description;
@@ -1627,7 +1637,7 @@ final class TaskController extends Controller
     private function statusGuidance(): array
     {
         return [
-            'default' => 'Status awal task selalu New.',
+            'default' => __('Initial status').' · '.WorkflowStatus::label(app(\App\Services\WorkItemDefaults::class)->status('task')),
             'agent' => __('Status In Progress dan Confirmation hanya dapat diubah oleh assignee atau assigned user terkait.'),
             'requester' => __('Status Revision, Done, Cancelled, dan On Hold hanya dapat diubah oleh Requester.'),
             'admin' => __('Hanya Super Admin yang dapat mengubah seluruh status.'),

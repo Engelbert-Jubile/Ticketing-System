@@ -98,7 +98,7 @@ class SettingsService
         $setting = $this->repository->getByGroupKey($group, $key);
 
         if ($setting) {
-            $value = $this->castValue($setting->value, $schema[$key]['type'] ?? 'string');
+            $value = empty($schema[$key]['secret']) ? $this->castValue($setting->value, $schema[$key]['type'] ?? 'string') : $setting->value;
 
             return $group === 'general' && $key === 'app_name'
                 ? \App\Support\Branding::normalizeName($value)
@@ -127,15 +127,14 @@ class SettingsService
 
         DB::transaction(function () use ($schema, $validated, $existing, &$changes, $group, $actor, $request) {
             foreach ($schema as $key => $definition) {
-                if (! array_key_exists($key, $validated)) {
+                $clearFlag = $definition['clear_flag'] ?? null;
+                $shouldClear = $clearFlag && ! empty($validated[$clearFlag]);
+                if (! array_key_exists($key, $validated) && ! $shouldClear) {
                     continue;
                 }
 
                 $isSecret = ! empty($definition['secret']);
-                $clearFlag = $definition['clear_flag'] ?? null;
-                $shouldClear = $clearFlag && ! empty($validated[$clearFlag]);
-
-                $incoming = $validated[$key];
+                $incoming = $validated[$key] ?? null;
                 if ($isSecret && ! $shouldClear && ($incoming === null || $incoming === '')) {
                     continue;
                 }
@@ -144,10 +143,10 @@ class SettingsService
                     $incoming = null;
                 }
 
-                $incoming = $this->castValue($incoming, $definition['type'] ?? 'string');
+                $incoming = $isSecret ? $incoming : $this->castValue($incoming, $definition['type'] ?? 'string');
                 $setting = $existing->get($key);
                 $previous = $setting ? $setting->value : ($definition['default'] ?? null);
-                $previous = $this->castValue($previous, $definition['type'] ?? 'string');
+                $previous = $isSecret ? $previous : $this->castValue($previous, $definition['type'] ?? 'string');
 
                 if (! $this->valuesDiffer($previous, $incoming)) {
                     continue;
@@ -194,7 +193,7 @@ class SettingsService
         $rules = [];
 
         foreach ($schema as $key => $definition) {
-            $rules[$key] = $definition['rules'] ?? ['nullable'];
+            $rules[$key] = ['sometimes', ...($definition['rules'] ?? ['nullable'])];
 
             if (! empty($definition['item_rules'])) {
                 $rules[$key.'.*'] = $definition['item_rules'];

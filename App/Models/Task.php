@@ -145,6 +145,10 @@ class Task extends Model
 
     public static function nextNumber(): string
     {
+        $configured = app(\App\Services\WorkItemDefaults::class)->number('task', (new static)->getTable());
+        if ($configured !== null) {
+            return $configured;
+        }
         $prefix = 'TSK'.now()->format('Y');
         $last = static::withoutGlobalScope(self::WORKSPACE_SCOPE)
             ->where('task_no', 'like', $prefix.'%')

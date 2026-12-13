@@ -163,7 +163,7 @@ const form = useForm({
   description: props.defaults.description ?? '',
   template_id: props.defaults.template_id ?? null,
   priority: props.defaults.priority ?? null,
-  status: 'new',
+  status: props.defaults.status ?? 'new',
   due_at: props.defaults.due_at ?? null,
   requester_id: props.defaults.requester_id ?? null,
   agent_id: null,
@@ -177,16 +177,9 @@ const form = useForm({
 const draft = useFormDraft(form, 'ticket', ['title', 'description', 'priority', 'due_at', 'reason', 'letter_no']);
 
 
-const toDateOnly = value => {
-  if (!value) return null;
-  const raw = String(value).trim();
-  if (!raw) return null;
-  return raw.slice(0, 10);
-};
-
 const normalizeDateValue = value => {
-  const normalized = toDateOnly(value);
-  return normalized && /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : null;
+  const normalized = String(value ?? '').trim().replace(' ', 'T');
+  return /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(normalized) ? normalized : null;
 };
 
 const isDateBefore = (left, right) => Boolean(left && right && left < right);
@@ -197,7 +190,7 @@ const uploader = ref(null);
 const minDate = computed(() => props.meta.minTicketDate ?? new Date().toISOString().slice(0, 10));
 const assignedError = computed(() => Object.entries(form.errors).find(([key]) => /^(assigned_id|assignee_id|assignees|assigned_user_ids)(\.|$)/.test(key))?.[1]);
 const startDateConfig = { enableTime: false, altInput: true, altFormat: 'd M Y', dateFormat: 'Y-m-d' };
-const dueDateConfig = computed(() => ({ ...startDateConfig, minDate: minDate.value }));
+const dueDateConfig = computed(() => ({ ...startDateConfig, enableTime: true, time_24hr: true, altFormat: 'd M Y H:i', dateFormat: 'Y-m-d\\TH:i', minDate: minDate.value }));
 
 watch(() => form.due_at, value => {
   const normalized = normalizeDateValue(value);
@@ -208,7 +201,7 @@ function resetForm() {
   draft.clear();
   form.reset();
   form.priority = props.defaults.priority ?? null;
-  form.status = 'new';
+  form.status = props.defaults.status ?? 'new';
   form.due_at = props.defaults.due_at ?? null;
   form.agent_id = null;
   form.submission_token = createSubmissionToken();
@@ -261,7 +254,7 @@ function prepareSubmission() {
     form[field] = normalizeNumber(form[field]);
   });
 
-  form.status = 'new';
+  form.status = props.defaults.status ?? 'new';
   form.agent_id = null;
   form.due_at = normalizeDateValue(form.due_at);
 

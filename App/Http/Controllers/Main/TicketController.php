@@ -276,7 +276,7 @@ class TicketController extends Controller
     private function statusGuidance(): array
     {
         return [
-            'default' => 'Status awal tiket selalu New.',
+            'default' => __('Initial status').' · '.WorkflowStatus::label(app(\App\Services\WorkItemDefaults::class)->status('ticket')),
             'agent' => __('Status In Progress dan Confirmation hanya dapat diubah oleh agent atau assigned user.'),
             'requester' => __('Status Revision, Done, Cancelled, dan On Hold hanya dapat diubah oleh Requester.'),
             'admin' => __('Hanya Super Admin yang dapat mengubah seluruh status di luar aturan di atas.'),
@@ -369,10 +369,11 @@ class TicketController extends Controller
         $allowedStatuses = $this->allowedTicketStatuses($viewer);
         $lockStatus = empty($allowedStatuses);
 
+        $workDefaults = app(\App\Services\WorkItemDefaults::class);
         $defaults = [
-            'priority' => null,
-            'status' => WorkflowStatus::normalize(WorkflowStatus::default()),
-            'due_at' => null,
+            'priority' => $workDefaults->priority('ticket'),
+            'status' => $workDefaults->status('ticket'),
+            'due_at' => $workDefaults->ticketDeadline(),
             'requester_id' => $viewer?->id,
         ];
 
@@ -398,7 +399,7 @@ class TicketController extends Controller
                 'canSelectRequester' => $canSelectRequester,
                 'requesterLabel' => $this->userDisplayName($viewer),
                 'statusGuide' => $this->statusGuidance(),
-                'statusDefault' => WorkflowStatus::label(WorkflowStatus::default()),
+                'statusDefault' => WorkflowStatus::label($defaults['status']),
                 'lockStatus' => $lockStatus,
                 'unitOptions' => $unitOptions,
                 'plantOptions' => UserUnitOptions::groups()['plant'],
@@ -410,10 +411,13 @@ class TicketController extends Controller
 
     public function store(Request $request)
     {
-        $currentStatus = WorkflowStatus::default();
+        $workDefaults = app(\App\Services\WorkItemDefaults::class);
+        $currentStatus = $workDefaults->status('ticket');
         $today = now(config('app.timezone'))->startOfDay()->toDateString();
         $request->merge([
             'agent_id' => null,
+            'priority' => $request->input('priority') ?? $workDefaults->priority('ticket'),
+            'due_at' => $request->input('due_at') ?? $workDefaults->ticketDeadline(),
             'description' => (string) $request->input('description', ''),
             'reason' => mb_substr((string) $request->input('reason', ''), 0, 255),
             'letter_no' => mb_substr((string) $request->input('letter_no', ''), 0, 255),
@@ -497,7 +501,12 @@ class TicketController extends Controller
                     ->with('success', __('Ticket sudah tersimpan.'));
             }
 
-            $ticket = $this->descriptionImages->transaction(function ($trackWrite) use ($data, $validIds, $template) {
+            $ticket = $this->descriptionImages->transaction(function ($trackWrite) use ($data, $validIds, $template, $workDefaults) {
+                if ($validIds === [] && empty($data['assigned_id'])
+                    && ($assignee = $workDefaults->assignee('ticket', User::find($data['requester_id'])))) {
+                    $validIds = [$assignee];
+                    $data['assigned_id'] = $assignee;
+                }
                 $ticket = new Ticket($data);
                 if ($ticket->description !== null) {
                     $ticket->description = $this->descriptionImages->save($ticket->description, $ticket, $trackWrite);
@@ -1011,8 +1020,8 @@ class TicketController extends Controller
         $perPageParam = 'per_page';
         $pageName = 'page';
 
-        $perPage = (int) $request->integer($perPageParam, 15);
-        $perPage = min(max($perPage, 5), 50);
+        $perPage = $request->integer($perPageParam, app(\App\Services\SettingsService::class)->get('general', 'default_page_size', 15));
+        $perPage = min(max($perPage, 5), 200);
 
         $origin = $this->pageOrigin($request, 'tickets.report');
 

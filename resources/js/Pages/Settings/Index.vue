@@ -1,15 +1,15 @@
 ﻿
 <template>
-  <div class="flex flex-col gap-6">
-    <header class="flex flex-col gap-2">
-      <h1 class="text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ t('settings.title') }}</h1>
-      <p class="text-sm text-slate-500 dark:text-slate-300">
+  <div class="settings-shell flex flex-col gap-6">
+    <header class="settings-hero flex flex-col gap-2">
+      <h1 class="text-3xl font-bold tracking-tight">{{ t('settings.title') }}</h1>
+      <p class="text-sm text-emerald-50/90">
         {{ t('settings.subtitle') }}
       </p>
     </header>
 
-    <div class="grid gap-6 lg:grid-cols-[260px_1fr]">
-      <aside class="rounded-2xl border border-slate-200 bg-white/90 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/60">
+    <div class="grid gap-6 lg:grid-cols-[215px_minmax(0,1fr)]">
+      <aside class="settings-nav rounded-2xl border border-slate-200 bg-white/90 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/60">
         <p class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">{{ t('settings.sections') }}</p>
         <div class="flex flex-row gap-2 overflow-auto lg:flex-col lg:gap-1">
           <button
@@ -17,9 +17,10 @@
             :key="tab.id"
             type="button"
             :class="navClass(tab.id)"
-            @click="activeTab = tab.id"
+            @click="selectTab(tab.id)"
+            :aria-current="activeTab === tab.id ? 'page' : undefined"
           >
-            <span class="text-sm font-semibold">{{ tab.label }}</span>
+            <span class="flex items-center gap-2 text-sm font-semibold"><span class="material-icons text-base" aria-hidden="true">{{ tabIcons[tab.id] }}</span>{{ tab.label }}</span>
             <span v-if="tab.badge" class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
               {{ tab.badge }}
             </span>
@@ -72,23 +73,20 @@
                 <FancySelect v-model="generalForm.locale" :options="localeOptions" accent="subtle" class="mt-2" />
                 <p v-if="generalForm.errors.locale" class="form-error">{{ generalForm.errors.locale }}</p>
               </div>
-              <div>
-                <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('settings.general.logo') }}</label>
-                <div class="mt-2 flex flex-wrap items-center gap-3">
-                  <div class="flex h-16 w-16 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400 dark:border-slate-600 dark:bg-slate-800">
-                    <img v-if="logoPreview" :src="logoPreview" :alt="$t(&quot;App logo&quot;)" class="h-14 w-14 rounded-lg object-cover" />
-                    <span v-else>{{ t('settings.general.logo') }}</span>
+              <div class="logo-field">
+                <label for="settings-logo" class="text-sm font-semibold">{{ t('settings.general.logo') }}</label>
+                <div class="logo-edit">
+                  <div class="logo-preview">
+                    <img :src="logoDisplay" :alt="$t('App logo')" @error="logoFailed = true" />
                   </div>
-                  <div class="flex flex-col gap-2">
-                    <input type="file" accept="image/*" @change="handleLogoChange" />
-                    <button
-                      v-if="logoPreview"
-                      type="button"
-                      class="text-left text-xs font-semibold text-rose-500"
-                      @click="clearLogo"
-                    >
-                      {{ t('settings.general.removeLogo') }}
-                    </button>
+                  <div class="space-y-2">
+                    <input id="settings-logo" ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" @change="handleLogoChange" />
+                    <div class="flex flex-wrap items-center gap-2">
+                      <label for="settings-logo" class="btn-secondary cursor-pointer">{{ $t('Choose logo') }}</label>
+                      <button v-if="logoPreview" type="button" class="btn-ghost text-rose-600" @click="clearLogo">{{ t('settings.general.removeLogo') }}</button>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-300">{{ generalForm.app_logo?.name || $t('PNG, JPG, WebP or GIF · up to 2 MB') }}</p>
+                    <p v-if="logoFailed && logoPreview" class="form-error">{{ $t('The selected logo could not be displayed.') }}</p>
                   </div>
                 </div>
                 <p v-if="generalForm.errors.app_logo" class="form-error">{{ generalForm.errors.app_logo }}</p>
@@ -137,6 +135,12 @@
                   :disabled="!features.maintenance_controls"
                 ></textarea>
                 <p v-if="generalForm.errors.maintenance_message" class="form-error">{{ generalForm.errors.maintenance_message }}</p>
+                <label class="mt-3 block text-sm font-semibold">{{ $t('Estimated return') }} <span class="text-xs font-normal">({{ generalForm.timezone }})</span>
+                  <input v-model="generalForm.maintenance_expected_at" type="datetime-local" class="form-input mt-1" :disabled="!features.maintenance_controls" />
+                </label>
+                <p v-if="generalForm.errors.maintenance_expected_at" class="form-error">{{ generalForm.errors.maintenance_expected_at }}</p>
+                <label class="mt-3 flex items-center gap-2 text-sm"><input v-model="generalForm.maintenance_games_enabled" type="checkbox" :disabled="!features.maintenance_controls" /> {{ $t('Enable Memory Match and Quick Tap') }}</label>
+                <a v-if="props.settings.general?.maintenance_enabled" class="mt-3 inline-block text-sm font-semibold underline" :href="'/' + page.props.locale + '/maintenance'" target="_blank" rel="noopener">{{ $t('View maintenance page') }}</a>
                 <p v-if="!features.maintenance_controls" class="mt-2 text-xs text-amber-600">
                   {{ t('settings.general.maintenanceDisabled') }}
                 </p>
@@ -160,6 +164,12 @@
                   <input v-model="generalForm.announcement_ends_at" type="date" class="form-input" :placeholder="t('settings.general.announcementEnd')" />
                 </div>
                 <p v-if="generalForm.errors.announcement_ends_at" class="form-error">{{ generalForm.errors.announcement_ends_at }}</p>
+                <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                  <label class="text-xs font-semibold">{{ $t('Severity') }}<select v-model="generalForm.announcement_level" class="form-input mt-1"><option v-for="(label, key) in announcementLevels" :key="key" :value="key">{{ $t(label) }}</option></select></label>
+                  <label class="text-xs font-semibold">{{ $t('Audience') }}<select v-model="generalForm.announcement_audience" class="form-input mt-1"><option value="all">{{ $t('Everyone') }}</option><option value="portal">{{ $t('Signed-in portal') }}</option><option value="public">{{ $t('Public welcome page') }}</option></select></label>
+                </div>
+                <label class="mt-3 flex items-center gap-2 text-sm"><input v-model="generalForm.announcement_dismissible" type="checkbox" />{{ $t('Allow dismissing the portal banner') }}</label>
+                <div v-if="generalForm.announcement_enabled" class="notice-preview mt-3" :data-level="generalForm.announcement_level"><span class="material-icons text-xl" aria-hidden="true">campaign</span><div><strong>{{ generalForm.announcement_title || $t('Announcement') }}</strong><p class="whitespace-pre-wrap text-xs">{{ generalForm.announcement_body }}</p></div></div>
               </div>
             </div>
 
@@ -220,22 +230,11 @@
                   {{ t('settings.security.requireSymbol') }}
                 </label>
               </div>
-              <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
-                <div class="flex items-center justify-between gap-3">
-                  <div>
-                    <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('settings.security.require2fa') }}</p>
-                    <p class="text-xs text-slate-500">{{ t('settings.security.require2faHelp') }}</p>
-                  </div>
-                  <label class="relative inline-flex cursor-pointer items-center">
-                    <input v-model="securityForm.require_2fa" type="checkbox" class="sr-only peer" :disabled="!features.two_factor" />
-                    <div class="h-6 w-11 rounded-full bg-slate-300 peer-checked:bg-blue-600"></div>
-                    <span class="absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition peer-checked:translate-x-5"></span>
-                  </label>
-                </div>
-                <p v-if="!features.two_factor" class="mt-2 text-xs text-amber-600">
-                  {{ t('settings.security.twoFactorDisabled') }}
-                </p>
-              </div>
+              <label class="text-sm font-semibold">{{ $t('Maximum session length (minutes)') }}
+                <input v-model.number="securityForm.session_max_minutes" type="number" min="0" max="10080" class="form-input mt-2" />
+                <span class="mt-1 block text-xs font-normal text-slate-500">{{ $t('Use 0 to enforce only the idle timeout.') }}</span>
+                <span v-if="securityForm.errors.session_max_minutes" class="form-error">{{ securityForm.errors.session_max_minutes }}</span>
+              </label>
             </div>
 
             <div class="mt-6 flex flex-wrap items-center gap-3">
@@ -286,22 +285,23 @@
                 <p v-if="!features.ip_restrictions" class="mt-3 text-xs text-amber-600">
                   {{ t('settings.security.ipDisabled') }}
                 </p>
-                <p class="mt-3 text-xs text-slate-500">{{ accessPolicySummary }}</p>
+                <p class="mt-3 text-sm font-semibold">{{ $t('Current IP') }} <code>{{ features.current_ip }}</code></p>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-300">{{ accessPolicySummary }} {{ $t('IPv4, IPv6 and CIDR ranges are supported. The blocklist takes precedence.') }}</p>
               </div>
               <div>
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('settings.security.ipAllowlist') }}</label>
                 <textarea v-model="ipAllowlistText" rows="4" class="form-input mt-2" :placeholder="t('settings.security.ipPlaceholder')"></textarea>
-                <p v-if="securityForm.errors['ip_allowlist']" class="form-error">{{ securityForm.errors['ip_allowlist'] }}</p>
+                <p v-for="[key, error] in fieldErrors(securityForm, 'ip_allowlist')" :key="key" class="form-error">{{ error }}</p>
               </div>
               <div>
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('settings.security.ipBlocklist') }}</label>
                 <textarea v-model="ipBlocklistText" rows="4" class="form-input mt-2" :placeholder="t('settings.security.ipPlaceholder')"></textarea>
-                <p v-if="securityForm.errors['ip_blocklist']" class="form-error">{{ securityForm.errors['ip_blocklist'] }}</p>
+                <p v-for="[key, error] in fieldErrors(securityForm, 'ip_blocklist')" :key="key" class="form-error">{{ error }}</p>
               </div>
               <div>
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('settings.security.emailDomains') }}</label>
                 <textarea v-model="emailDomainsText" rows="3" class="form-input mt-2" :placeholder="t('settings.security.domainPlaceholder')"></textarea>
-                <p v-if="securityForm.errors['allowed_email_domains']" class="form-error">{{ securityForm.errors['allowed_email_domains'] }}</p>
+                <p v-for="[key, error] in fieldErrors(securityForm, 'allowed_email_domains')" :key="key" class="form-error">{{ error }}</p>
               </div>
             </div>
 
@@ -346,10 +346,11 @@
               </div>
               <div>
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("SMTP password") }}</label>
-                <input v-model="notificationsForm.smtp_password" type="password" class="form-input mt-2" :placeholder="$t(&quot;Leave blank to keep existing&quot;)" />
-                <p v-if="smtpPasswordSet" class="mt-1 text-xs text-slate-500">{{ $t("Saved password: ********") }}</p>
+                <input v-model="notificationsForm.smtp_password" @input="notificationsForm.smtp_password_clear = false" type="password" autocomplete="new-password" class="form-input mt-2" :placeholder="$t(&quot;Leave blank to keep existing&quot;)" />
+                <p v-if="notificationsForm.smtp_password_clear" class="mt-1 text-xs text-rose-600">{{ $t('Password marked for removal') }}</p>
+                <p v-else-if="smtpPasswordSet" class="mt-1 text-xs text-slate-500">{{ $t('Password saved') }}</p>
                 <button
-                  v-if="smtpPasswordSet"
+                  v-if="smtpPasswordSet && !notificationsForm.smtp_password_clear"
                   type="button"
                   class="mt-1 text-xs font-semibold text-rose-500"
                   @click="clearSmtpPassword"
@@ -368,12 +369,19 @@
                 />
                 <p v-if="notificationsForm.errors.smtp_encryption" class="form-error">{{ notificationsForm.errors.smtp_encryption }}</p>
               </div>
-              <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
-                <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("Test email") }}</p>
+              <label class="text-sm font-semibold">{{ $t('Sender email') }}
+                <input v-model="notificationsForm.smtp_from_address" type="email" class="form-input mt-2" />
+                <span v-if="notificationsForm.errors.smtp_from_address" class="form-error">{{ notificationsForm.errors.smtp_from_address }}</span>
+              </label>
+              <label class="text-sm font-semibold">{{ $t('Sender name') }}
+                <input v-model="notificationsForm.smtp_from_name" type="text" maxlength="120" class="form-input mt-2" />
+              </label>
+              <div class="group-card">
+                <p class="text-sm font-semibold">{{ $t('Test saved SMTP settings') }}</p>
                 <p class="text-xs text-slate-500">{{ $t("Send a test message to confirm SMTP.") }}</p>
                 <input v-model="testEmailRecipient" type="email" class="form-input mt-3" :placeholder="$t(&quot;Recipient email&quot;)" />
-                <button type="button" class="btn-secondary mt-3" :disabled="smtpTesting" @click="sendTestEmail">
-                  {{ smtpTesting ? 'Sending...' : 'Send test email' }}
+                <button type="button" class="btn-secondary mt-3" :disabled="smtpTesting || !props.settings.notifications?.smtp_host" @click="sendTestEmail">
+                  {{ $t(smtpTesting ? 'Sending…' : 'Send test email') }}
                 </button>
               </div>
             </div>
@@ -398,19 +406,13 @@
                 {{ $t("Unsaved changes") }}
               </span>
             </div>
-            <div class="mt-6 grid gap-3">
-              <label class="flex items-center gap-2 text-sm text-slate-600">
-                <input v-model="notificationsForm.notify_ticket_created" type="checkbox" />
-                {{ $t("Ticket created") }}
-              </label>
-              <label class="flex items-center gap-2 text-sm text-slate-600">
-                <input v-model="notificationsForm.notify_ticket_assigned" type="checkbox" />
-                {{ $t("Ticket assigned") }}
-              </label>
-              <label class="flex items-center gap-2 text-sm text-slate-600">
-                <input v-model="notificationsForm.notify_ticket_status_changed" type="checkbox" />
-                {{ $t("Status changed") }}
-              </label>
+            <div class="mt-6 grid gap-4 xl:grid-cols-3">
+              <fieldset v-for="(events, type) in notificationGroups" :key="type" class="group-card">
+                <legend class="px-1 text-sm font-bold">{{ $t(type === 'ticket' ? 'Tickets' : type === 'task' ? 'Tasks' : 'Projects') }}</legend>
+                <label v-for="(label, event) in events" :key="event" class="flex items-center gap-3 py-2 text-sm">
+                  <input v-model="notificationsForm['notify_' + type + '_' + event]" type="checkbox" />{{ $t(label) }}
+                </label>
+              </fieldset>
             </div>
 
             <div class="mt-6 flex flex-wrap items-center gap-3">
@@ -453,14 +455,14 @@
                 <FancySelect v-model="defaultsForm.default_priority" :options="priorityOptions" accent="subtle" class="mt-2" />
               </div>
               <div>
-                <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("Default SLA (hours)") }}</label>
+                <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('Ticket deadline offset (hours)') }}</label>
                 <input v-model.number="defaultsForm.default_sla_hours" type="number" min="1" max="720" class="form-input mt-2" />
               </div>
               <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("Auto-assign") }}</p>
-                    <p class="text-xs text-slate-500">{{ $t("Assign by role when creating work items.") }}</p>
+                    <p class="text-xs text-slate-500">{{ $t("Choose a user from the requester’s Unit / Plant when a PIC is missing.") }}</p>
                   </div>
                   <label class="relative inline-flex cursor-pointer items-center">
                     <input v-model="defaultsForm.auto_assign_enabled" type="checkbox" class="sr-only peer" />
@@ -478,18 +480,25 @@
                   <option value="round_robin">{{ $t("Round robin") }}</option>
                   <option value="least_load">{{ $t("Least load") }}</option>
                 </select>
+                <p v-if="defaultsForm.errors.auto_assign_role" class="form-error">{{ defaultsForm.errors.auto_assign_role }}</p>
               </div>
               <div>
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("Ticket numbering format") }}</label>
                 <input v-model="defaultsForm.ticket_numbering_format" type="text" class="form-input mt-2" />
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-300">{{ numberPreview(defaultsForm.ticket_numbering_format) }}</p>
+                <p v-if="defaultsForm.errors.ticket_numbering_format" class="form-error">{{ defaultsForm.errors.ticket_numbering_format }}</p>
               </div>
               <div>
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("Task numbering format") }}</label>
                 <input v-model="defaultsForm.task_numbering_format" type="text" class="form-input mt-2" />
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-300">{{ numberPreview(defaultsForm.task_numbering_format) }}</p>
+                <p v-if="defaultsForm.errors.task_numbering_format" class="form-error">{{ defaultsForm.errors.task_numbering_format }}</p>
               </div>
               <div>
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("Project numbering format") }}</label>
                 <input v-model="defaultsForm.project_numbering_format" type="text" class="form-input mt-2" />
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-300">{{ numberPreview(defaultsForm.project_numbering_format) }}</p>
+                <p v-if="defaultsForm.errors.project_numbering_format" class="form-error">{{ defaultsForm.errors.project_numbering_format }}</p>
               </div>
             </div>
 
@@ -509,49 +518,39 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ $t("Roles and Permissions") }}</h2>
-                <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Manage access matrix. Scroll horizontally to view all permissions.") }}</p>
+                <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Review and configure permissions for each portal role.') }}</p>
               </div>
               <span v-if="rolesDirty" class="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-700">
                 {{ $t("Unsaved changes") }}
               </span>
             </div>
 
-            <div class="mt-6 overflow-x-auto overscroll-x-contain rounded-xl border border-slate-200 dark:border-slate-700">
-              <table class="min-w-[1800px] text-left text-sm">
-                <thead class="bg-slate-100 text-xs uppercase text-slate-500 dark:bg-slate-800">
-                  <tr>
-                    <th class="px-4 py-3">{{ $t("Role") }}</th>
-                    <th v-for="permission in roleMatrix.permissions" :key="permission.id" class="px-4 py-3">
-                      {{ permission.label }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-if="roleRows.length === 0">
-                    <td :colspan="roleMatrix.permissions.length + 1" class="px-4 py-6 text-center text-sm text-slate-400">
-                      {{ $t("No roles available.") }}
-                    </td>
-                  </tr>
-                  <tr v-for="role in roleRows" :key="role.id" class="border-t border-slate-200 dark:border-slate-700">
-                    <td class="px-4 py-3 font-semibold text-slate-700 dark:text-slate-200">
-                      {{ role.label }}
-                      <span v-if="role.is_builtin" class="ml-2 text-xs text-slate-400">{{ $t("(built-in)") }}</span>
-                    </td>
-                    <td v-for="permission in roleMatrix.permissions" :key="permission.id" class="px-4 py-3 text-center">
-                      <input
-                        type="checkbox"
-                    :disabled="rolesSaving"
-                        :checked="role.permissions.includes(permission.name)"
-                        @change="togglePermission(role, permission.name)"
-                      />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <div class="mt-5 grid gap-4 lg:grid-cols-[190px_minmax(0,1fr)]">
+              <div class="space-y-2">
+                <button v-for="role in roleRows" :key="role.id" type="button" class="role-button" :aria-pressed="selectedRoleId === role.id" @click="selectedRoleId = role.id">
+                  <strong>{{ role.label }}</strong><small>{{ role.users_count ?? 0 }} {{ $t('users') }}</small>
+                </button>
+                <p v-if="!roleRows.length" class="text-sm text-slate-500">{{ $t('No roles available.') }}</p>
+              </div>
+              <div v-if="selectedRole">
+                <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
+                  <div><h3 class="text-sm font-bold">{{ selectedRole.label }}</h3><p class="text-xs text-slate-500 dark:text-slate-300">{{ selectedRole.protected ? $t('Protected system role') : selectedRole.permissions.length + ' / ' + roleMatrix.permissions.length + ' ' + $t('permissions enabled') }}</p></div>
+                  <input v-model.trim="permissionQuery" type="search" class="form-input permission-search" :placeholder="$t('Search permissions')" :aria-label="$t('Search permissions')" />
+                </div>
+                <div class="grid gap-4 xl:grid-cols-2">
+                  <fieldset v-for="(permissions, module) in permissionGroups" :key="module" class="group-card">
+                    <legend class="px-1 text-sm font-bold">{{ $t(module) }}</legend>
+                    <label v-for="permission in permissions" :key="permission.id" class="flex items-center gap-3 py-1.5 text-sm">
+                      <input type="checkbox" :disabled="rolesSaving || selectedRole.protected" :checked="selectedRole.protected || selectedRole.permissions.includes(permission.name)" @change="togglePermission(selectedRole, permission.name)" />
+                      {{ $t(permission.label) }}
+                    </label>
+                  </fieldset>
+                </div>
+                <p v-if="!Object.keys(permissionGroups).length" class="text-sm text-slate-500">{{ $t('No matching permissions.') }}</p>
+              </div>
             </div>
-
             <div class="mt-6 flex flex-wrap items-center gap-3">
-              <SaveButton type="button" @click="saveRoles" :processing="rolesSaving">
+              <SaveButton type="button" @click="saveRoles" :processing="rolesSaving" :disabled="!rolesDirty">
                 {{ $t("Save changes") }}
               </SaveButton>
               <button type="button" class="btn-ghost" :disabled="rolesSaving" @click="resetRoles">
@@ -585,17 +584,26 @@
                 <p v-if="!features.impersonation" class="mt-3 text-sm text-amber-600">
                   {{ $t("Impersonation is disabled in `config/features.php`.") }}
                 </p>
-                <p v-else-if="!securityForm.allow_impersonation" class="mt-3 text-sm text-amber-600">
-                  {{ $t("Impersonation is turned off in Security settings.") }}
-                </p>
-                <div v-else class="mt-4 flex flex-wrap items-center gap-3">
-                  <input v-model="impersonateUserId" type="number" min="1" class="form-input w-40" :placeholder="$t(&quot;User ID&quot;)" />
-                  <button type="button" class="btn-secondary" @click="startImpersonate">
-                    {{ $t("Impersonate user") }}
-                  </button>
-                  <button v-if="impersonationActive" type="button" class="btn-ghost" @click="stopImpersonate">
-                    {{ $t("Stop impersonation") }}
-                  </button>
+                <label v-if="features.impersonation" class="mt-4 block text-sm font-semibold">{{ $t('Maximum impersonation length (minutes)') }}
+                  <input v-model.number="securityForm.impersonation_minutes" type="number" min="5" max="120" class="form-input mt-2" />
+                </label>
+                <p v-if="features.impersonation && !props.settings.security?.allow_impersonation" class="mt-3 text-sm text-amber-600">{{ $t('Save the enabled impersonation policy before starting a session.') }}</p>
+                <div v-if="features.impersonation && props.settings.security?.allow_impersonation" class="group-card mt-4 space-y-3">
+                  <form class="flex flex-wrap gap-2" @submit.prevent="findImpersonationUsers">
+                    <input v-model.trim="impersonationSearch" type="search" class="form-input flex-1" :placeholder="$t('Search by name, username or email')" aria-label="Search users" />
+                    <button type="submit" class="btn-secondary" :disabled="impersonationBusy">{{ $t('Find users') }}</button>
+                  </form>
+                  <label v-if="impersonationUsers.length" class="block text-sm font-semibold">{{ $t('User') }}
+                    <select v-model="impersonateUserId" class="form-input mt-1">
+                      <option value="">{{ $t('Select a user') }}</option>
+                      <option v-for="user in impersonationUsers" :key="user.id" :value="user.id">{{ user.name }} · {{ user.email }}{{ user.unit ? ' · ' + user.unit : '' }}</option>
+                    </select>
+                  </label>
+                  <p v-if="impersonationSearched && !impersonationUsers.length" class="text-sm">{{ $t('No matching users.') }}</p>
+                  <label class="block text-sm font-semibold">{{ $t('Reason for access') }}
+                    <textarea v-model.trim="impersonationReason" rows="2" maxlength="300" class="form-input mt-1"></textarea>
+                  </label>
+                  <button type="button" class="btn-secondary" :disabled="impersonationBusy || !impersonateUserId || !impersonationReason" @click="startImpersonate">{{ $t('Start impersonation') }}</button>
                 </div>
                 <div class="mt-4 flex flex-wrap items-center gap-3">
                   <SaveButton type="button" @click="saveSecurity" :processing="securityForm.processing">
@@ -614,7 +622,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ $t("Export Data") }}</h2>
-                <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Generate CSV or PDF exports with filters.") }}</p>
+                <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Download portal records as Excel, CSV or PDF.") }}</p>
               </div>
             </div>
 
@@ -635,21 +643,21 @@
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("Search") }}</label>
                 <input v-model="exportForm.q" type="text" class="form-input mt-2" :placeholder="$t(&quot;Keyword&quot;)" />
               </div>
-              <div v-if="exportForm.type !== 'users'">
+              <div v-if="['tickets', 'tasks', 'projects'].includes(exportForm.type)">
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">Status</label>
                 <FancySelect v-model="exportForm.status" :options="exportStatusOptions" accent="subtle" class="mt-2" />
               </div>
-              <div v-else>
+              <div v-else-if="exportForm.type === 'users'">
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("Role") }}</label>
                 <FancySelect v-model="exportForm.role" :options="exportRoleOptions" accent="subtle" class="mt-2" />
               </div>
               <div>
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("From") }}</label>
-                <FancySelect v-model="exportFromValue" :options="exportFromOptions" accent="subtle" class="mt-2" />
+                <input v-model="exportForm.from" type="date" class="form-input mt-2" :max="exportForm.to || undefined" />
               </div>
               <div>
                 <label class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t("To") }}</label>
-                <FancySelect v-model="exportToValue" :options="exportToOptions" accent="subtle" class="mt-2" />
+                <input v-model="exportForm.to" type="date" class="form-input mt-2" :min="exportForm.from || undefined" />
               </div>
             </div>
 
@@ -678,7 +686,7 @@
             <div v-else class="mt-6 grid gap-4 sm:grid-cols-2">
               <div v-for="item in healthItems" :key="item.label" class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
                 <p class="text-xs uppercase text-slate-400">{{ item.label }}</p>
-                <p class="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ item.value }}</p>
+                <p class="mt-1 text-sm font-semibold" :class="item.status === 'error' ? 'text-rose-700 dark:text-rose-300' : item.status === 'ok' ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'">{{ item.value }}</p>
               </div>
             </div>
           </section>
@@ -687,7 +695,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ $t("System Actions") }}</h2>
-                <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Clear caches or rebuild indexes.") }}</p>
+                <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Clear application caches or rebuild compiled configuration, routes and views.") }}</p>
               </div>
             </div>
               <div class="mt-6 flex flex-wrap items-center gap-3">
@@ -705,7 +713,7 @@
                   :disabled="systemActionLoading || !features.rebuild_indexes || systemActionsDisabled"
                   @click="confirmSystemAction('rebuild')"
                 >
-                  {{ $t("Rebuild indexes") }}
+                  {{ $t("Rebuild application caches") }}
                 </button>
                 <p v-if="systemActionsDisabled" class="text-xs text-amber-600">
                   {{ $t("System actions are disabled in production. Set `FEATURE_SYSTEM_ACTIONS_PROD=true` to allow them.") }}
@@ -714,78 +722,13 @@
                   {{ $t("Cache actions are disabled in `config/features.php`.") }}
                 </p>
                 <p v-else-if="!features.rebuild_indexes" class="text-xs text-slate-400">
-                  {{ $t("Index rebuild is disabled in `config/features.php`.") }}
+                  {{ $t("Application cache rebuild is disabled in `config/features.php`.") }}
                 </p>
               </div>
             </section>
         </div>
 
-        <div v-show="activeTab === 'audit'" class="space-y-6">
-          <section class="rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ $t("Audit Log") }}</h2>
-                  <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Track changes across settings and system actions.") }}</p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <input
-                    v-model="auditQuery"
-                    type="search"
-                    class="form-input w-56"
-                    :placeholder="$t(&quot;Search logs&quot;)"
-                    @keyup.enter="fetchAudit(1)"
-                  />
-                  <button type="button" class="btn-ghost" :disabled="auditLoading" @click="fetchAudit(1)">
-                    {{ $t("Refresh") }}
-                  </button>
-                </div>
-              </div>
-
-            <div v-if="auditLoading" class="mt-6 grid gap-3">
-              <div v-for="i in 4" :key="i" class="h-16 rounded-xl bg-slate-100 animate-pulse dark:bg-slate-800/60"></div>
-            </div>
-            <div v-else-if="auditError" class="mt-4 text-sm text-rose-500">{{ auditError }}</div>
-            <div v-else-if="auditRows.length === 0" class="mt-6 text-sm text-slate-400">
-              {{ $t("No audit entries yet.") }}
-            </div>
-            <div v-else class="mt-6 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
-              <table class="min-w-full text-left text-sm">
-                <thead class="bg-slate-100 text-xs uppercase text-slate-500 dark:bg-slate-800">
-                  <tr>
-                    <th class="px-4 py-3">{{ $t("When") }}</th>
-                    <th class="px-4 py-3">{{ $t("Actor") }}</th>
-                    <th class="px-4 py-3">{{ $t("Action") }}</th>
-                    <th class="px-4 py-3">{{ $t("Field") }}</th>
-                    <th class="px-4 py-3">{{ $t("Before") }}</th>
-                    <th class="px-4 py-3">{{ $t("After") }}</th>
-                    <th class="px-4 py-3">IP</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="row in auditRows" :key="row.id" class="border-t border-slate-200 dark:border-slate-700">
-                    <td class="px-4 py-3 text-xs text-slate-500">{{ formatDate(row.created_at) }}</td>
-                    <td class="px-4 py-3">{{ row.actor?.name || $t("System") }}</td>
-                    <td class="px-4 py-3">{{ row.action }}</td>
-                    <td class="px-4 py-3">{{ row.group }} {{ row.key ? '/' + row.key : '' }}</td>
-                    <td class="px-4 py-3 text-xs text-slate-500">{{ row.old_value }}</td>
-                    <td class="px-4 py-3 text-xs text-slate-500">{{ row.new_value }}</td>
-                    <td class="px-4 py-3 text-xs text-slate-500">{{ row.ip_address || '-' }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div v-if="auditMeta.last_page > 1" class="mt-4 flex items-center justify-between text-sm text-slate-500">
-              <button type="button" class="btn-ghost" :disabled="auditMeta.current_page <= 1" @click="fetchAudit(auditMeta.current_page - 1)">
-                {{ $t("Previous") }}
-              </button>
-              <span>{{ $t("Page") }} {{ auditMeta.current_page }} {{ $t("of") }} {{ auditMeta.last_page }}</span>
-              <button type="button" class="btn-ghost" :disabled="auditMeta.current_page >= auditMeta.last_page" @click="fetchAudit(auditMeta.current_page + 1)">
-                {{ $t("Next") }}
-              </button>
-            </div>
-          </section>
-        </div>
+        <AuditLog v-if="activeTab === 'audit'" />
       </section>
     </div>
 
@@ -813,7 +756,8 @@
 <script setup>
 import { translateUi as uiText } from '../../i18n'
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import AuditLog from './AuditLog.vue';
 import axios from 'axios';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import FancySelect from '@/Components/FancySelect.vue';
@@ -830,7 +774,6 @@ const props = defineProps({
 });
 
 const page = usePage();
-const impersonationActive = computed(() => Boolean(page.props.impersonation?.active));
 const { t, setLocale } = useI18n();
 const options = computed(() => ({
   timezones: [],
@@ -913,12 +856,16 @@ const encryptionOptions = [
   { label: 'SSL', value: 'ssl' },
 ];
 const exportDatasetOptions = [
+  { label: uiText('Unit / Plant'), value: 'units' },
+  { label: uiText('Workflows'), value: 'workflows' },
+  { label: uiText('Guides & Templates'), value: 'knowledge' },
   { label: uiText("Tickets"), value: 'tickets' },
   { label: uiText("Tasks"), value: 'tasks' },
   { label: uiText("Projects"), value: 'projects' },
   { label: 'Users', value: 'users' },
 ];
 const exportFormatOptions = [
+  { label: 'Excel (.xlsx)', value: 'xlsx' },
   { label: 'CSV', value: 'csv' },
   { label: 'PDF', value: 'pdf' },
 ];
@@ -928,7 +875,6 @@ const roleMatrix = computed(() => ({
   ...(props.roleMatrix || {}),
 }));
 const features = computed(() => ({
-  two_factor: false,
   impersonation: false,
   ip_restrictions: false,
   maintenance_controls: true,
@@ -955,11 +901,20 @@ const tabs = computed(() => [
   { id: 'audit', label: t('settings.tabs.audit'), badge: '' },
 ]);
 
-const activeTab = ref('general');
+const tabIcons = { general: 'tune', security: 'verified_user', notifications: 'notifications', defaults: 'view_kanban', roles: 'group', data: 'storage', audit: 'manage_search' };
+const selectedTab = new URLSearchParams(window.location.search).get('section');
+const activeTab = ref(Object.hasOwn(tabIcons, selectedTab) ? selectedTab : 'general');
+const selectTab = tab => {
+  activeTab.value = tab;
+  const url = new URL(window.location.href);
+  if (tab === 'general') url.searchParams.delete('section');
+  else url.searchParams.set('section', tab);
+  window.history.replaceState(window.history.state, '', url);
+};
 const navClass = id => [
   'flex items-center justify-between rounded-xl px-3 py-2 text-left transition',
   activeTab.value === id
-    ? 'bg-blue-600 text-white'
+    ? 'bg-emerald-800 text-white dark:bg-emerald-700'
     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800',
 ];
 
@@ -977,7 +932,12 @@ const generalForm = useForm({
   default_page_size: props.settings.general?.default_page_size ?? 10,
   maintenance_enabled: props.settings.general?.maintenance_enabled ?? false,
   maintenance_message: props.settings.general?.maintenance_message ?? '',
+  maintenance_expected_at: props.settings.general?.maintenance_expected_at ?? '',
+  maintenance_games_enabled: props.settings.general?.maintenance_games_enabled ?? true,
   announcement_enabled: props.settings.general?.announcement_enabled ?? false,
+  announcement_level: props.settings.general?.announcement_level ?? 'info',
+  announcement_audience: props.settings.general?.announcement_audience ?? 'all',
+  announcement_dismissible: props.settings.general?.announcement_dismissible ?? true,
   announcement_title: props.settings.general?.announcement_title ?? '',
   announcement_body: props.settings.general?.announcement_body ?? '',
   announcement_starts_at: props.settings.general?.announcement_starts_at ?? '',
@@ -986,24 +946,36 @@ const generalForm = useForm({
   app_logo_clear: false,
 });
 
-setLocale(generalForm.locale || 'en');
-
 const generalInitial = ref(formSnapshot(generalForm, ['app_logo', 'app_logo_clear']));
-const generalDirty = computed(() => JSON.stringify(formSnapshot(generalForm, ['app_logo', 'app_logo_clear'])) !== JSON.stringify(generalInitial.value));
-const logoPreview = ref(props.settingsMeta?.logo_url ?? null);
+const generalDirty = computed(() => Boolean(generalForm.app_logo || generalForm.app_logo_clear) || JSON.stringify(formSnapshot(generalForm, ['app_logo', 'app_logo_clear'])) !== JSON.stringify(generalInitial.value));
+const announcementLevels = { info: 'Information', success: 'Success', warning: 'Warning', critical: 'Critical' };
+const logoInput = ref(null);
+const logoObjectUrl = ref(null);
+const logoFailed = ref(false);
+const logoPreview = computed(() => generalForm.app_logo_clear ? null : logoObjectUrl.value || props.settingsMeta?.logo_url);
+const logoDisplay = computed(() => (logoFailed.value ? null : logoPreview.value) || props.settingsMeta?.default_logo_url);
+
+const resetLogoInput = () => {
+  if (logoObjectUrl.value) URL.revokeObjectURL(logoObjectUrl.value);
+  logoObjectUrl.value = null;
+  logoFailed.value = false;
+  if (logoInput.value) logoInput.value.value = '';
+};
 
 const handleLogoChange = event => {
   const file = event.target.files?.[0];
   if (!file) return;
+  resetLogoInput();
+  generalForm.clearErrors('app_logo');
   generalForm.app_logo = file;
   generalForm.app_logo_clear = false;
-  logoPreview.value = URL.createObjectURL(file);
+  logoObjectUrl.value = URL.createObjectURL(file);
 };
 
 const clearLogo = () => {
   generalForm.app_logo = null;
   generalForm.app_logo_clear = true;
-  logoPreview.value = null;
+  resetLogoInput();
 };
 
 const saveGeneral = () => {
@@ -1017,8 +989,10 @@ const saveGeneral = () => {
         generalInitial.value = formSnapshot(generalForm, ['app_logo', 'app_logo_clear']);
         generalForm.app_logo = null;
         generalForm.app_logo_clear = false;
+        generalForm.defaults();
+        resetLogoInput();
         pushToast('success', t('toasts.generalSaved'));
-        setLocale(generalForm.locale);
+        setLocale(page.props.locale || generalForm.locale);
       },
       onError: () => {
         pushToast('error', t('toasts.generalFailed'));
@@ -1039,7 +1013,7 @@ const resetGeneral = () => {
   generalForm.app_logo = null;
   generalForm.app_logo_clear = false;
   generalInitial.value = formSnapshot(generalForm, ['app_logo', 'app_logo_clear']);
-  logoPreview.value = props.settingsMeta?.logo_url ?? null;
+  resetLogoInput();
 };
 
 const securityForm = useForm({
@@ -1052,7 +1026,8 @@ const securityForm = useForm({
   password_require_uppercase: props.settings.security?.password_require_uppercase ?? false,
   password_require_number: props.settings.security?.password_require_number ?? true,
   password_require_symbol: props.settings.security?.password_require_symbol ?? false,
-  require_2fa: props.settings.security?.require_2fa ?? false,
+  session_max_minutes: props.settings.security?.session_max_minutes ?? 0,
+  impersonation_minutes: props.settings.security?.impersonation_minutes ?? 30,
   allow_impersonation: props.settings.security?.allow_impersonation ?? false,
   ip_allowlist: props.settings.security?.ip_allowlist ?? [],
   ip_blocklist: props.settings.security?.ip_blocklist ?? [],
@@ -1103,6 +1078,7 @@ const saveSecurity = () => {
     preserveState: true,
     onSuccess: () => {
       securityInitial.value = formSnapshot(securityForm);
+      securityForm.defaults();
       pushToast('success', t('toasts.securitySaved'));
     },
     onError: () => {
@@ -1120,6 +1096,13 @@ const resetSecurity = () => {
   securityInitial.value = formSnapshot(securityForm);
 };
 
+const fieldErrors = (form, field) => Object.entries(form.errors).filter(([key]) => key === field || key.startsWith(field + '.'));
+const notificationGroups = {
+  ticket: { created: 'Created', assigned: 'Assigned', status_changed: 'Status changed', reminder: 'Deadline reminder', deadline_changed: 'Deadline changed' },
+  task: { created: 'Created', assigned: 'Assigned', status_changed: 'Status changed', reminder: 'Deadline reminder' },
+  project: { created: 'Created', status_changed: 'Status changed', reminder: 'Deadline reminder' },
+};
+const notificationKeys = Object.entries(notificationGroups).flatMap(([type, events]) => Object.keys(events).map(event => 'notify_' + type + '_' + event));
 const notificationsForm = useForm({
   smtp_host: props.settings.notifications?.smtp_host ?? '',
   smtp_port: props.settings.notifications?.smtp_port ?? 587,
@@ -1127,9 +1110,9 @@ const notificationsForm = useForm({
   smtp_password: '',
   smtp_password_clear: false,
   smtp_encryption: props.settings.notifications?.smtp_encryption ?? 'tls',
-  notify_ticket_created: props.settings.notifications?.notify_ticket_created ?? true,
-  notify_ticket_assigned: props.settings.notifications?.notify_ticket_assigned ?? true,
-  notify_ticket_status_changed: props.settings.notifications?.notify_ticket_status_changed ?? true,
+  smtp_from_address: props.settings.notifications?.smtp_from_address ?? '',
+  smtp_from_name: props.settings.notifications?.smtp_from_name ?? '',
+  ...Object.fromEntries(notificationKeys.map(key => [key, props.settings.notifications?.[key] ?? true])),
 });
 
 const notificationsInitial = ref(formSnapshot(notificationsForm));
@@ -1158,6 +1141,7 @@ const saveNotifications = () => {
       notificationsForm.smtp_password = '';
       notificationsForm.smtp_password_clear = false;
       notificationsInitial.value = formSnapshot(notificationsForm);
+      notificationsForm.defaults();
       pushToast('success', 'Notification settings saved.');
     },
     onError: () => {
@@ -1182,6 +1166,7 @@ const sendTestEmail = async () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Accept: 'application/json',
         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
       },
       body: JSON.stringify({ recipient: testEmailRecipient.value || null }),
@@ -1212,6 +1197,11 @@ const defaultsForm = useForm({
   auto_assign_strategy: props.settings.defaults?.auto_assign_strategy ?? 'round_robin',
 });
 
+const numberPreview = value => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: resolvedTimezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts();
+  const date = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return String(value || '').replace('{YYYY}', date.year).replace('{MM}', date.month).replace('{DD}', date.day).replace(/\{(#+)\}/, (_, digits) => '1'.padStart(digits.length, '0'));
+};
 const defaultsInitial = ref(formSnapshot(defaultsForm));
 const defaultsDirty = computed(() => JSON.stringify(formSnapshot(defaultsForm)) !== JSON.stringify(defaultsInitial.value));
 
@@ -1221,6 +1211,7 @@ const saveDefaults = () => {
     preserveState: true,
     onSuccess: () => {
       defaultsInitial.value = formSnapshot(defaultsForm);
+      defaultsForm.defaults();
       pushToast('success', 'Defaults saved.');
     },
     onError: () => {
@@ -1247,6 +1238,17 @@ const exportRoleOptions = computed(() => [
   })),
 ]);
 
+const selectedRoleId = ref(roleRows.value[0]?.id);
+const selectedRole = computed(() => roleRows.value.find(role => role.id === selectedRoleId.value));
+const permissionQuery = ref('');
+const permissionGroups = computed(() => {
+  const term = permissionQuery.value.toLowerCase();
+  return roleMatrix.value.permissions.filter(item => (item.name + ' ' + item.label + ' ' + item.module).toLowerCase().includes(term)).reduce((groups, item) => {
+    const key = item.module || 'Portal';
+    (groups[key] ||= []).push(item);
+    return groups;
+  }, {});
+});
 const roleInitial = ref(JSON.stringify(roleRows.value.map(role => ({ id: role.id, permissions: role.permissions }))));
 const rolesSaving = ref(false);
 const rolesDirty = computed(() => JSON.stringify(roleRows.value.map(role => ({ id: role.id, permissions: role.permissions }))) !== roleInitial.value);
@@ -1261,7 +1263,7 @@ const togglePermission = (role, permission) => {
 
 const saveRoles = () => {
   rolesSaving.value = true;
-  router.post(resolveRoute('settings.roles.update'), { roles: roleRows.value.map(role => ({ id: role.id, permissions: role.permissions })) }, {
+  router.post(resolveRoute('settings.roles.update'), { roles: roleRows.value.filter(role => !role.protected).map(role => ({ id: role.id, permissions: role.permissions })) }, {
     preserveScroll: true,
     preserveState: true,
     onSuccess: () => {
@@ -1286,63 +1288,44 @@ const resetRoles = () => {
 };
 
 const impersonateUserId = ref('');
-const startImpersonate = async () => {
-  if (!impersonateUserId.value) {
-    pushToast('error', 'Provide a user id to impersonate.');
-    return;
-  }
-  if (!features.value.impersonation || !securityForm.allow_impersonation) {
-    pushToast('error', 'Impersonation is disabled by policy.');
-    return;
-  }
+const impersonationSearch = ref('');
+const impersonationReason = ref('');
+const impersonationUsers = ref([]);
+const impersonationSearched = ref(false);
+const impersonationBusy = ref(false);
+async function findImpersonationUsers() {
+  impersonationBusy.value = true;
   try {
-    const { data } = await axios.post(
-      resolveRoute('settings.impersonate'),
-      {
-        user_id: Number(impersonateUserId.value),
-        allow_impersonation: Boolean(securityForm.allow_impersonation),
-      },
-      { headers: { Accept: 'application/json' } },
-    );
-    window.location.assign(data.redirect);
+    const endpoint = '/' + page.props.locale + '/dashboard/settings/impersonate/users';
+    const { data } = await axios.get(endpoint, { params: { q: impersonationSearch.value } });
+    impersonationUsers.value = data.data;
+    impersonationSearched.value = true;
+    impersonateUserId.value = '';
   } catch (error) {
-    const status = error.response?.status;
-    const message = error.response?.data?.message;
-    pushToast('error', message || `Failed to start impersonation${status ? ` (HTTP ${status})` : ''}.`);
+    pushToast('error', error.response?.data?.message || uiText('Unable to find users.'));
+  } finally {
+    impersonationBusy.value = false;
   }
-};
-
-const stopImpersonate = () => {
-  router.post(resolveRoute('settings.impersonate.stop'), {}, {
-    onSuccess: () => pushToast('success', 'Impersonation stopped.'),
-    onError: () => pushToast('error', 'Failed to stop impersonation.'),
+}
+const startImpersonate = () => {
+  const target = impersonationUsers.value.find(user => user.id === impersonateUserId.value);
+  if (!target || !impersonationReason.value) return;
+  openConfirm(uiText('Start impersonation'), target.name + ' · ' + target.email, async () => {
+    impersonationBusy.value = true;
+    try {
+      const { data } = await axios.post(resolveRoute('settings.impersonate'), { user_id: target.id, reason: impersonationReason.value }, { headers: { Accept: 'application/json' } });
+      window.location.assign(data.redirect);
+    } catch (error) {
+      pushToast('error', error.response?.data?.errors?.user_id?.[0] || error.response?.data?.message || uiText('Unable to start impersonation.'));
+    } finally {
+      impersonationBusy.value = false;
+    }
   });
-};
-
-const formatISODate = date => date.toISOString().slice(0, 10);
-const daysAgo = days => {
-  const date = new Date();
-  date.setDate(date.getDate() - days);
-  return formatISODate(date);
-};
-const buildDateOptions = currentValue => {
-  const base = [
-    { label: 'Any time', value: '' },
-    { label: uiText('Today'), value: formatISODate(new Date()) },
-    { label: uiText('Last 7 days'), value: daysAgo(7) },
-    { label: uiText('Last 30 days'), value: daysAgo(30) },
-    { label: uiText('Last 90 days'), value: daysAgo(90) },
-    { label: 'Custom date…', value: '__custom__' },
-  ];
-  if (currentValue && !base.some(option => option.value === currentValue)) {
-    base.splice(1, 0, { label: `Custom: ${currentValue}`, value: currentValue });
-  }
-  return base;
 };
 
 const exportForm = ref({
   type: 'tickets',
-  format: 'csv',
+  format: 'xlsx',
   q: '',
   status: '',
   role: '',
@@ -1350,32 +1333,15 @@ const exportForm = ref({
   to: '',
   limit: 1000,
 });
-const handleDateSelection = (field, value) => {
-  if (value === '__custom__') {
-    const input = typeof window !== 'undefined'
-      ? window.prompt('Enter date (YYYY-MM-DD)', exportForm.value[field] || '')
-      : null;
-    if (input && /^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
-      exportForm.value[field] = input.trim();
-    }
+const runExport = () => {
+  const { type, from, to, limit } = exportForm.value;
+  if ((from && to && from > to) || !Number.isInteger(limit) || limit < 1 || limit > 5000) {
+    pushToast('error', uiText('Check the date range and row limit.'));
     return;
   }
-  exportForm.value[field] = value;
-};
-const exportFromOptions = computed(() => buildDateOptions(exportForm.value.from ?? ''));
-const exportToOptions = computed(() => buildDateOptions(exportForm.value.to ?? ''));
-const exportFromValue = computed({
-  get: () => exportForm.value.from ?? '',
-  set: value => handleDateSelection('from', value),
-});
-const exportToValue = computed({
-  get: () => exportForm.value.to ?? '',
-  set: value => handleDateSelection('to', value),
-});
-
-const runExport = () => {
   const params = new URLSearchParams();
   Object.entries(exportForm.value).forEach(([key, value]) => {
+    if ((key === 'role' && type !== 'users') || (key === 'status' && !['tickets', 'tasks', 'projects'].includes(type))) return;
     if (value !== '' && value !== null && value !== undefined) {
       params.set(key, value);
     }
@@ -1404,7 +1370,11 @@ const loadHealth = async () => {
       { label: 'Framework', value: data.framework_version },
       { label: 'PHP', value: data.php_version },
       { label: 'Queue', value: data.queue_connection },
-      { label: 'Cache', value: data.cache_driver },
+      { label: 'Cache driver', value: data.cache_driver },
+      { label: 'Storage driver', value: data.storage_driver },
+      { label: 'Last deadline notifier run', value: formatDate(data.deadline_notifier_last_success) },
+      { label: 'Checked at', value: formatDate(data.timestamp) },
+      ...Object.entries(data.checks || {}).map(([key, check]) => ({ label: key, status: check.status, value: check.status === 'ok' ? uiText('Operational') + ' · ' + check.duration_ms + ' ms' : uiText('Unavailable') })),
     ];
   } catch (error) {
     healthError.value = error.message || 'Unable to load health info.';
@@ -1444,12 +1414,12 @@ const runConfirmDialog = () => {
 };
 
 const confirmSystemAction = action => {
-  const firstTitle = action === 'clear' ? 'Clear caches?' : 'Rebuild indexes?';
+  const firstTitle = action === 'clear' ? 'Clear caches?' : 'Rebuild application caches?';
   const firstMessage = action === 'clear'
     ? 'This will clear application caches.'
-    : 'This will rebuild indexes and may take time.';
+    : 'This will rebuild compiled application caches and may take time.';
 
-  const secondTitle = action === 'clear' ? 'Confirm cache clear' : 'Confirm index rebuild';
+  const secondTitle = action === 'clear' ? 'Confirm cache clear' : 'Confirm application cache rebuild';
   const secondMessage = 'Step 2 of 2: confirm this action for production.';
 
   const runConfirmed = () => runSystemAction(action, systemPolicy.value.isProduction);
@@ -1491,34 +1461,6 @@ const runSystemAction = async (action, confirmed = false) => {
   }
 };
 
-const auditRows = ref([]);
-const auditMeta = ref({ current_page: 1, last_page: 1 });
-const auditLoading = ref(true);
-const auditError = ref('');
-const auditQuery = ref('');
-
-const fetchAudit = async (pageNum = 1) => {
-  auditLoading.value = true;
-  auditError.value = '';
-  try {
-    const params = new URLSearchParams({ page: String(pageNum) });
-    if (auditQuery.value) {
-      params.set('q', auditQuery.value);
-    }
-    const response = await fetch(`${resolveRoute('settings.audit')}?${params.toString()}`);
-    if (!response.ok) {
-      throw new Error('Failed to load audit log.');
-    }
-    const data = await response.json();
-    auditRows.value = data.data || [];
-    auditMeta.value = data.meta || { current_page: 1, last_page: 1 };
-  } catch (error) {
-    auditError.value = error.message || 'Unable to load audit log.';
-  } finally {
-    auditLoading.value = false;
-  }
-};
-
 const formatDate = value => {
   if (!value) return '-';
   const date = new Date(value);
@@ -1544,13 +1486,40 @@ watch(
   }
 );
 
-onMounted(() => {
-  loadHealth();
-  fetchAudit();
+watch(activeTab, tab => {
+  if (tab === 'data' && !healthItems.value.length) loadHealth();
+}, { immediate: true });
+onBeforeUnmount(() => {
+  if (logoObjectUrl.value) URL.revokeObjectURL(logoObjectUrl.value);
 });
 </script>
 
 <style scoped>
+.settings-hero { padding:clamp(1.25rem,3vw,2.4rem); border-radius:1.25rem; background:linear-gradient(118deg,#153e43,#176654 75%,#21806a); color:white; box-shadow:0 12px 35px #113a3322; }
+.role-button { display:grid; width:100%; text-align:left; gap:.15rem; padding:.7rem .8rem; border:1px solid #dce6ed; border-radius:.7rem; }
+.role-button[aria-pressed=true] { border-color:#398d78; background:#e6f6ef; color:#174f44; }
+.dark .role-button { border-color:#35465b; }
+.dark .role-button[aria-pressed=true] { background:#204a44; color:#e3fff6; }
+.role-button small { opacity:.8; }
+.permission-search { max-width:17rem; }
+.group-card { padding:1rem; border:1px solid #dce6ed; border-radius:.9rem; background:#f6f9fb; }
+.dark .group-card { background:#1d293b; border-color:#35465b; }
+button:disabled { opacity:.55; cursor:default; }
+.settings-nav { align-self:start; }
+.settings-shell section.rounded-2xl { border-radius:1.25rem; box-shadow:0 7px 25px #182c4109; }
+@media(min-width:1024px) { .settings-nav { position:sticky; top:6rem; } }
+.logo-edit { margin-top:.5rem; display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+.logo-preview { display:grid; width:10rem; height:4.75rem; place-items:center; padding:.55rem; background:#fff; border:1px dashed #a9b9c9; border-radius:.8rem; }
+.logo-preview img { max-width:100%; max-height:3.6rem; object-fit:contain; }
+.logo-edit input:focus-visible + div label { outline:2px solid #128067; outline-offset:3px; }
+.notice-preview { display:flex; align-items:start; gap:.55rem; padding:.65rem; border-radius:.65rem; background:#dceffc; color:#194b72; }
+.notice-preview[data-level=success] { background:#e0f8e9; color:#185b3c; }
+.notice-preview[data-level=warning] { background:#fff2d6; color:#7b4a10; }
+.notice-preview[data-level=critical] { background:#ffe5e8; color:#8d2336; }
+.btn-ghost:hover,.btn-secondary:hover { border-color:#438e80; }
+.dark .btn-ghost { color:#d7e4ef; }
+.btn-download { padding:.55rem 1rem; border-radius:.75rem; background:#176651; color:#fff; font-size:.85rem; font-weight:700; }
+
 .form-input {
   width: 100%;
   border-radius: 0.75rem;

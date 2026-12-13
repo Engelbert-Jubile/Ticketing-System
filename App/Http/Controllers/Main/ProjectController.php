@@ -313,7 +313,7 @@ class ProjectController extends Controller
         $likelihoodOptions = ['rare', 'possible', 'likely', 'almost_certain'];
         $verifiedByOptions = ['identified', 'monitored', 'mitigated', 'occurred'];
 
-        $defaultStatus = WorkflowStatus::normalize(WorkflowStatus::default());
+        $defaultStatus = app(\App\Services\WorkItemDefaults::class)->status('project');
         $defaultStatusId = WorkflowStatus::code($defaultStatus);
 
         $projectPayload = [
@@ -361,6 +361,8 @@ class ProjectController extends Controller
             ],
             'meta' => [
                 'mode' => 'create',
+                'lockStatus' => true,
+                'autoAssignEnabled' => (bool) app(\App\Services\SettingsService::class)->get('defaults', 'auto_assign_enabled'),
                 'descriptionMaxLength' => WorkItemDescriptionImages::MAX_NEW_TICKET_DESCRIPTION_LENGTH,
                 'today' => now(config('app.timezone'))->toDateString(),
                 'requesterId' => $viewer?->id,
@@ -380,10 +382,18 @@ class ProjectController extends Controller
         $workflowStatuses = WorkflowStatus::all();
         $statusIds = Status::pluck('id')->all();
 
-        $workflowStatus = WorkflowStatus::NEW;
+        $defaults = app(\App\Services\WorkItemDefaults::class);
+        $workflowStatus = $defaults->status('project');
         $validated = $request->merge(['status' => $workflowStatus])
             ->validate($this->projectFormRules($workflowStatuses, $statusIds));
 
+        if (empty($validated['project_pics'])) {
+            $requester = $this->userCanSelectRequester($request->user()) && ! empty($validated['requester_id'])
+                ? User::find($validated['requester_id']) : $request->user();
+            if ($assignee = $defaults->assignee('project', $requester)) {
+                $validated['project_pics'] = [['user_id' => $assignee, 'position' => 'PIC', 'role_type' => 'pic', 'is_primary' => true]];
+            }
+        }
         $this->ensurePicPresence($validated['project_pics'] ?? []);
         $team = $this->resolveProjectTeam($validated['project_pics'] ?? []);
         $validated['project_pics'] = $team['entries'];
@@ -845,7 +855,7 @@ class ProjectController extends Controller
             if ($updatePicOnly) {
                 $members->where(fn ($query) => $query->whereNull('role_type')->orWhere('role_type', '!=', 'agent'));
             }
-            $members->delete();
+            $members->eachById(fn (ProjectPic $member) => $member->delete());
             $picMap = [];
 
             foreach ($validated['project_pics'] ?? [] as $picData) {
@@ -871,8 +881,8 @@ class ProjectController extends Controller
             $actionIds = $project->actions()->pluck('id');
 
             if ($actionIds->isNotEmpty()) {
-                ProjectSubAction::whereIn('action_id', $actionIds)->delete();
-                ProjectAction::whereIn('id', $actionIds)->delete();
+                ProjectSubAction::whereIn('action_id', $actionIds)->eachById(fn (ProjectSubAction $item) => $item->delete());
+                ProjectAction::whereIn('id', $actionIds)->eachById(fn (ProjectAction $item) => $item->delete());
             }
 
             foreach ($validated['project_actions'] ?? [] as $actionData) {
@@ -925,7 +935,7 @@ class ProjectController extends Controller
         }
 
         if (array_key_exists('project_costs', $validated)) {
-            $project->costs()->delete();
+            $project->costs()->eachById(fn (ProjectCost $item) => $item->delete());
 
             foreach ($validated['project_costs'] ?? [] as $costData) {
                 if (empty($costData['cost_item'])) {
@@ -944,7 +954,7 @@ class ProjectController extends Controller
         }
 
         if (array_key_exists('project_risks', $validated)) {
-            $project->risks()->delete();
+            $project->risks()->eachById(fn (ProjectRiskAnalysis $item) => $item->delete());
 
             foreach ($validated['project_risks'] ?? [] as $riskData) {
                 if (empty($riskData['name'])) {
@@ -966,7 +976,7 @@ class ProjectController extends Controller
         }
 
         if (array_key_exists('project_deliverables', $validated)) {
-            $project->deliverables()->delete();
+            $project->deliverables()->eachById(fn (ProjectDeliverable $item) => $item->delete());
 
             foreach ($validated['project_deliverables'] ?? [] as $deliverableData) {
                 if (empty($deliverableData['name'])) {
@@ -1270,7 +1280,7 @@ class ProjectController extends Controller
 
     private function projectReportPaginator(array $filters, Request $request, ?User $viewer = null)
     {
-        $perPage = min(max($request->integer('per_page', 15), 5), 50);
+        $perPage = min(max($request->integer('per_page', app(\App\Services\SettingsService::class)->get('general', 'default_page_size', 15)), 5), 200);
 
         return $this->buildProjectReportQuery($filters, true, $viewer)
             ->paginate($perPage)->appends($this->reportQueryParams($filters))
@@ -1556,7 +1566,7 @@ class ProjectController extends Controller
     private function statusGuidance(): array
     {
         return [
-            'default' => 'Status awal project selalu New.',
+            'default' => __('Initial status').' · '.WorkflowStatus::label(app(\App\Services\WorkItemDefaults::class)->status('project')),
             'agent' => __('Status In Progress dan Confirmation hanya dapat diubah oleh agent/assigned agent/PIC.'),
             'requester' => __('Status Revision, Done, Cancelled, dan On Hold hanya dapat diubah oleh Requester.'),
             'admin' => __('Hanya Super Admin yang dapat mengubah seluruh status.'),

@@ -62,6 +62,9 @@ class WorkItemNotification extends Notification implements ShouldQueue
             ->greeting('Halo '.($notifiable->display_name ?? $notifiable->name ?? 'Rekan'))
             ->line($this->payload['mail_intro'])
             ->salutation(' ');
+        if ($mailer = app(\App\Services\SettingsMail::class)->configure()) {
+            $mail->mailer($mailer);
+        }
 
         $details = Arr::get($this->payload, 'details', []);
         if (! empty($details)) {

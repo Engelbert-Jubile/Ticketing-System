@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Services\SettingsService;
 use Illuminate\Validation\Rules\Password;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 class SecurityPolicy
 {
@@ -109,14 +110,19 @@ class SecurityPolicy
         $allowlist = self::normalizedIpList($settings->get('security', 'ip_allowlist', []));
         $blocklist = self::normalizedIpList($settings->get('security', 'ip_blocklist', []));
 
-        if (in_array($ip, $blocklist, true)) {
-            return false;
-        }
+        return self::ipMatchesPolicy($ip, $allowlist, $blocklist);
+    }
 
-        if (! empty($allowlist)) {
-            return in_array($ip, $allowlist, true);
-        }
+    public static function ipMatchesPolicy(string $ip, array $allowlist, array $blocklist): bool
+    {
+        return ! IpUtils::checkIp($ip, $blocklist) && ($allowlist === [] || IpUtils::checkIp($ip, $allowlist));
+    }
 
-        return true;
+    public static function validNetwork(string $value): bool
+    {
+        [$ip, $prefix] = array_pad(explode('/', trim($value), 2), 2, null);
+        $packed = @inet_pton($ip);
+
+        return $packed !== false && ($prefix === null || (ctype_digit($prefix) && (int) $prefix <= strlen($packed) * 8));
     }
 }

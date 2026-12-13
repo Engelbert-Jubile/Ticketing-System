@@ -23,7 +23,7 @@ const Ziggy = {
   ...(typeof window !== 'undefined' ? { url: window.location.origin, port: window.location.port || null } : {}),
 };
 
-const brandTitle = document.title;
+let brandTitle = document.title;
 const formatDocumentTitle = () => brandTitle;
 
 createInertiaApp({
@@ -94,6 +94,10 @@ createInertiaApp({
     wrapRouteWithLocale();
 
     router.on('navigate', event => {
+      if (event?.detail?.page?.props?.branding?.title) {
+        brandTitle = event.detail.page.props.branding.title;
+        document.title = brandTitle;
+      }
       const newLocale = event?.detail?.page?.props?.locale || detectLocaleFromUrl();
       if (newLocale) {
         i18n.setLocale(newLocale);

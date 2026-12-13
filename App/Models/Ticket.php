@@ -156,6 +156,10 @@ class Ticket extends Model
 
     public static function nextTicketNo(): string
     {
+        $configured = app(\App\Services\WorkItemDefaults::class)->number('ticket', (new static)->getTable());
+        if ($configured !== null) {
+            return $configured;
+        }
         $prefix = 'TCK-'.now()->format('Ymd').'-';
         $last = static::withTrashed()->whereDate('created_at', now()->toDateString())
             ->where('ticket_no', 'like', $prefix.'%')
@@ -183,6 +187,7 @@ class Ticket extends Model
     public function assignedUsers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'ticket_assignees', 'ticket_id', 'user_id')
+            ->using(TicketAssignee::class)
             ->withTimestamps();
     }
 
