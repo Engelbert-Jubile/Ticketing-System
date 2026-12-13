@@ -12,6 +12,7 @@ use App\Support\UserUnitOptions;
 use App\Support\WorkflowStatus;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -24,7 +25,7 @@ class UnitReportsController extends Controller
 
     private const MEMBERS_PAGE = 'members_page';
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         $workspace = $request->query('workspace');
         $model = match ($workspace) {
@@ -56,18 +57,29 @@ class UnitReportsController extends Controller
             $items->whereRaw('1 = 0');
         }
 
-        $counts = WorkflowStatus::countStatuses($items);
-        $units = $allUnitsAllowed
-            ? User::query()->whereNotNull('unit')->where('unit', '<>', '')
-                ->select('unit')->selectRaw('COUNT(*) as total')->groupBy('unit')->pluck('total', 'unit')
-            : collect();
-        $unitOptions = $allUnitsAllowed
-            ? collect([...UserUnitOptions::values(), ...$units->keys(), $unit])->filter()->unique()->sort()->values()
-            : collect();
+        $tablePage = $request->expectsJson() ? $request->header('X-Report-Page') : null;
+        if ($tablePage !== 'items') {
+            $units = $allUnitsAllowed
+                ? User::query()->whereNotNull('unit')->where('unit', '<>', '')
+                    ->select('unit')->selectRaw('COUNT(*) as total')->groupBy('unit')->pluck('total', 'unit')
+                : collect();
+            $unitOptions = $allUnitsAllowed
+                ? collect([...UserUnitOptions::values(), ...$units->keys(), $unit])->filter()->unique()->sort()->values()
+                : collect();
 
-        $breakdown = ($showUnitSummary
-            ? $this->paginateBreakdown($this->unitBreakdown($items, $unitOptions->all(), $units->all()))
-            : $this->memberBreakdown($items, $unit, $workspace))->withQueryString();
+            $breakdown = ($showUnitSummary
+                ? $this->paginateBreakdown($this->unitBreakdown($items, $unitOptions->all(), $units->all()))
+                : $this->memberBreakdown($items, $unit, $workspace))->withQueryString();
+            $breakdownProps = [
+                'breakdown' => $breakdown->items(),
+                'breakdownPagination' => array_diff_key($breakdown->toArray(), ['data' => true]),
+                'usersCount' => $showUnitSummary ? $units->sum() : $breakdown->total(),
+            ];
+
+            if ($tablePage === 'members') {
+                return response()->json($breakdownProps);
+            }
+        }
 
         $q = trim($request->string('q')->toString());
         $status = $request->query('status');
@@ -98,6 +110,10 @@ class UnitReportsController extends Controller
             : collect();
         $recentItems->through(fn ($item) => $this->presentItem($item, $workspace, $number, $request->fullUrl(), $taskAssignees));
 
+        if ($tablePage === 'items') {
+            return response()->json(['items' => $recentItems]);
+        }
+
         return Inertia::render('UnitReports/Index', [
             'reportWorkspace' => $workspace,
             'unitName' => $unit !== '' ? $unit : __($showUnitSummary ? 'Semua Unit' : 'Unit tidak tersedia'),
@@ -105,12 +121,10 @@ class UnitReportsController extends Controller
             'canFilterUnits' => $allUnitsAllowed,
             'unitOptions' => $unitOptions,
             'showUnitSummary' => $showUnitSummary,
-            'usersCount' => $showUnitSummary ? $units->sum() : $breakdown->total(),
-            'statusCounts' => $counts,
+            'statusCounts' => WorkflowStatus::countStatuses($items),
             'statusLabels' => WorkflowStatus::labels(),
             'activity' => $this->monthlyActivity($items, $table.'.created_at'),
-            'breakdown' => $breakdown->items(),
-            'breakdownPagination' => array_diff_key($breakdown->toArray(), ['data' => true]),
+            ...$breakdownProps,
             'items' => $recentItems,
             'filters' => ['q' => $q, 'status' => $status],
         ]);

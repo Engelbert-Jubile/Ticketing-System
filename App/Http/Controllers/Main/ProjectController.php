@@ -23,6 +23,7 @@ use App\Support\WorkflowStatus;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -93,7 +94,7 @@ class ProjectController extends Controller
         ]);
     }
 
-    public function report(Request $request): Response
+    public function report(Request $request): Response|JsonResponse
     {
         $rawStatus = $request->query('status');
         $normalizedStatus = $rawStatus ? WorkflowStatus::normalize($rawStatus) : null;
@@ -117,6 +118,11 @@ class ProjectController extends Controller
 
         $actor = $request->user();
 
+        $projects = $this->projectReportPaginator($queryFilters, $request, $actor);
+        if ($request->expectsJson() && $request->header('X-Report-Page') === 'items') {
+            return response()->json(['items' => $projects]);
+        }
+
         $standaloneSummary = $this->projectReportSummary($queryFilters, $actor);
 
         $statusOptions = collect(WorkflowStatus::all())
@@ -131,7 +137,7 @@ class ProjectController extends Controller
             'filters' => $formFilters,
             'statusOptions' => $statusOptions,
             'summary' => $standaloneSummary,
-            'items' => $this->projectReportPaginator($queryFilters, $request, $actor),
+            'items' => $projects,
         ]);
     }
 

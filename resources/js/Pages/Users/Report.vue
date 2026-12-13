@@ -144,7 +144,7 @@
         </table>
       </div>
 
-      <ReportPagination :pagination="users" :label="$t('nav.userList')" target="report-user-list" />
+      <ReportPagination :pagination="users" :label="$t('nav.userList')" target="report-user-list" table="users" />
     </section>
 
     <Teleport to="body">

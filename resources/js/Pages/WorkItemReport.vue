@@ -39,7 +39,7 @@
       </div>
     </dl>
     <div id="work-item-report-list" class="scroll-mt-[calc(var(--topbar-h,72px)+1rem)] rounded-2xl border bg-white dark:border-slate-700 dark:bg-slate-900">
-      <div :key="items.current_page" class="max-h-[min(55dvh,36rem)] overflow-auto rounded-t-2xl"
+      <div ref="tableScroll" class="max-h-[min(55dvh,36rem)] overflow-auto rounded-t-2xl"
         tabindex="0" role="region" :aria-label="heading">
         <table class="w-full text-left text-sm">
           <thead class="sticky top-0 z-10 bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -160,7 +160,7 @@
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from '../i18n'
 import AppLayout from '../Layouts/AppLayout.vue'
 import ReportPagination from '../Components/ReportPagination.vue'
@@ -188,6 +188,8 @@ const metrics = computed(() => [
 const form = reactive({ q: '', status: '', from: '', to: '', ...props.filters })
 const report = computed(() => props.kind + 's.report')
 const downloadUrl = computed(() => props.reportLinks?.download ?? resolveRoute(report.value + '.download', props.filters))
+const tableScroll = ref(null)
+watch(() => props.items.current_page, () => tableScroll.value?.scrollTo({ top: 0 }), { flush: 'post' })
 const deleteDialog = ref(null)
 const selectedTicket = ref(null)
 const deleteForm = useForm({ deletion_reason: '', from: '' })

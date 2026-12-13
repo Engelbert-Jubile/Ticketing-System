@@ -144,7 +144,7 @@
           </tbody>
         </table>
       </div>
-      <ReportPagination :pagination="breakdownPagination" :label="breakdownTitle" target="unit-breakdown" />
+      <ReportPagination :pagination="breakdownPagination" :label="breakdownTitle" target="unit-breakdown" table="members" />
     </section>
   </div>
 </template>

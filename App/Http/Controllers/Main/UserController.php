@@ -8,6 +8,7 @@ use App\Support\RoleHelpers;
 use App\Support\SecurityPolicy;
 use App\Support\UserUnitOptions;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,7 +19,7 @@ use Spatie\Permission\Models\Role;
 class UserController extends Controller
 {
     /** Tampilkan daftar user. */
-    public function report(Request $request): Response|RedirectResponse
+    public function report(Request $request): Response|JsonResponse|RedirectResponse
     {
         $this->authorize('viewAny', User::class);
 
@@ -52,6 +53,10 @@ class UserController extends Controller
         }
 
         $users->through(fn (User $user) => $this->transformUserSummary($user, $viewer, $request->getRequestUri()));
+
+        if ($request->expectsJson() && $request->header('X-Report-Page') === 'users') {
+            return response()->json(['users' => $users]);
+        }
 
         $roleOptions = Role::query()
             ->select(['name'])

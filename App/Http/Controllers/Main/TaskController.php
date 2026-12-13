@@ -22,6 +22,7 @@ use App\Support\WorkflowStatus;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -68,15 +69,18 @@ final class TaskController extends Controller
         ]);
     }
 
-    public function report(Request $request): Response
+    public function report(Request $request): Response|JsonResponse
     {
         $filters = $this->resolveTaskReportFilters($request);
         $hasDueDateColumn = Schema::hasColumn('tasks', 'due_date');
         $actor = $request->user();
 
-        $standaloneSummary = $this->taskReportSummary($filters, $hasDueDateColumn, $actor);
-
         $standaloneTasks = $this->taskReportPaginator($filters, $hasDueDateColumn, $request, $actor);
+        if ($request->expectsJson() && $request->header('X-Report-Page') === 'items') {
+            return response()->json(['items' => $standaloneTasks]);
+        }
+
+        $standaloneSummary = $this->taskReportSummary($filters, $hasDueDateColumn, $actor);
 
         $statusOptions = collect(TaskStatus::values())
             ->map(fn (string $value) => [

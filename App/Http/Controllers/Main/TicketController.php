@@ -878,6 +878,11 @@ class TicketController extends Controller
         $reportRoute = $archived ? 'tickets.report.deleted' : 'tickets.report';
         $this->closeExpiredForReport($filters, $actor);
 
+        $tickets = $this->ticketReportPaginator($filters, $request, $actor);
+        if ($request->expectsJson() && $request->header('X-Report-Page') === 'items') {
+            return response()->json(['items' => $tickets]);
+        }
+
         $statusOptions = collect($this->statuses())
             ->map(fn (string $status) => [
                 'value' => $status,
@@ -887,7 +892,6 @@ class TicketController extends Controller
             ->all();
 
         $summary = $this->ticketReportSummary($filters, $actor);
-        $tickets = $this->ticketReportPaginator($filters, $request, $actor);
 
         return Inertia::render('WorkItemReport', [
             'kind' => 'ticket',
