@@ -23,7 +23,10 @@
     <div id="work-filters" v-show="!personal || showFilters" class="space-y-3">
     <form @submit.prevent="apply" class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-4">
       <label class="text-sm">{{ $t("Kata kunci") }}<input v-model="form.query" maxlength="150" type="search" :placeholder="$t(&quot;Nomor atau judul pekerjaan&quot;)" class="mt-1 w-full rounded-lg border-slate-300 dark:border-slate-600 dark:bg-slate-800" /></label>
-      <label class="text-sm">{{ $t("Jenis") }}<select v-model="form.type" :disabled="Boolean(endpoint)" class="mt-1 w-full rounded-lg border-slate-300 dark:border-slate-600 dark:bg-slate-800"><option value="">{{ $t("Semua jenis") }}</option><option value="ticket">{{ $t("Ticket") }}</option><option value="task">{{ $t("Task") }}</option><option value="project">{{ $t("Project") }}</option></select></label>
+      <div class="text-sm">
+        <label for="work-type">{{ $t('Jenis') }}</label>
+        <WorkflowSelect id="work-type" v-model="form.type" :options="typeOptions" :aria-label="$t('Jenis')" :disabled="Boolean(endpoint)" class="mt-1" />
+      </div>
       <div class="text-sm"><label for="work-status">Status</label><WorkflowSelect id="work-status" v-model="form.status" :options="statusOptions" aria-label="Status" :disabled="loading" class="mt-1" /></div>
       <div class="flex items-end gap-2"><button type="submit" :disabled="loading" class="btn-filter-apply disabled:opacity-50">{{ loading ? $t("Memuat…") : $t("Terapkan") }}</button><button type="button" @click="reset" class="rounded-lg border border-slate-300 px-4 py-2 dark:border-slate-600">{{ $t("Reset") }}</button></div>
     </form>
@@ -76,6 +79,12 @@ const sortLabel = computed(() => {
 })
 const clean = f => ({ query: f?.query || '', type: f?.type || '', status: f?.status || '', view: f?.view || 'mine' })
 const form = reactive(clean(props.filters))
+const typeOptions = computed(() => [
+  { value: '', label: uiText('Semua jenis') },
+  { value: 'ticket', label: uiText('Ticket') },
+  { value: 'task', label: uiText('Task') },
+  { value: 'project', label: uiText('Project') },
+])
 const statusOptions = computed(() => [
   { value: '', label: props.personal ? uiText('Semua yang aktif') : props.endpoint ? uiText('Dikerjakan / konfirmasi') : uiText('Semua status') },
   ...Object.entries(props.statuses || {}).map(([value, label]) => ({ value, label })),
