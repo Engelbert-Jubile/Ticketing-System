@@ -33,7 +33,7 @@
       <span role="status">{{ savedMessage }}</span>
     </div>
     </div>
-    <p class="text-sm text-slate-500 dark:text-slate-400" role="status">{{ results.total }} {{ personal ? $t("pekerjaan") : 'hasil' }} {{ $t("· Diurutkan berdasarkan deadline terdekat") }}</p>
+    <p class="text-sm text-slate-500 dark:text-slate-400" role="status">{{ results.total }} {{ personal ? $t("pekerjaan") : $t("hasil") }} {{ $t(!personal && !endpoint && filters?.query ? '· Diurutkan berdasarkan relevansi' : '· Diurutkan berdasarkan deadline terdekat') }}</p>
     <section v-if="!results.data.length" class="rounded-2xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-600">
       <h2 class="font-semibold">{{ $t("Tidak ada pekerjaan untuk filter ini") }}</h2><p class="mt-2 text-sm text-slate-500">{{ $t("Ubah kata kunci atau reset filter untuk melihat hasil lainnya.") }}</p>
     </section>

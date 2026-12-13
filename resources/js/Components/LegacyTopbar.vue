@@ -256,20 +256,8 @@
         </div>
       </div>
 
-      <div v-if="!portalMode" class="topbar__search order-3 flex w-full flex-1 min-w-0 justify-center md:order-2 md:w-auto" role="search">
-        <form class="topbar-search max-w-md md:max-w-xl lg:max-w-2xl" role="search" @submit.prevent="submitSearch">
-          <span class="material-icons topbar-search__icon">search</span>
-          <input
-            v-model.trim="search"
-            class="topbar-search__input"
-            name="search"
-            id="topbar-search"
-            type="search"
-            :placeholder="t('topbar.searchPlaceholder')"
-            :aria-label="t('topbar.searchPlaceholder')"
-            autocomplete="off"
-          />
-        </form>
+      <div v-if="!portalMode" class="topbar__search order-3 flex w-full flex-1 min-w-0 justify-center md:order-2 md:w-auto">
+        <HeaderSearch :initial-search="initialSearch" :scope="searchScope" :url="searchUrl" />
       </div>
     </div>
   </nav>
@@ -283,6 +271,7 @@ import { Link } from '@inertiajs/vue3'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from '../i18n'
 import ProfileAvatar from './ProfileAvatar.vue'
+import HeaderSearch from './HeaderSearch.vue'
 
 const props = defineProps({
   notificationBusy: { type: Boolean, default: false },
@@ -310,6 +299,8 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  searchScope: { type: String, default: '' },
+  searchUrl: { type: String, required: true },
   sidebarOpen: {
     type: Boolean,
     default: false,
@@ -340,7 +331,6 @@ const emit = defineEmits([
   'update-locale',
   'update-header-color',
   'update-appearance',
-  'search',
   'mark-all-notifications',
   'mark-notification',
   'delete-notification',
@@ -351,7 +341,6 @@ const emit = defineEmits([
 
 const { t, locale } = useI18n()
 
-const search = ref(props.initialSearch)
 const topbarRef = ref(null)
 const notificationsOpen = ref(false)
 const accountOpen = ref(false)
@@ -450,10 +439,6 @@ const changeHeaderColor = event => {
 
 const resetHeaderColor = () => {
   emit('update-header-color', null)
-}
-
-const submitSearch = () => {
-  emit('search', search.value)
 }
 
 const openNotification = (event, item) => {
@@ -555,13 +540,6 @@ onBeforeUnmount(() => {
   }
 })
 
-watch(
-  () => props.initialSearch,
-  value => {
-    search.value = value
-  }
-)
-
 watch([notificationsOpen, accountOpen, colorPickerOpen], () => {
   nextTick(scheduleTopbarHeightUpdate)
 })
@@ -578,11 +556,6 @@ watch(() => props.themeBusy, async busy => {
   if (document.activeElement === document.body) appearancePanelRef.value?.querySelector('input[type="radio"]:checked')?.focus()
 })
 
-defineExpose({
-  setSearch(value) {
-    search.value = value
-  },
-})
 </script>
 
 <style scoped>
@@ -696,10 +669,7 @@ defineExpose({
 .topbar__welcome .welcome,
 .topbar__welcome .name,
 .topbar-icon-btn,
-.topbar__search,
-.topbar-search,
-.topbar-search input,
-.topbar-search__icon {
+.topbar__search {
   color: inherit;
 }
 
@@ -832,82 +802,6 @@ defineExpose({
   width: 100%;
   display: flex;
   justify-content: center;
-}
-
-.topbar-search {
-  position: relative;
-  width: 100%;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  border-radius: 999px;
-  padding: 0.65rem 0.95rem;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-  box-sizing: border-box;
-}
-
-@media (min-width: 768px) {
-  .topbar-search {
-    padding: 0.7rem 1.25rem;
-  }
-}
-
-.topbar-search:focus-within {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.35);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22);
-}
-
-.topbar-search__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.15rem;
-  color: rgba(255, 255, 255, 0.86);
-  flex: 0 0 auto;
-}
-
-.topbar-search__input {
-  flex: 1 1 auto;
-  min-width: 0;
-  background: transparent;
-  border: none;
-  color: #ffffff;
-  font-size: 0.95rem;
-  line-height: 1.35;
-  padding: 0;
-}
-
-.topbar-search__input::placeholder {
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.topbar-search__input:focus {
-  outline: none;
-}
-
-.dark .topbar-search__input,
-.dark .topbar-search__input:focus {
-  appearance: none;
-  background: transparent !important;
-  border: 0 !important;
-  color: #ffffff !important;
-  box-shadow: none !important;
-}
-
-.dark .topbar-search__input::placeholder {
-  color: rgba(255, 255, 255, 0.72) !important;
-}
-
-.dark .topbar-search__input:-webkit-autofill,
-.dark .topbar-search__input:-webkit-autofill:hover,
-.dark .topbar-search__input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #ffffff;
-  -webkit-box-shadow: 0 0 0 1000px transparent inset !important;
-  transition: background-color 9999s ease-out;
 }
 
 .topbar-icon-btn {

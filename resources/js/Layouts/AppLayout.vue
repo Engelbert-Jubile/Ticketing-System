@@ -13,6 +13,8 @@
       :notification-busy="notificationBusy"
       :notification-error="notificationError"
       :initial-search="searchQuery"
+      :search-scope="searchScope"
+      :search-url="resolveRoute('search', { locale: activeLocale }, false)"
       :sidebar-open="sidebarOpen"
       :brand-url="portalUrl || resolveRouteName('dashboard')"
       :brand-label="t(portalUrl ? 'portal.title' : 'nav.dashboard')"
@@ -30,7 +32,6 @@
       @toggle-theme="toggleTheme"
       @update-appearance="setAppearance"
       @update-header-color="updateHeaderColor"
-      @search="performSearch"
       @mark-all-notifications="markAllNotifications"
       @mark-notification="markNotification"
       @delete-notification="deleteNotification"
@@ -344,13 +345,10 @@ watch([() => authUser.value?.id, workspaceOnPage], ([userId, workspace], [previo
   } catch (_) {}
 }, { immediate: true })
 
-const searchQuery = computed(() => {
-  const url = inertiaUrl.value ?? ''
-  const [, queryString] = url.split('?')
-  if (!queryString) return ''
-  const params = new URLSearchParams(queryString)
-  return params.get('query') ?? ''
-})
+const searchQuery = computed(() => currentPath.value === '/search' ? (page.props.filters?.query ?? '') : '')
+const searchScope = computed(() => currentPath.value === '/search'
+  ? (page.props.filters?.type ?? '')
+  : (workspaceOnPage.value ?? sidebarWorkspace.value ?? '').slice(0, -1))
 
 const sidebarOpen = ref(false)
 const sidebarLocked = ref(false)
@@ -712,11 +710,6 @@ const initBreakpoint = () => {
 const cleanupBreakpoint = () => {
   if (!mediaQuery) return
   mediaQuery.removeEventListener ? mediaQuery.removeEventListener('change', handleBreakpoint) : mediaQuery.removeListener(handleBreakpoint)
-}
-
-const performSearch = query => {
-  const params = query ? { query } : {}
-  router.get(resolveRouteName('search'), params, { preserveState: true })
 }
 
 const notificationVisit = async (method, name, params = {}) => {

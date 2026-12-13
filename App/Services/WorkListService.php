@@ -8,15 +8,39 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Support\UnitVisibility;
 use App\Support\WorkflowStatus;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class WorkListService
 {
-    public function fetch(User $viewer, array $filters, bool $personal = false)
+    public function fetch(User $viewer, array $filters, bool $personal = false, bool $ranked = false)
+    {
+        return $this->query($viewer, $filters, $personal, $ranked)
+            ->paginate(20)->withQueryString()->through(fn ($row) => $this->present($row, $filters['active_work'] ?? false));
+    }
+
+    public function suggest(User $viewer, array $filters): Collection
+    {
+        if ($this->terms(trim($filters['query'] ?? '')) === []) {
+            return collect();
+        }
+
+        return $this->query($viewer, $filters, false, true)->limit(7)->get()->map(function ($row) {
+            $item = $this->present($row, false);
+
+            return collect($item)->only(['id', 'type', 'number', 'title', 'status', 'status_label', 'url'])->all();
+        });
+    }
+
+    private function query(User $viewer, array $filters, bool $personal, bool $ranked): QueryBuilder
     {
         $queries = [];
         $includeDescription = $filters['active_work'] ?? false;
+        $keyword = trim($filters['query'] ?? '');
+        $terms = $ranked ? $this->terms($keyword) : [];
         foreach (['ticket', 'task', 'project'] as $type) {
             if (($filters['type'] ?? '') && $filters['type'] !== $type) {
                 continue;
@@ -42,9 +66,8 @@ class WorkListService
                 }
             }
             $number = $type.'_no';
-            $q = trim($filters['query'] ?? '');
-            if ($q !== '') {
-                $query->where(fn ($b) => $b->where($number, 'like', '%'.$q.'%')->orWhere('title', 'like', '%'.$q.'%')->orWhere('description', 'like', '%'.$q.'%'));
+            if ($keyword !== '' && ! $ranked) {
+                $query->where(fn ($b) => $b->where($number, 'like', '%'.$keyword.'%')->orWhere('title', 'like', '%'.$keyword.'%')->orWhere('description', 'like', '%'.$keyword.'%'));
             }
             if ($filters['status'] ?? '') {
                 $filterStatuses(WorkflowStatus::equivalents($filters['status']));
@@ -90,6 +113,11 @@ class WorkListService
             if ($includeDescription) {
                 $query->addSelect('description');
             }
+            if ($terms !== []) {
+                $this->addSearchScore($query, $number, $terms);
+            } elseif ($ranked && $keyword !== '') {
+                $query->whereRaw('1 = 0');
+            }
             $queries[] = $query->toBase();
         }
         $union = array_shift($queries);
@@ -97,26 +125,86 @@ class WorkListService
             $union->unionAll($query);
         }
 
-        return DB::query()->fromSub($union, 'work_items')
-            ->orderByRaw('CASE WHEN due_at IS NULL THEN 1 ELSE 0 END')->orderBy('due_at')
-            ->orderByDesc('updated_at')->orderBy('type')->orderBy('id')
-            ->paginate(20)->withQueryString()->through(function ($row) use ($includeDescription) {
-                $row->status = WorkflowStatus::normalize($row->status);
-                $row->status_label = WorkflowStatus::label($row->status);
-                if ($includeDescription) {
-                    $row->description = strip_tags((string) $row->description);
-                    $row->updated_diff = $row->updated_at ? \Illuminate\Support\Carbon::parse($row->updated_at)->diffForHumans() : null;
-                }
-                $locale = app()->getLocale();
-                $row->url = match ($row->type) {
-                    'task' => $row->slug ? route('tasks.show', ['locale' => $locale, 'taskSlug' => $row->slug]) : route('tasks.show.legacy', ['locale' => $locale, 'task' => $row->id]),
-                    'project' => $row->slug ? route('projects.show', ['locale' => $locale, 'project' => $row->slug]) : route('projects.show.legacy', ['locale' => $locale, 'project' => $row->id]),
-                    default => route('tickets.show', ['locale' => $locale, 'ticket' => $row->id]),
-                };
-                $row->overdue = $row->due_at && $row->due_at < now()->toDateTimeString() && ! in_array($row->status, [WorkflowStatus::DONE, WorkflowStatus::CANCELLED], true);
-                $row->due_at = $row->due_at ? \Illuminate\Support\Carbon::parse($row->due_at)->toIso8601String() : null;
+        $items = DB::query()->fromSub($union, 'work_items');
+        if ($terms !== []) {
+            $items->where('search_score', '>', 0)->orderByDesc('search_score');
+        }
 
-                return $row;
-            });
+        return $items
+            ->orderByRaw('CASE WHEN due_at IS NULL THEN 1 ELSE 0 END')->orderBy('due_at')
+            ->orderByDesc('updated_at')->orderBy('type')->orderBy('id');
+    }
+
+    private function terms(string $query): array
+    {
+        preg_match_all('/[\pL\pN]+/u', mb_strtolower($query), $matches);
+
+        return array_slice($matches[0] ?? [], 0, 8);
+    }
+
+    private function addSearchScore(Builder $query, string $number, array $terms): void
+    {
+        $title = 'LOWER(title)';
+        $code = "REPLACE(REPLACE(LOWER({$number}), '-', ''), ' ', '')";
+        $phrase = implode(' ', $terms);
+        $identifier = implode('', $terms);
+        $scores = ["CASE WHEN {$code} = ? THEN 150 WHEN {$title} = ? THEN 120 WHEN {$code} LIKE ? THEN 55 WHEN {$title} LIKE ? THEN 35 ELSE 0 END"];
+        $bindings = [$identifier, $phrase, '%'.$identifier.'%', '%'.$phrase.'%'];
+
+        foreach (array_unique($terms) as $term) {
+            $contains = '%'.$term.'%';
+            $similar = $this->similarPatterns($term);
+            $fuzzy = $similar ? ' WHEN ('.implode(' OR ', array_fill(0, count($similar), "{$title} LIKE ?")).') THEN 4' : '';
+            $scores[] = "CASE WHEN {$title} LIKE ? THEN 22 WHEN {$title} LIKE ? THEN 18 WHEN {$code} LIKE ? THEN 14 WHEN LOWER(description) LIKE ? THEN 7{$fuzzy} ELSE 0 END";
+            array_push($bindings, $term.'%', $contains, $contains, $contains, ...$similar);
+        }
+
+        $query->selectRaw('('.implode(' + ', $scores).') AS search_score', $bindings);
+    }
+
+    private function similarPatterns(string $term): array
+    {
+        $letters = mb_str_split($term);
+        $length = count($letters);
+        if ($length < 4 || $length > 16 || ! preg_match('/^\pL+$/u', $term)) {
+            return [];
+        }
+
+        $patterns = [];
+        for ($i = 0; $i < $length; $i++) {
+            $prefix = implode('', array_slice($letters, 0, $i));
+            $suffix = implode('', array_slice($letters, $i + 1));
+            $patterns[] = '%'.$prefix.'_'.$suffix.'%';
+            if ($length >= 5) {
+                $patterns[] = '%'.$prefix.$suffix.'%';
+            }
+            if ($i + 1 < $length) {
+                $patterns[] = '%'.$prefix.$letters[$i].'_'.$suffix.'%';
+                $patterns[] = '%'.$prefix.$letters[$i + 1].$letters[$i].implode('', array_slice($letters, $i + 2)).'%';
+            }
+        }
+
+        return array_values(array_unique($patterns));
+    }
+
+    private function present(object $row, bool $includeDescription): object
+    {
+        unset($row->search_score);
+        $row->status = WorkflowStatus::normalize($row->status);
+        $row->status_label = WorkflowStatus::label($row->status);
+        if ($includeDescription) {
+            $row->description = strip_tags((string) $row->description);
+            $row->updated_diff = $row->updated_at ? \Illuminate\Support\Carbon::parse($row->updated_at)->diffForHumans() : null;
+        }
+        $locale = app()->getLocale();
+        $row->url = match ($row->type) {
+            'task' => $row->slug ? route('tasks.show', ['locale' => $locale, 'taskSlug' => $row->slug]) : route('tasks.show.legacy', ['locale' => $locale, 'task' => $row->id]),
+            'project' => $row->slug ? route('projects.show', ['locale' => $locale, 'project' => $row->slug]) : route('projects.show.legacy', ['locale' => $locale, 'project' => $row->id]),
+            default => route('tickets.show', ['locale' => $locale, 'ticket' => $row->id]),
+        };
+        $row->overdue = $row->due_at && $row->due_at < now()->toDateTimeString() && ! in_array($row->status, [WorkflowStatus::DONE, WorkflowStatus::CANCELLED], true);
+        $row->due_at = $row->due_at ? \Illuminate\Support\Carbon::parse($row->due_at)->toIso8601String() : null;
+
+        return $row;
     }
 }
