@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>{{ config('app.browser_title') }}</title>
-  @vite('resources/css/app.css')
+  @vite(['resources/css/app.css', 'resources/js/smooth-scroll.js'])
     @include('partials.browser-icons')
 </head>
 <body class="bg-gray-50 flex items-center justify-center min-h-screen">

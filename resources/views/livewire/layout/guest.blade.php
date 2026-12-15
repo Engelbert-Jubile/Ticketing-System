@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ config('app.browser_title') }}</title>
 
-    @vite(['resources/css/app.css'])
+    @vite(['resources/css/app.css', 'resources/js/smooth-scroll.js'])
     @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
     @include('partials.browser-icons')
 </head>

@@ -1,4 +1,5 @@
 import './bootstrap';
+import './smooth-scroll';
 import './attachmentPreview';
 import '../css/app.css';
 import '../css/header.css';

@@ -27,3 +27,4 @@
     window.addEventListener('pageshow', applyPublicTheme);
   })();
 </script>
+@vite('resources/js/smooth-scroll.js')
