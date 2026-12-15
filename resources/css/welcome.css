@@ -417,8 +417,33 @@ input.welcome-field::-ms-clear {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    ::view-transition-group(root) {
+        animation: none;
+    }
+
+    ::view-transition-old(root) {
+        z-index: 1;
+        mix-blend-mode: normal;
+        animation: welcome-slide-out 320ms ease-in-out both;
+    }
+
+    ::view-transition-new(root) {
+        mix-blend-mode: normal;
+        animation: none;
+    }
+
     .welcome-panel {
-        animation: welcome-slide-in 360ms var(--ease-smooth);
+        transition: transform 360ms var(--ease-smooth);
+    }
+
+    @starting-style {
+        .welcome-panel {
+            transform: translateY(0.375rem);
+        }
+    }
+
+    :root:active-view-transition .welcome-panel {
+        transition: none;
     }
 
     .welcome-action {
@@ -443,9 +468,9 @@ input.welcome-field::-ms-clear {
     }
 }
 
-@keyframes welcome-slide-in {
-    from { transform: translateY(0.375rem); }
-    to { transform: translateY(0); }
+@keyframes welcome-slide-out {
+    from { opacity: 1; transform: translateY(0); }
+    to { opacity: 0; transform: translateY(-0.375rem); }
 }
 
 @keyframes welcome-login-progress {

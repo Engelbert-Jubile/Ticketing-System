@@ -1,3 +1,14 @@
+@if (request()->routeIs('home', 'welcome', 'login', 'register'))
+  <style nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
+    @verbatim
+    @media (prefers-reduced-motion: no-preference) {
+      @view-transition {
+        navigation: auto;
+      }
+    }
+    @endverbatim
+  </style>
+@endif
 <script nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
   (function () {
     // Public pages always use the default light appearance.
