@@ -418,7 +418,7 @@ input.welcome-field::-ms-clear {
 
 @media (prefers-reduced-motion: no-preference) {
     .welcome-panel {
-        animation: welcome-fade-in 320ms ease-in-out;
+        animation: welcome-slide-in 360ms var(--ease-smooth);
     }
 
     .welcome-action {
@@ -441,6 +441,11 @@ input.welcome-field::-ms-clear {
         margin-inline: 0;
         animation: welcome-login-progress 1.25s ease-in-out infinite;
     }
+}
+
+@keyframes welcome-slide-in {
+    from { transform: translateY(0.375rem); }
+    to { transform: translateY(0); }
 }
 
 @keyframes welcome-login-progress {
