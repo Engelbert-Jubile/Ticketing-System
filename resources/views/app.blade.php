@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @include('partials.theme-bootstrap')
+    @if (request()->routeIs('portal'))
+      <style nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
+        @verbatim
+        @media (prefers-reduced-motion: no-preference) {
+          @view-transition {
+            navigation: auto;
+          }
+        }
+        @endverbatim
+      </style>
+    @endif
     <title inertia>{{ \App\Support\Branding::name().' - '.\App\Support\Branding::TAGLINE }}</title>
     <meta name="application-name" content="TICKME!">
     <meta name="apple-mobile-web-app-title" content="TICKME!">

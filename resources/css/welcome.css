@@ -417,21 +417,6 @@ input.welcome-field::-ms-clear {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    ::view-transition-group(root) {
-        animation: none;
-    }
-
-    ::view-transition-old(root) {
-        z-index: 1;
-        mix-blend-mode: normal;
-        animation: welcome-slide-out 320ms ease-in-out both;
-    }
-
-    ::view-transition-new(root) {
-        mix-blend-mode: normal;
-        animation: none;
-    }
-
     .welcome-panel {
         transition: transform 360ms var(--ease-smooth);
     }
@@ -458,29 +443,53 @@ input.welcome-field::-ms-clear {
         transform: translateX(0.1875rem);
     }
 
-    .welcome-login-progress[open] {
-        animation: welcome-fade-in 180ms ease-out;
+    .welcome-login-progress {
+        opacity: 0;
+        transform: translateY(-0.375rem);
+        transition: opacity 320ms ease-in-out, transform 320ms ease-in-out,
+            display 320ms allow-discrete, overlay 320ms allow-discrete;
     }
 
-    .welcome-login-progress[open] .welcome-login-progress__track::after {
+    .welcome-login-progress[open] {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    .welcome-login-progress::backdrop {
+        opacity: 0;
+        transition: opacity 320ms ease-in-out, display 320ms allow-discrete,
+            overlay 320ms allow-discrete;
+    }
+
+    .welcome-login-progress[open]::backdrop {
+        opacity: 1;
+    }
+
+    .welcome-login-progress:not([open]),
+    .welcome-login-progress:not([open])::backdrop {
+        pointer-events: none;
+    }
+
+    @starting-style {
+        .welcome-login-progress[open] {
+            opacity: 0.65;
+            transform: translateY(0.375rem);
+        }
+
+        .welcome-login-progress[open]::backdrop {
+            opacity: 0;
+        }
+    }
+
+    .welcome-login-progress__track::after {
         margin-inline: 0;
         animation: welcome-login-progress 1.25s ease-in-out infinite;
     }
 }
 
-@keyframes welcome-slide-out {
-    from { opacity: 1; transform: translateY(0); }
-    to { opacity: 0; transform: translateY(-0.375rem); }
-}
-
 @keyframes welcome-login-progress {
     from { transform: translateX(-100%); }
     to { transform: translateX(280%); }
-}
-
-@keyframes welcome-fade-in {
-    from { opacity: 0.65; }
-    to { opacity: 1; }
 }
 
 @media (max-width: 46rem) {

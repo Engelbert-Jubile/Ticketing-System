@@ -19,6 +19,7 @@
         v-for="workspace in cards"
         :key="workspace.key"
         :href="workspace.href"
+        :view-transition="animateWorkspaceNavigation"
         class="portal-card"
         :class="`portal-card--${workspace.key}`"
       >
@@ -50,6 +51,13 @@ import resolveRoute from '../utils/resolveRoute'
 
 const page = usePage()
 const { t } = useI18n()
+
+function animateWorkspaceNavigation(transition) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    transition.skipTransition()
+  }
+}
+
 const greeting = computed(() => {
   const user = page.props.auth?.user
   const name = user?.display_name || user?.name || user?.username
