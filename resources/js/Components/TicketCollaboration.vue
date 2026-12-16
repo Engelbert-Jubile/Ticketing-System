@@ -8,7 +8,7 @@
     </button>
 
     <Transition name="ticket-drawer">
-      <aside v-show="isOpen" id="ticket-collaboration" aria-labelledby="ticket-collaboration-title" :inert="!isOpen"
+      <aside v-show="isOpen" ref="drawer" id="ticket-collaboration" aria-labelledby="ticket-collaboration-title" :inert="!isOpen"
         class="ticket-drawer fixed bottom-0 right-0 z-[35] flex min-h-0 w-full flex-col overflow-hidden border-l border-slate-200 bg-white text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:w-[28rem]"
         @keydown.esc="closeDrawer">
         <header class="shrink-0 space-y-2 border-b border-slate-200 bg-teal-50/80 px-3 py-3 dark:border-slate-700 dark:bg-teal-950/60">
@@ -175,6 +175,7 @@ const allMention = 'all'
 const refreshInterval = 4000
 const pane = ref('messages')
 const trigger = ref(null)
+const drawer = ref(null)
 const closeButton = ref(null)
 const thread = ref(null)
 const composer = ref(null)
@@ -230,12 +231,22 @@ async function openDrawer(event) {
   load({ scrollToLatest: true })
 }
 
-function closeDrawer(event) {
+function closeDrawer(event, restoreFocus = true) {
   if (event?.defaultPrevented) return
-  const focusTarget = opener?.isConnected ? opener : trigger.value
-  focusTarget?.focus({ preventScroll: true })
+  if (restoreFocus) {
+    const focusTarget = opener?.isConnected ? opener : trigger.value
+    focusTarget?.focus({ preventScroll: true })
+  }
   isOpen.value = false
   mention.value = null
+}
+
+function closeOnOutsideClick(event) {
+  const target = event.target
+  if (!isOpen.value || !(target instanceof Element) || drawer.value?.contains(target)
+    || target.closest('[aria-controls="ticket-collaboration"]')) return
+
+  closeDrawer(event, false)
 }
 
 function toggleDrawer(event) {
@@ -423,10 +434,12 @@ watch(() => props.openOnLoad, open => { if (open) openDrawer() })
 onMounted(() => {
   if (props.openOnLoad) openDrawer()
   refreshTimer = window.setInterval(syncNewMessages, refreshInterval)
+  document.addEventListener('click', closeOnOutsideClick, true)
   document.addEventListener('visibilitychange', syncNewMessages)
 })
 onBeforeUnmount(() => {
   window.clearInterval(refreshTimer)
+  document.removeEventListener('click', closeOnOutsideClick, true)
   document.removeEventListener('visibilitychange', syncNewMessages)
   requests.abort()
 })
