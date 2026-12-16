@@ -47,6 +47,7 @@ beforeEach(function () {
         $table->string('ticket_no')->nullable();
         $table->string('title');
         $table->text('description')->nullable();
+        $table->string('reason')->nullable();
         $table->string('priority')->default('medium');
         $table->date('due_date')->nullable();
         $table->date('finish_date')->nullable();
@@ -66,6 +67,7 @@ beforeEach(function () {
     });
     (require database_path('migrations/2026_12_01_000000_add_review_required_to_tickets_table.php'))->up();
     (require database_path('migrations/2026_12_08_000000_add_deletion_details_to_tickets_table.php'))->up();
+    (require database_path('migrations/2026_12_08_000001_add_closed_without_work_to_tickets_table.php'))->up();
     Schema::create('tasks', function ($table) {
         $table->id();
         $table->uuid('uuid')->nullable()->unique();
@@ -400,6 +402,10 @@ test('deleted tickets require a reason and remain visible in the report archive 
         ->assertJsonPath('props.ticket.attachments.0.name', 'keep.txt');
     $this->getJson($collaborationUrl)->assertOk()->assertJsonPath('read_only', true)
         ->assertJsonPath('messages.data.0.body', 'Kept in history');
+    $this->get(route('tickets.edit', $params + ['collaboration' => 1]), $headers)->assertOk()
+        ->assertJsonPath('component', 'Tickets/Edit')
+        ->assertJsonPath('props.meta.collaborationOnly', true)
+        ->assertJsonPath('props.meta.openCollaboration', true);
     $this->get(route('tickets.edit', $params))->assertNotFound();
     $this->putJson(route('tickets.update', $params), ['title' => 'Changed'])->assertNotFound();
     $this->deleteJson($deleteUrl, ['deletion_reason' => 'Second attempt'])->assertNotFound();
@@ -1288,6 +1294,75 @@ test('anonymous reviews expose private details across users only to superadmins'
             ->assertDontSee($review['comment'])->assertDontSee('Quick response');
         $this->actingAs($superadmin)->get($url)->assertOk()->assertSee($review['comment'])->assertSee('Quick response');
     }
+});
+
+test('ticket collaboration only suggests and notifies the requester and selected receivers', function () {
+    (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
+    $requester = workflowUserWithRole('user', ['username' => 'requester', 'unit' => 'IT']);
+    $receiver = workflowUserWithRole('user', ['username' => 'receiver', 'unit' => 'Finance']);
+    $colleague = workflowUserWithRole('user', ['username' => 'colleague', 'unit' => 'IT']);
+    $ticket = Ticket::create(['title' => 'Shared ticket', 'status' => 'new', 'requester_id' => $requester->id]);
+    $ticket->assignedUsers()->attach($receiver);
+    $params = ['locale' => 'en', 'ticket' => $ticket->id];
+    $chat = route('tickets.collaboration', $params + ['section' => 'chat']);
+    $message = route('tickets.messages.store', $params);
+
+    $this->actingAs($requester)->getJson($chat)->assertOk()
+        ->assertJsonCount(1, 'mentionable')->assertJsonPath('mentionable.0.username', 'receiver');
+    $this->postJson($message, ['body' => 'Email alias@receiver. Can @receiver help @colleague?', 'internal' => false])->assertCreated();
+    expect($receiver->notifications()->count())->toBe(1);
+    expect($colleague->notifications()->count())->toBe(0);
+
+    $this->actingAs($colleague)->getJson($chat)->assertOk()->assertJsonCount(0, 'mentionable');
+    $this->postJson($message, ['body' => '@requester @receiver', 'internal' => false])->assertCreated();
+    expect($receiver->notifications()->count())->toBe(1);
+    expect($requester->notifications()->count())->toBe(0);
+
+    $this->actingAs($receiver)->getJson($chat)->assertOk()
+        ->assertJsonCount(1, 'mentionable')->assertJsonPath('mentionable.0.username', 'requester')
+        ->assertJsonPath('mentionable.0.can_read_internal', false);
+    $this->postJson($message, ['body' => 'Internal for @requester.', 'internal' => true])->assertCreated();
+    expect($requester->notifications()->count())->toBe(0);
+    $this->postJson($message, ['body' => 'Confirmed, @requester.', 'internal' => false])->assertCreated();
+    expect($requester->notifications()->count())->toBe(1);
+
+    $this->actingAs($requester)->getJson(route('notifications.index', ['locale' => 'en']))->assertOk()
+        ->assertJsonPath('notifications.items.0.url', route('tickets.edit', $params + ['collaboration' => 1], false));
+    $this->getJson($chat)->assertOk()->assertJsonCount(3, 'messages.data')->assertJsonMissing(['body' => 'Internal for @requester.']);
+
+    $lastActivity = time() - 60;
+    $this->withSession(['last_activity' => $lastActivity])
+        ->getJson($chat, ['X-Background-Poll' => '1'])->assertOk()->assertSessionHas('last_activity', $lastActivity);
+});
+
+test('ticket forms require an explicit priority on creation and use date-only deadlines', function () {
+    (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
+    (require database_path('migrations/2026_11_30_000001_add_ticket_deadline_and_confirmation_history.php'))->up();
+    $this->travelTo(now()->setTime(10, 30));
+    $requester = workflowUserWithRole('user');
+    $ticket = Ticket::create([
+        'title' => 'Existing deadline', 'status' => 'new', 'requester_id' => $requester->id, 'due_at' => now()->addDay(),
+    ]);
+    $this->actingAs($requester);
+    $params = ['locale' => 'en', 'ticket' => $ticket->id];
+    $headers = workflowInertiaHeaders();
+
+    $this->get(route('tickets.create', ['locale' => 'en']), $headers)->assertOk()
+        ->assertJsonMissingPath('props.defaults.priority')
+        ->assertJsonPath('props.defaults.due_at', now()->addDay()->toDateString());
+    $this->postJson(route('tickets.store', ['locale' => 'en']), [
+        'title' => 'Missing priority',
+        'submission_token' => (string) \Illuminate\Support\Str::uuid(),
+    ])->assertUnprocessable()->assertJsonValidationErrors('priority');
+
+    $this->get(route('tickets.edit', $params), $headers)->assertOk()
+        ->assertJsonPath('props.ticket.due_at', now()->addDay()->toDateString());
+    $this->put(route('tickets.update', $params), ['reason' => 'Details only'])->assertRedirect();
+    expect($ticket->fresh()->deadline()->format('H:i:s'))->toBe('10:30:00');
+
+    $day = now()->addDays(2)->toDateString();
+    $this->put(route('tickets.update', $params), ['due_at' => $day])->assertRedirect();
+    expect($ticket->fresh()->deadline()->format('Y-m-d H:i:s'))->toBe($day.' 23:59:59');
 });
 
 test('workflow rejection sends confirmation to revision and records the requester reason', function () {

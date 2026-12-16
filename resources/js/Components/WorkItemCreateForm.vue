@@ -162,7 +162,7 @@ const form = useForm({
   title: props.defaults.title ?? '',
   description: props.defaults.description ?? '',
   template_id: props.defaults.template_id ?? null,
-  priority: props.defaults.priority ?? null,
+  priority: null,
   status: props.defaults.status ?? 'new',
   due_at: props.defaults.due_at ?? null,
   requester_id: props.defaults.requester_id ?? null,
@@ -178,8 +178,9 @@ const draft = useFormDraft(form, 'ticket', ['title', 'description', 'priority', 
 
 
 const normalizeDateValue = value => {
-  const normalized = String(value ?? '').trim().replace(' ', 'T');
-  return /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(normalized) ? normalized : null;
+  const normalized = String(value ?? '').trim();
+  const date = /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2})?$/.exec(normalized);
+  return date?.[1] ?? null;
 };
 
 const isDateBefore = (left, right) => Boolean(left && right && left < right);
@@ -189,8 +190,9 @@ const uploader = ref(null);
 
 const minDate = computed(() => props.meta.minTicketDate ?? new Date().toISOString().slice(0, 10));
 const assignedError = computed(() => Object.entries(form.errors).find(([key]) => /^(assigned_id|assignee_id|assignees|assigned_user_ids)(\.|$)/.test(key))?.[1]);
-const startDateConfig = { enableTime: false, altInput: true, altFormat: 'd M Y', dateFormat: 'Y-m-d' };
-const dueDateConfig = computed(() => ({ ...startDateConfig, enableTime: true, time_24hr: true, altFormat: 'd M Y H:i', dateFormat: 'Y-m-d\\TH:i', minDate: minDate.value }));
+const dueDateConfig = computed(() => ({
+  enableTime: false, altInput: true, altFormat: 'd M Y', dateFormat: 'Y-m-d', minDate: minDate.value,
+}));
 
 watch(() => form.due_at, value => {
   const normalized = normalizeDateValue(value);
@@ -200,7 +202,6 @@ watch(() => form.due_at, value => {
 function resetForm() {
   draft.clear();
   form.reset();
-  form.priority = props.defaults.priority ?? null;
   form.status = props.defaults.status ?? 'new';
   form.due_at = props.defaults.due_at ?? null;
   form.agent_id = null;

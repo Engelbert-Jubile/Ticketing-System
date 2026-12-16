@@ -247,7 +247,7 @@ Route::middleware($emailVerificationEnabled
         Route::get('/{ticket}/report/pdf', [TicketController::class, 'downloadDetail'])->withTrashed()->name('report.detail');
 
         Route::get('/{ticket}', [TicketController::class, 'show'])->name('show');
-        Route::get('/{ticket}/edit', [TicketController::class, 'edit'])->name('edit');
+        Route::get('/{ticket}/edit', [TicketController::class, 'edit'])->withTrashed()->name('edit');
         Route::put('/{ticket}', [TicketController::class, 'update'])->name('update');
         Route::delete('/{ticket}', [TicketController::class, 'destroy'])->name('destroy');
         Route::patch('/{ticket}/status/{status}', [TicketController::class, 'changeStatus'])->name('status.change');

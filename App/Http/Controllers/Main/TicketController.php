@@ -69,21 +69,6 @@ class TicketController extends Controller
         return Schema::hasColumn('users', 'code');
     }
 
-    private function toInputDateTime($value): ?string
-    {
-        if (empty($value)) {
-            return null;
-        }
-
-        try {
-            $dt = $value instanceof Carbon ? $value : Carbon::parse($value);
-
-            return $dt->format('Y-m-d H:i');
-        } catch (\Throwable) {
-            return null;
-        }
-    }
-
     /** Daftar users dengan label defensif (selalu terisi) */
     private function usersList(?User $viewer = null)
     {
@@ -371,7 +356,6 @@ class TicketController extends Controller
 
         $workDefaults = app(\App\Services\WorkItemDefaults::class);
         $defaults = [
-            'priority' => $workDefaults->priority('ticket'),
             'status' => $workDefaults->status('ticket'),
             'due_at' => $workDefaults->ticketDeadline(),
             'requester_id' => $viewer?->id,
@@ -416,7 +400,6 @@ class TicketController extends Controller
         $today = now(config('app.timezone'))->startOfDay()->toDateString();
         $request->merge([
             'agent_id' => null,
-            'priority' => $request->input('priority') ?? $workDefaults->priority('ticket'),
             'due_at' => $request->input('due_at') ?? $workDefaults->ticketDeadline(),
             'description' => (string) $request->input('description', ''),
             'reason' => mb_substr((string) $request->input('reason', ''), 0, 255),
@@ -583,13 +566,27 @@ class TicketController extends Controller
             'meta' => [
                 'backUrl' => $backUrl,
                 'canEditDeadline' => ! $ticket->trashed() && $this->lifecycle->canEditDeadline($ticket, $request->user()),
+                'collaborationUrl' => routeLocale('tickets.edit', ['ticket' => $ticket->id, 'collaboration' => 1, 'from' => $backUrl]),
             ],
         ]);
     }
 
     public function edit(Request $request, string $locale, Ticket $ticket): Response
     {
+        $openCollaboration = $request->boolean('collaboration');
+        abort_if($ticket->trashed() && ! $openCollaboration, 404);
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
+        $showUrl = $this->ticketReportDetailUrl($ticket);
+        if ($openCollaboration && ! $ticket->canBeEditedBy($request->user())) {
+            return Inertia::render('Tickets/Edit', [
+                'ticket' => $ticket->only('id', 'ticket_no', 'title'),
+                'meta' => [
+                    'collaborationOnly' => true,
+                    'openCollaboration' => true,
+                    'showUrl' => $showUrl,
+                ],
+            ]);
+        }
         $ticket->ensureEditable($request->user());
         $ticket->load([
             'attachments',
@@ -635,8 +632,7 @@ class TicketController extends Controller
             'status' => $normalizedStatus,
             'status_id' => $ticket->status_id,
             'status_id_label' => WorkflowStatus::label($normalizedStatus),
-            'due_at' => $this->toInputDateTime($ticket->deadline()),
-            'deadline_at' => $this->toIsoString($ticket->deadline()),
+            'due_at' => $ticket->deadline()?->toDateString(),
             'worked_on_at' => $this->toIsoString($ticket->worked_on_at),
             'created_at' => $this->toIsoString($ticket->created_at),
             'requester_id' => $ticket->requester_id,
@@ -659,6 +655,8 @@ class TicketController extends Controller
             'priorityOptions' => $priorityOptions,
             'userOptions' => $userOptions,
             'meta' => [
+                'openCollaboration' => $openCollaboration,
+                'showUrl' => $showUrl,
                 'canSelectRequester' => $canSelectRequester,
                 'requesterLabel' => $this->userDisplayName($ticket->requester) ?? $this->userDisplayName($viewer),
                 'from' => $request->query('from'),

@@ -34,7 +34,7 @@ class WorkItemDefaults
 
     public function ticketDeadline(): string
     {
-        return now(config('app.timezone'))->addHours((int) $this->settings->get('defaults', 'default_sla_hours', 24))->format('Y-m-d\TH:i');
+        return now(config('app.timezone'))->addHours((int) $this->settings->get('defaults', 'default_sla_hours', 24))->toDateString();
     }
 
     public function number(string $type, string $table): ?string

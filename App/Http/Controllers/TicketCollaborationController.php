@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -16,55 +18,88 @@ class TicketCollaborationController extends Controller
 {
     public function index(Request $request, string $locale, Ticket $ticket)
     {
-        UnitVisibility::ensureTicketAccess($request->user(), $ticket);
-        $internal = $ticket->canReadInternalMessages($request->user());
+        $viewer = $request->user();
+        UnitVisibility::ensureTicketAccess($viewer, $ticket);
+        $section = $request->query('section');
+        if ($section === 'feedback') {
+            return response()->json($this->feedbackState($ticket, $viewer));
+        }
+
+        $internal = $ticket->canReadInternalMessages($viewer);
+        $before = $request->integer('before');
         $messages = DB::table('ticket_messages')->join('users', 'users.id', '=', 'ticket_messages.user_id')
             ->where('ticket_id', $ticket->id)->when(! $internal, fn ($q) => $q->where('internal', false))
+            ->when($before > 0, fn ($q) => $q->where('ticket_messages.id', '<', $before))
             ->select('ticket_messages.*', 'users.first_name', 'users.last_name')->orderByDesc('ticket_messages.id')
-            ->paginate(20)->withQueryString();
-        $feedback = TicketFeedback::where('ticket_id', $ticket->id)->first();
+            ->paginate(20)->withQueryString()->through(function ($message) {
+                $message->created_at = Carbon::parse($message->created_at)->toIso8601String();
+
+                return $message;
+            });
 
         return response()->json([
             'messages' => $messages,
             'checklist' => DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->orderBy('id')->get(),
-            'feedback' => $this->presentFeedback($feedback, $request->user()),
+            'mentionable' => $ticket->trashed() ? [] : $this->mentionableUsers($ticket, $viewer)->map(fn (User $user) => [
+                'id' => $user->id,
+                'name' => $user->display_name,
+                'username' => $user->username,
+                'can_read_internal' => $internal && ($ticket->isAgent($user) || $ticket->canReadInternalMessages($user)),
+            ])->values(),
             'can_internal' => $internal,
             'read_only' => $ticket->trashed(),
-            'can_feedback' => $feedback === null && $ticket->canBeRatedBy($request->user()),
+            ...($section === 'chat' ? [] : $this->feedbackState($ticket, $viewer)),
         ]);
     }
 
     public function message(Request $request, string $locale, Ticket $ticket)
     {
-        UnitVisibility::ensureTicketAccess($request->user(), $ticket);
+        $actor = $request->user();
+        UnitVisibility::ensureTicketAccess($actor, $ticket);
         $data = $request->validate(['body' => ['required', 'string', 'max:5000'], 'internal' => ['required', 'boolean']]);
-        abort_if($data['internal'] && ! $ticket->canReadInternalMessages($request->user()), 403);
-        DB::transaction(function () use ($data, $request, $ticket, $locale) {
+        DB::transaction(function () use ($data, $request, $ticket, $actor, $locale) {
             $ticket = Ticket::lockForUpdate()->findOrFail($ticket->id);
-            $attributes = $data + ['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()];
+            UnitVisibility::ensureTicketAccess($actor, $ticket);
+            abort_if($data['internal'] && ! $ticket->canReadInternalMessages($actor), 403);
+            $attributes = $data + ['ticket_id' => $ticket->id, 'user_id' => $actor->id, 'created_at' => now(), 'updated_at' => now()];
             $id = DB::table('ticket_messages')->insertGetId($attributes);
             app(\App\Services\PortalAudit::class)->change($request, 'tickets', 'Ticket message #'.$id, null, $attributes, ['subject_id' => $ticket->id, 'reference' => $ticket->ticket_no]);
-            // Mentions only notify existing participants who can read the message.
-            preg_match_all('/@([a-zA-Z0-9_.-]+)/', $data['body'], $matches);
-            $participants = $ticket->assignedUsers()->pluck('users.id')->push($ticket->agent_id, $ticket->assigned_id, $ticket->requester_id)->filter()->unique();
-            $users = User::whereIn('id', $participants)->whereIn('username', array_slice(array_unique($matches[1]), 0, 10))->get();
+            $users = $this->mentionableUsers($ticket, $actor)->filter(function (User $user) use ($data, $ticket) {
+                $username = preg_quote($user->username, '~');
+                $pattern = '~(?<![\p{L}\p{N}_.@-])@'.$username.'(?![\p{L}\p{N}_@-]|\.[\p{L}\p{N}_.@-])~iu';
+
+                return preg_match($pattern, $data['body'])
+                    && (! $data['internal'] || $ticket->isAgent($user) || $ticket->canReadInternalMessages($user));
+            })->take(10);
             foreach ($users as $user) {
-                if ($user->id === $request->user()->id || ($data['internal'] && ! $ticket->canReadInternalMessages($user))) {
-                    continue;
-                }
                 $user->notifications()->create(['id' => (string) Str::uuid(), 'type' => 'ticket.mention', 'data' => [
                     'title' => 'Anda disebut di ticket '.$ticket->ticket_no,
                     'message' => 'Ada pesan baru yang membutuhkan perhatian Anda.',
-                    'url' => route('tickets.show', ['locale' => $locale, 'ticket' => $ticket->id]), 'icon' => 'alternate_email',
+                    'url' => route('tickets.edit', ['locale' => $locale, 'ticket' => $ticket->id, 'collaboration' => 1]), 'icon' => 'alternate_email',
                     'subject_type' => 'ticket',
                     'subject_id' => $ticket->id,
                     'subject_reference' => $ticket->ticket_no,
-                    'by' => $request->user()->display_name,
+                    'by' => $actor->display_name,
                 ]]);
             }
         });
 
         return response()->json(['success' => true], 201);
+    }
+
+    /** @return Collection<int, User> */
+    private function mentionableUsers(Ticket $ticket, User $actor): Collection
+    {
+        $ticket->loadMissing('assignedUsers');
+        $ids = match (true) {
+            $ticket->isRequester($actor) => $ticket->assignedUsers->pluck('id')->push($ticket->assigned_id, $ticket->agent_id)->filter()->unique()->all(),
+            $ticket->isAgent($actor) => array_filter([$ticket->requester_id ?: $ticket->getAttribute('created_by')]),
+            default => [],
+        };
+
+        return User::whereKey($ids)->whereKeyNot($actor->id)
+            ->whereNotNull('username')->where('username', '<>', '')
+            ->orderBy('first_name')->orderBy('last_name')->get(['id', 'username', 'first_name', 'last_name']);
     }
 
     public function checklist(Request $request, string $locale, Ticket $ticket)
@@ -145,6 +180,16 @@ class TicketCollaborationController extends Controller
             'success' => $created,
             'feedback' => $this->presentFeedback($feedback, $request->user()),
         ], $created ? 200 : 409);
+    }
+
+    private function feedbackState(Ticket $ticket, User $viewer): array
+    {
+        $feedback = TicketFeedback::where('ticket_id', $ticket->id)->first();
+
+        return [
+            'feedback' => $this->presentFeedback($feedback, $viewer),
+            'can_feedback' => $feedback === null && $ticket->canBeRatedBy($viewer),
+        ];
     }
 
     private function presentFeedback(?TicketFeedback $feedback, User $viewer): ?array

@@ -18,6 +18,10 @@
             <span class="material-icons text-base" aria-hidden="true">arrow_back</span>
             {{ $t('Tiket Dihapus') }}
           </Link>
+          <Link v-if="meta.collaborationUrl" :href="meta.collaborationUrl" class="menu-page-action">
+            <span class="material-icons text-base" aria-hidden="true">forum</span>
+            {{ $t('Aktivitas dan kolaborasi') }}
+          </Link>
           <a v-if="ticket.links?.pdf" :href="ticket.links.pdf" target="_blank" rel="noopener" class="menu-page-action">
             <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
             {{ $t('Unduh PDF') }}
@@ -146,7 +150,7 @@
     </article>
     <TicketProgressHistory :confirmations="ticket.confirmations" :deadline-changes="ticket.deadline_changes" />
 
-    <TicketCollaboration :key="ticket.id" :ticket-id="ticket.id" />
+    <TicketFeedback :key="ticket.id" :ticket-id="ticket.id" />
   </div>
 </template>
 
@@ -156,7 +160,7 @@ import { Link } from '@inertiajs/vue3'
 import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import StatusPill from '@/Components/StatusPill.vue';
-import TicketCollaboration from '@/Components/TicketCollaboration.vue';
+import TicketFeedback from '@/Components/TicketFeedback.vue';
 import TicketProgressHistory from '@/Components/TicketProgressHistory.vue';
 
 

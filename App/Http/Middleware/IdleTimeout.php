@@ -42,7 +42,8 @@ class IdleTimeout
             $request->session()->put('session_started_at', $now);
         }
 
-        $backgroundPoll = $request->routeIs('notifications.index') && $request->header('X-Background-Poll') === '1';
+        $backgroundPoll = $request->routeIs('notifications.index', 'tickets.collaboration')
+            && $request->header('X-Background-Poll') === '1';
         if ($lastActivity === null || ! $backgroundPoll) {
             $request->session()->put('last_activity', $now);
             SessionExpiry::refresh($request);

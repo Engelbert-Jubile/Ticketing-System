@@ -65,6 +65,7 @@ const setup = async () => {
     },
   });
 
+  instance.altInput?.setAttribute('aria-label', props.ariaLabel || displayPlaceholder.value);
   applyDisabled(props.disabled);
 };
 
@@ -73,6 +74,9 @@ onMounted(setup);
 watch(pickerLocale, locale => instance?.set('locale', locale));
 watch(displayPlaceholder, value => {
   if (instance?.altInput) instance.altInput.placeholder = value;
+});
+watch(() => props.ariaLabel || displayPlaceholder.value, label => {
+  instance?.altInput?.setAttribute('aria-label', label);
 });
 
 watch(

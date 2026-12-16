@@ -1,8 +1,9 @@
 <template>
   <div class="mx-auto max-w-5xl space-y-5 px-4 pb-6 pt-2 lg:px-6">
-    <MenuPageHeader icon="edit_note" :title="$t('Edit Ticket')" :description="$t('Perbarui informasi ticket dan tambahkan lampiran baru bila diperlukan.')">
+    <MenuPageHeader icon="edit_note" :title="$t('Edit Ticket')"
+      :description="meta.collaborationOnly ? ticket.title : $t('Perbarui informasi ticket dan tambahkan lampiran baru bila diperlukan.')">
       <Link
-        :href="route('tickets.report.detail.view', { ticket: ticket.ticket_no })"
+        :href="meta.showUrl"
         class="menu-page-action"
       >
         <span class="material-icons text-base">visibility</span>
@@ -10,7 +11,7 @@
       </Link>
     </MenuPageHeader>
 
-    <form class="space-y-6 rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70" @submit.prevent="submit">
+    <form v-if="!meta.collaborationOnly" class="space-y-6 rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70" @submit.prevent="submit">
       <section class="grid gap-4 md:grid-cols-2">
         <h2 class="text-base font-semibold md:col-span-2">{{ $t("Detail tiket") }}</h2>
         <div>
@@ -89,10 +90,10 @@
 
         <div class="md:col-span-2 grid gap-4 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60 sm:grid-cols-3">
           <div id="ticket-deadline" class="scroll-mt-24">
-            <label for="ticket-due-at" class="block text-sm font-semibold">{{ $t("Deadline") }}</label>
-            <DatePickerFlatpickr v-if="meta.canEditDeadline" id="ticket-due-at" v-model="form.due_at"
-              :config="dateConfig" :placeholder="$t('Pilih tanggal & waktu')" />
-            <p v-else class="mt-1 text-sm">{{ formatDate(ticket.deadline_at) }}</p>
+            <p class="block text-sm font-semibold">{{ $t("Deadline") }}</p>
+            <DatePickerFlatpickr v-if="meta.canEditDeadline" v-model="form.due_at"
+              :aria-label="$t('Deadline')" :config="dateConfig" />
+            <p v-else class="mt-1 text-sm">{{ formatDeadline(ticket.due_at) }}</p>
             <p v-if="meta.canEditDeadline" class="mt-1 text-xs text-slate-500">{{ $t('Deadline dapat diubah dalam 48 jam sejak tiket dibuat dan sebelum tenggat.') }}</p>
             <p v-if="form.errors.due_at" role="alert" class="mt-1 text-xs text-red-500">{{ form.errors.due_at }}</p>
           </div>
@@ -373,12 +374,15 @@
         </SaveButton>
       </div>
     </form>
+    <TicketCollaboration :key="ticket.id" :ticket-id="ticket.id" :ticket-number="ticket.ticket_no"
+      :open-on-load="meta.openCollaboration" />
   </div>
 </template>
 
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import TicketConfirmationFields from "../../Components/TicketConfirmationFields.vue";
+import TicketCollaboration from '@/Components/TicketCollaboration.vue';
 import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import { Link, useForm } from '@inertiajs/vue3';
@@ -407,24 +411,13 @@ const routeWithFrom = (name, params = {}) => {
   return route(name, finalParams, false);
 };
 
-const toInputDateTime = value => {
-  if (!value) return null;
-  if (typeof value === 'string' && value.includes('T')) {
-    return value.replace('T', ' ').slice(0, 16);
-  }
-  if (typeof value === 'string') {
-    return value.slice(0, 16);
-  }
-  return null;
-};
-
 const form = useForm({
   title: props.ticket.title ?? '',
   reason: props.ticket.reason ?? '',
   letter_no: props.ticket.letter_no ?? '',
   priority: props.ticket.priority ?? 'medium',
   status: props.ticket.status ?? 'new',
-  due_at: toInputDateTime(props.ticket.due_at),
+  due_at: props.ticket.due_at ?? '',
   deadline_reason: '',
   requester_id: props.ticket.requester_id ?? null,
   assigned_id: props.ticket.assigned_id ?? null,
@@ -435,8 +428,11 @@ const form = useForm({
 });
 
 const needsEvidence = computed(() => form.status === 'confirmation' && props.ticket.status !== 'confirmation');
-const deadlineChanged = computed(() => props.meta.canEditDeadline && form.due_at !== toInputDateTime(props.ticket.due_at));
+const deadlineChanged = computed(() => props.meta.canEditDeadline && form.due_at !== (props.ticket.due_at ?? ''));
 const formatDate = value => value ? new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
+const formatDeadline = value => value
+  ? new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value))
+  : '—';
 const attachmentIds = ref([]);
 const uploadError = ref('');
 const evidenceReady = ref(false);
@@ -770,11 +766,11 @@ const formatUserOptionLabel = option => {
 };
 
 const dateConfig = computed(() => ({
-  enableTime: true,
+  enableTime: false,
   minDate: props.meta.minTicketDate,
   altInput: true,
-  altFormat: 'd M Y, H:i',
-  dateFormat: 'Y-m-d H:i',
+  altFormat: 'd M Y',
+  dateFormat: 'Y-m-d',
 }));
 
 function handleUploaded(payload) {
@@ -806,15 +802,6 @@ const normalizeNumber = value => {
   if (value === null || typeof value === 'undefined' || value === '') return null;
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : null;
-};
-
-const sanitizeDateTime = value => {
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    return trimmed === '' ? null : trimmed;
-  }
-
-  return null;
 };
 
 function prepareSubmission() {
@@ -857,7 +844,7 @@ function submit() {
     .transform(data => ({
       ...data,
       status: currentStatus !== fallbackStatus ? currentStatus : undefined,
-      due_at: deadlineChanged.value ? sanitizeDateTime(form.due_at) : undefined,
+      due_at: deadlineChanged.value ? form.due_at : undefined,
       deadline_reason: deadlineChanged.value && props.meta.requiresDeadlineReason ? data.deadline_reason : undefined,
       confirmation_note: needsEvidence.value ? data.confirmation_note : undefined,
       evidence: needsEvidence.value ? data.evidence : undefined,
