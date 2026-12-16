@@ -158,13 +158,14 @@ const createSubmissionToken = () => {
   return `${hex(8)}-${hex(4)}-4${hex(3)}-8${hex(3)}-${hex(12)}`;
 };
 
+const minDate = computed(() => props.meta.minTicketDate ?? new Date().toISOString().slice(0, 10));
 const form = useForm({
   title: props.defaults.title ?? '',
   description: props.defaults.description ?? '',
   template_id: props.defaults.template_id ?? null,
   priority: null,
   status: props.defaults.status ?? 'new',
-  due_at: props.defaults.due_at ?? null,
+  due_at: minDate.value,
   requester_id: props.defaults.requester_id ?? null,
   agent_id: null,
   assigned_id: props.defaults.assigned_user_ids?.[0] ?? null,
@@ -188,7 +189,6 @@ const descriptionImageProcessing = ref(false);
 const descriptionOverLimit = ref(false);
 const uploader = ref(null);
 
-const minDate = computed(() => props.meta.minTicketDate ?? new Date().toISOString().slice(0, 10));
 const assignedError = computed(() => Object.entries(form.errors).find(([key]) => /^(assigned_id|assignee_id|assignees|assigned_user_ids)(\.|$)/.test(key))?.[1]);
 const dueDateConfig = computed(() => ({
   enableTime: false, altInput: true, altFormat: 'd M Y', dateFormat: 'Y-m-d', minDate: minDate.value,
@@ -203,7 +203,7 @@ function resetForm() {
   draft.clear();
   form.reset();
   form.status = props.defaults.status ?? 'new';
-  form.due_at = props.defaults.due_at ?? null;
+  form.due_at = minDate.value;
   form.agent_id = null;
   form.submission_token = createSubmissionToken();
   submitError.value = '';
