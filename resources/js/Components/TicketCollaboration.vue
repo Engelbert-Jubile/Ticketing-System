@@ -9,7 +9,7 @@
 
     <Transition name="ticket-drawer">
       <aside v-show="isOpen" id="ticket-collaboration" aria-labelledby="ticket-collaboration-title" :inert="!isOpen"
-        class="ticket-drawer fixed bottom-0 right-0 z-[35] flex min-h-0 max-w-full flex-col overflow-hidden border-l border-slate-200 bg-white text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        class="ticket-drawer fixed bottom-0 right-0 z-[35] flex min-h-0 w-full flex-col overflow-hidden border-l border-slate-200 bg-white text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:w-[28rem]"
         @keydown.esc="closeDrawer">
         <header class="shrink-0 space-y-2 border-b border-slate-200 bg-teal-50/80 px-3 py-3 dark:border-slate-700 dark:bg-teal-950/60">
           <div class="flex items-center gap-2">
@@ -435,13 +435,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .ticket-drawer {
   top: var(--topbar-h, 72px);
-  width: var(--sb-max, 18rem);
-}
-
-@media (max-width: 1023px) {
-  .ticket-drawer {
-    width: 16rem;
-  }
 }
 
 .ticket-drawer-enter-active,

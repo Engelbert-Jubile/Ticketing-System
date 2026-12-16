@@ -157,7 +157,7 @@ class TicketCollaborationController extends Controller
             if (! empty($data['id'])) {
                 $item = $items->where('id', $data['id']);
                 $previous = $item->first();
-                abort_unless($previous, 404);
+                abort_if($previous === null, 404);
                 $changes = ['done' => $data['done'] ?? false, 'updated_by' => $request->user()->id, 'updated_at' => now()];
                 $item->update($changes);
                 app(\App\Services\PortalAudit::class)->change($request, 'tickets', 'Ticket checklist #'.$data['id'], (array) $previous, array_replace((array) $previous, $changes), ['subject_id' => $ticket->id, 'reference' => $ticket->ticket_no]);
@@ -165,7 +165,7 @@ class TicketCollaborationController extends Controller
                 return;
             }
 
-            abort_if($items->count() >= 100, 422, 'Maksimal 100 checklist.');
+            abort_if($items->count() >= 100, 422, __('A ticket can have at most 100 checklist items.'));
             $attributes = ['ticket_id' => $ticket->id, 'title' => $data['title'], 'done' => false, 'updated_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()];
             $id = $items->insertGetId($attributes);
             app(\App\Services\PortalAudit::class)->change($request, 'tickets', 'Ticket checklist #'.$id, null, $attributes, ['subject_id' => $ticket->id, 'reference' => $ticket->ticket_no]);

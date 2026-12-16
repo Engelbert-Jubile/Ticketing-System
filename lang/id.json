@@ -869,6 +869,7 @@
   "Notes": "Catatan",
   "Additional notes": "Catatan tambahan",
   "Resolution checklist": "Checklist penyelesaian",
+  "A ticket can have at most 100 checklist items.": "Satu tiket dapat memiliki paling banyak 100 item checklist.",
   "Try again": "Coba lagi",
   "Example: Analytics dashboard": "Contoh: Dashboard Analytics",
   "Example: Supplier delay": "Contoh: Delay supplier",
