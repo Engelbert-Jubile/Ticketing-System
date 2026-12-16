@@ -79,7 +79,8 @@ class PortalAudit
         $actor = $request->attributes->get('portal_audit_actor') ?? $request->user();
         $route = $request->route();
         $name = $route?->getName() ?? $route?->getActionName() ?? 'unmatched';
-        $isPoll = $request->header('X-Background-Poll') === '1' && $request->routeIs('notifications.index');
+        $isPoll = $request->header('X-Background-Poll') === '1'
+            && ($request->routeIs('notifications.index') || ($status < 400 && $request->routeIs('tickets.collaboration')));
         if ($isPoll || (! $actor && $status < 400 && ! $request->routeIs('login*', 'register*', 'password.*') && ! $request->is('livewire/update'))) {
             return;
         }

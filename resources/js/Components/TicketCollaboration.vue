@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <button ref="trigger" type="button" aria-controls="ticket-collaboration" :aria-expanded="isOpen"
-      class="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 rounded-full bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-teal-950/25 transition hover:bg-teal-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600 sm:bottom-7 sm:right-7"
+      class="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2.5 rounded-full bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-teal-950/25 transition hover:bg-teal-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600 sm:bottom-7 sm:right-7"
       @click="toggleDrawer">
       <span class="material-icons text-xl" aria-hidden="true">forum</span>
       {{ $t('Aktivitas dan kolaborasi') }}
@@ -9,25 +9,29 @@
 
     <Transition name="ticket-drawer">
       <aside v-show="isOpen" id="ticket-collaboration" aria-labelledby="ticket-collaboration-title" :inert="!isOpen"
-        class="fixed inset-y-0 right-0 z-50 flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-white text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-slate-100 sm:w-[28rem] sm:border-l sm:border-slate-200 dark:sm:border-slate-700"
+        class="ticket-drawer fixed bottom-0 right-0 z-[35] flex min-h-0 max-w-full flex-col overflow-hidden border-l border-slate-200 bg-white text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         @keydown.esc="closeDrawer">
-        <header class="flex items-center gap-3 border-b border-slate-200 bg-teal-50/80 px-5 py-4 dark:border-slate-700 dark:bg-teal-950/60">
-          <span class="material-icons rounded-2xl bg-teal-700 p-2.5 text-xl text-white" aria-hidden="true">forum</span>
-          <div class="min-w-0 flex-1">
-            <h2 id="ticket-collaboration-title" class="text-base font-semibold leading-tight">{{ $t('Aktivitas dan kolaborasi') }}</h2>
-            <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-teal-800 dark:text-teal-200">
-              <span>{{ ticketNumber || '#' + ticketId }}</span>
-              <Link v-if="editUrl" :href="editUrl"
-                class="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-white px-2 py-1 font-semibold transition-colors hover:bg-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-teal-800 dark:bg-teal-950 dark:hover:bg-teal-900">
-                <span class="material-icons text-sm" aria-hidden="true">edit</span>
-                {{ $t('Edit Tiket') }}
-              </Link>
-            </div>
+        <header class="shrink-0 space-y-2 border-b border-slate-200 bg-teal-50/80 px-3 py-3 dark:border-slate-700 dark:bg-teal-950/60">
+          <div class="flex items-center gap-2">
+            <span class="material-icons shrink-0 rounded-lg bg-teal-700 p-1.5 text-base text-white" aria-hidden="true">forum</span>
+            <h2 id="ticket-collaboration-title" class="min-w-0 flex-1 text-sm font-semibold leading-tight">{{ $t('Aktivitas dan kolaborasi') }}</h2>
+            <button type="button" :aria-label="$t('Segarkan percakapan')" :title="$t('Segarkan percakapan')" :disabled="loading"
+              class="material-icons shrink-0 rounded-lg p-1.5 text-lg hover:bg-teal-100 disabled:opacity-50 dark:hover:bg-teal-900"
+              @click="load({ scrollToLatest: true })">refresh</button>
+            <button ref="closeButton" type="button" :aria-label="$t('Tutup')"
+              class="material-icons shrink-0 rounded-lg p-1.5 text-lg hover:bg-teal-100 dark:hover:bg-teal-900" @click="closeDrawer">close</button>
           </div>
-          <button ref="closeButton" type="button" :aria-label="$t('Tutup')" class="material-icons rounded-full p-2 text-xl hover:bg-teal-100 dark:hover:bg-teal-900" @click="closeDrawer">close</button>
+          <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-teal-800 dark:text-teal-200">
+            <span>{{ ticketNumber || '#' + ticketId }}</span>
+            <Link v-if="editUrl" :href="editUrl"
+              class="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-white px-2 py-1 font-semibold transition-colors hover:bg-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-teal-800 dark:bg-teal-950 dark:hover:bg-teal-900">
+              <span class="material-icons text-sm" aria-hidden="true">edit</span>
+              {{ $t('Edit Tiket') }}
+            </Link>
+          </div>
         </header>
 
-        <div class="flex gap-2 border-b border-slate-200 px-4 py-2 dark:border-slate-700">
+        <div class="flex shrink-0 gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-700">
           <button v-for="item in panes" :key="item.value" type="button"
             class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-2 py-2 text-sm font-medium transition"
             :class="pane === item.value ? 'bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-100' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
@@ -44,7 +48,7 @@
         <p v-else-if="!state" role="status" class="p-5 text-sm text-slate-500 dark:text-slate-300">{{ $t('Memuat aktivitas…') }}</p>
 
         <div v-if="state" v-show="pane === 'messages'" class="flex min-h-0 flex-1 flex-col">
-          <div ref="thread" class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50/80 p-4 dark:bg-slate-950/40">
+          <div ref="thread" class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50/80 p-3 dark:bg-slate-950/40">
             <div class="flex min-h-full flex-col gap-4">
               <button v-if="hasOlder" type="button" :disabled="loading" class="self-center rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-teal-800 hover:border-teal-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-200"
                 @click="load({ before: messages[0]?.id })">{{ $t('Lebih lama') }}</button>
@@ -68,7 +72,11 @@
                       <span v-if="message.internal" class="mb-1 inline-flex items-center gap-1 text-xs font-medium text-amber-800 dark:text-amber-200">
                         <span class="material-icons text-sm" aria-hidden="true">lock</span>{{ $t('Internal') }}
                       </span>
-                      <p class="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{{ message.body }}</p>
+                      <p class="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">
+                        <template v-for="(part, index) in message.body.split(mentionPattern)" :key="index">
+                          <strong v-if="index % 2" class="font-bold">{{ part }}</strong><template v-else>{{ part }}</template>
+                        </template>
+                      </p>
                     </div>
                   </div>
                 </article>
@@ -76,7 +84,7 @@
             </div>
           </div>
 
-          <form v-if="!state.read_only" class="border-t border-slate-200 p-3 dark:border-slate-700 sm:p-4" @submit.prevent="send">
+          <form v-if="!state.read_only" class="shrink-0 border-t border-slate-200 p-3 dark:border-slate-700" @submit.prevent="send">
             <div class="relative rounded-2xl border border-slate-300 bg-white focus-within:border-teal-600 focus-within:ring-1 focus-within:ring-teal-600 dark:border-slate-600 dark:bg-slate-800">
               <ul v-if="mention" id="ticket-mention-list" role="listbox" :aria-label="$t('Peserta tiket')"
                 class="absolute inset-x-0 bottom-full z-10 mb-2 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 text-sm shadow-xl dark:border-slate-700 dark:bg-slate-800">
@@ -98,7 +106,7 @@
                 @input="syncMention" @click="syncMention" @select="syncMention" @blur="mention = null"
                 @keyup.left="syncMention" @keyup.right="syncMention" @keyup.home="syncMention" @keyup.end="syncMention"
                 @keydown="handleComposerKey" />
-              <div class="flex flex-wrap items-center gap-2 border-t border-slate-100 px-2 py-2 dark:border-slate-700">
+              <div class="flex flex-wrap items-center gap-1.5 border-t border-slate-100 px-2 py-2 dark:border-slate-700">
                 <button type="button" :aria-label="$t('Sebut peserta tiket')" :title="$t('Sebut peserta tiket')" :disabled="busy"
                   class="material-icons rounded-lg p-2 text-lg text-teal-700 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-slate-700" @mousedown.prevent @click="insertAt">alternate_email</button>
                 <label v-if="state.can_internal" class="flex min-w-0 items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
@@ -106,7 +114,7 @@
                     :aria-label="$t('Catatan internal untuk agent/admin')" />
                   {{ $t('Internal') }}
                 </label>
-                <button type="submit" :disabled="busy || !body.trim()" class="ml-auto inline-flex items-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50">
+                <button type="submit" :disabled="busy || !body.trim()" class="ml-auto inline-flex items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50">
                   {{ $t('Kirim pesan') }}<span aria-hidden="true" class="material-icons text-base">send</span>
                 </button>
               </div>
@@ -163,6 +171,8 @@ const panes = [
   { value: 'messages', icon: 'chat_bubble_outline', label: 'Pesan' },
   { value: 'checklist', icon: 'checklist', label: 'Checklist' },
 ]
+const allMention = 'all'
+const refreshInterval = 4000
 const pane = ref('messages')
 const trigger = ref(null)
 const closeButton = ref(null)
@@ -191,13 +201,23 @@ const isOwn = message => Number(message.user_id) === Number(page.props.auth?.use
 const author = message => [message.first_name, message.last_name].filter(Boolean).join(' ') || '—'
 const initials = message => author(message).split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
 const url = name => resolveRoute(name, { ticket: props.ticketId })
+const mentionPattern = computed(() => {
+  const handles = [...new Set([allMention, ...(state.value?.mention_handles ?? [])])]
+    .sort((left, right) => right.length - left.length)
+    .map(handle => handle.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&'))
+  const prefix = /(?<![\p{L}\p{N}_.@-])@/.source
+  const suffix = /(?![\p{L}\p{N}_@-]|\.[\p{L}\p{N}_.@-])/.source
+  return new RegExp('(' + prefix + '(?:' + handles.join('|') + ')' + suffix + ')', 'iu')
+})
 const suggestions = computed(() => {
   if (!mention.value) return []
   const query = mention.value.query.toLowerCase()
-  return (state.value?.mentionable ?? []).filter(user => (
-    (!internal.value || user.can_read_internal)
-    && (user.name.toLowerCase().includes(query) || user.username.toLowerCase().includes(query))
-  ))
+  const users = (state.value?.mentionable ?? []).filter(user => !internal.value || user.can_read_internal)
+  const canMentionAll = state.value?.mention_all?.[internal.value ? 'internal' : 'public']
+  const candidates = canMentionAll
+    ? [{ id: allMention, username: allMention, name: translateUi('Semua peserta tiket') }, ...users]
+    : users
+  return candidates.filter(user => user.name.toLowerCase().includes(query) || user.username.toLowerCase().includes(query))
 })
 
 async function openDrawer(event) {
@@ -239,24 +259,30 @@ function load(options = {}) {
   return pendingLoad
 }
 
-async function fetchActivity({ before, quiet, scrollToLatest }) {
+async function fetchActivity({ before, after, quiet, scrollToLatest }) {
   try {
     const { data } = await axios.get(url('tickets.collaboration'), {
-      params: { section: 'chat', before },
+      params: { section: 'chat', before, after },
       headers: quiet ? { 'X-Background-Poll': '1' } : undefined,
       signal: requests.signal,
     })
+    if (after !== undefined && state.value?.can_internal !== data.can_internal) {
+      if (!data.can_internal) messages.value = messages.value.filter(message => !message.internal)
+      return await fetchActivity({ quiet, scrollToLatest })
+    }
     const scroller = thread.value
     const previousHeight = scroller?.scrollHeight ?? 0
     const previousTop = scroller?.scrollTop ?? 0
     const nearBottom = previousHeight - previousTop - (scroller?.clientHeight ?? 0) < 64
-    const incoming = [...data.messages.data].reverse()
+    const incoming = after === undefined ? [...data.messages.data].reverse() : data.messages.data
     const existing = data.can_internal ? messages.value : messages.value.filter(message => !message.internal)
     state.value = data
     if (!data.can_internal) internal.value = false
     if (before) {
       messages.value = [...incoming, ...existing]
       hasOlder.value = Boolean(data.messages.next_page_url)
+    } else if (after !== undefined) {
+      if (incoming.length) messages.value = [...existing, ...incoming]
     } else if (incoming.some(message => message.id === existing.at(-1)?.id)) {
       messages.value = [...existing, ...incoming.filter(message => message.id > existing.at(-1).id)]
     } else {
@@ -384,23 +410,40 @@ function handleComposerKey(event) {
   }
 }
 
+function syncNewMessages() {
+  if (isOpen.value && !document.hidden && !busy.value && state.value) {
+    load({ quiet: true, after: messages.value.at(-1)?.id ?? 0 })
+  }
+}
+
 watch(suggestions, users => {
   if (activeSuggestion.value >= users.length) activeSuggestion.value = 0
 })
 watch(() => props.openOnLoad, open => { if (open) openDrawer() })
 onMounted(() => {
   if (props.openOnLoad) openDrawer()
-  refreshTimer = window.setInterval(() => {
-    if (isOpen.value && !document.hidden && !busy.value) load({ quiet: true })
-  }, 15000)
+  refreshTimer = window.setInterval(syncNewMessages, refreshInterval)
+  document.addEventListener('visibilitychange', syncNewMessages)
 })
 onBeforeUnmount(() => {
   window.clearInterval(refreshTimer)
+  document.removeEventListener('visibilitychange', syncNewMessages)
   requests.abort()
 })
 </script>
 
 <style scoped>
+.ticket-drawer {
+  top: var(--topbar-h, 72px);
+  width: var(--sb-max, 18rem);
+}
+
+@media (max-width: 1023px) {
+  .ticket-drawer {
+    width: 16rem;
+  }
+}
+
 .ticket-drawer-enter-active,
 .ticket-drawer-leave-active {
   transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);

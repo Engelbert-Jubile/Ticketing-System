@@ -16,6 +16,8 @@ use Illuminate\Validation\Rule;
 
 class TicketCollaborationController extends Controller
 {
+    private const ALL_MENTION = 'all';
+
     public function index(Request $request, string $locale, Ticket $ticket)
     {
         $viewer = $request->user();
@@ -27,25 +29,34 @@ class TicketCollaborationController extends Controller
 
         $internal = $ticket->canReadInternalMessages($viewer);
         $before = $request->integer('before');
-        $messages = DB::table('ticket_messages')->join('users', 'users.id', '=', 'ticket_messages.user_id')
+        $after = $section === 'chat' && $request->has('after') ? max(0, $request->integer('after')) : null;
+        $query = DB::table('ticket_messages')->join('users', 'users.id', '=', 'ticket_messages.user_id')
             ->where('ticket_id', $ticket->id)->when(! $internal, fn ($q) => $q->where('internal', false))
             ->when($before > 0, fn ($q) => $q->where('ticket_messages.id', '<', $before))
-            ->select('ticket_messages.*', 'users.first_name', 'users.last_name')->orderByDesc('ticket_messages.id')
-            ->paginate(20)->withQueryString()->through(function ($message) {
+            ->when($after !== null, fn ($q) => $q->where('ticket_messages.id', '>', $after))
+            ->select('ticket_messages.*', 'users.first_name', 'users.last_name')
+            ->orderBy('ticket_messages.id', $after === null ? 'desc' : 'asc');
+        $messages = ($section === 'chat' ? $query->simplePaginate(20) : $query->paginate(20))
+            ->withQueryString()->through(function ($message) {
                 $message->created_at = Carbon::parse($message->created_at)->toIso8601String();
 
                 return $message;
             });
+        $participants = $this->participants($ticket);
+        $recipients = $ticket->trashed() ? collect() : $this->otherParticipants($ticket, $viewer, $participants);
+        $canReadInternal = fn (User $user) => $internal && $this->canReceiveInternal($ticket, $user);
 
         return response()->json([
             'messages' => $messages,
             'checklist' => DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id)->orderBy('id')->get(),
-            'mentionable' => $ticket->trashed() ? [] : $this->mentionableUsers($ticket, $viewer)->map(fn (User $user) => [
+            'mentionable' => $this->individualTargets($ticket, $viewer, $recipients)->map(fn (User $user) => [
                 'id' => $user->id,
                 'name' => $user->display_name,
                 'username' => $user->username,
-                'can_read_internal' => $internal && ($ticket->isAgent($user) || $ticket->canReadInternalMessages($user)),
+                'can_read_internal' => $canReadInternal($user),
             ])->values(),
+            'mention_all' => ['public' => $recipients->isNotEmpty(), 'internal' => $recipients->contains($canReadInternal)],
+            'mention_handles' => $participants->pluck('username')->filter(fn ($username) => filled($username))->values(),
             'can_internal' => $internal,
             'read_only' => $ticket->trashed(),
             ...($section === 'chat' ? [] : $this->feedbackState($ticket, $viewer)),
@@ -64,13 +75,18 @@ class TicketCollaborationController extends Controller
             $attributes = $data + ['ticket_id' => $ticket->id, 'user_id' => $actor->id, 'created_at' => now(), 'updated_at' => now()];
             $id = DB::table('ticket_messages')->insertGetId($attributes);
             app(\App\Services\PortalAudit::class)->change($request, 'tickets', 'Ticket message #'.$id, null, $attributes, ['subject_id' => $ticket->id, 'reference' => $ticket->ticket_no]);
-            $users = $this->mentionableUsers($ticket, $actor)->filter(function (User $user) use ($data, $ticket) {
-                $username = preg_quote($user->username, '~');
-                $pattern = '~(?<![\p{L}\p{N}_.@-])@'.$username.'(?![\p{L}\p{N}_@-]|\.[\p{L}\p{N}_.@-])~iu';
+            if (! str_contains($data['body'], '@')) {
+                return;
+            }
 
-                return preg_match($pattern, $data['body'])
-                    && (! $data['internal'] || $ticket->isAgent($user) || $ticket->canReadInternalMessages($user));
-            })->take(10);
+            $users = $this->otherParticipants($ticket, $actor, $this->participants($ticket));
+            if ($data['internal']) {
+                $users = $users->filter(fn (User $user) => $this->canReceiveInternal($ticket, $user));
+            }
+            if (! $this->mentions($data['body'], self::ALL_MENTION)) {
+                $users = $this->individualTargets($ticket, $actor, $users)
+                    ->filter(fn (User $user) => $this->mentions($data['body'], $user->username))->take(10);
+            }
             foreach ($users as $user) {
                 $user->notifications()->create(['id' => (string) Str::uuid(), 'type' => 'ticket.mention', 'data' => [
                     'title' => 'Anda disebut di ticket '.$ticket->ticket_no,
@@ -88,18 +104,46 @@ class TicketCollaborationController extends Controller
     }
 
     /** @return Collection<int, User> */
-    private function mentionableUsers(Ticket $ticket, User $actor): Collection
+    private function participants(Ticket $ticket): Collection
     {
         $ticket->loadMissing('assignedUsers');
-        $ids = match (true) {
-            $ticket->isRequester($actor) => $ticket->assignedUsers->pluck('id')->push($ticket->assigned_id, $ticket->agent_id)->filter()->unique()->all(),
-            $ticket->isAgent($actor) => array_filter([$ticket->requester_id ?: $ticket->getAttribute('created_by')]),
-            default => [],
-        };
+        $ids = $ticket->assignedUsers->pluck('id')->push(
+            $ticket->requester_id ?: $ticket->getAttribute('created_by'),
+            $ticket->assigned_id,
+            $ticket->agent_id,
+        )->filter()->unique()->all();
 
-        return User::whereKey($ids)->whereKeyNot($actor->id)
-            ->whereNotNull('username')->where('username', '<>', '')
-            ->orderBy('first_name')->orderBy('last_name')->get(['id', 'username', 'first_name', 'last_name']);
+        return User::whereKey($ids)->orderBy('first_name')->orderBy('last_name')->get(['id', 'username', 'first_name', 'last_name']);
+    }
+
+    private function otherParticipants(Ticket $ticket, User $actor, Collection $participants): Collection
+    {
+        if (! $ticket->isRequester($actor) && ! $ticket->isAgent($actor)) {
+            return collect();
+        }
+
+        return $participants->reject(fn (User $user) => $user->is($actor));
+    }
+
+    private function individualTargets(Ticket $ticket, User $actor, Collection $participants): Collection
+    {
+        $isRequester = $ticket->isRequester($actor);
+
+        return $participants->filter(fn (User $user) => filled($user->username)
+            && strcasecmp($user->username, self::ALL_MENTION) !== 0
+            && ($isRequester ? $ticket->isAgent($user) : $ticket->isRequester($user)));
+    }
+
+    private function canReceiveInternal(Ticket $ticket, User $user): bool
+    {
+        return $ticket->isAgent($user) || $ticket->canReadInternalMessages($user);
+    }
+
+    private function mentions(string $body, string $username): bool
+    {
+        $handle = preg_quote($username, '~');
+
+        return preg_match('~(?<![\p{L}\p{N}_.@-])@'.$handle.'(?![\p{L}\p{N}_@-]|\.[\p{L}\p{N}_.@-])~iu', $body) === 1;
     }
 
     public function checklist(Request $request, string $locale, Ticket $ticket)

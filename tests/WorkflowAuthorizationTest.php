@@ -1335,6 +1335,47 @@ test('ticket collaboration only suggests and notifies the requester and selected
         ->getJson($chat, ['X-Background-Poll' => '1'])->assertOk()->assertSessionHas('last_activity', $lastActivity);
 });
 
+test('ticket collaboration delivers @all to the authorized participants and fetches new visible messages', function () {
+    (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
+    $requester = workflowUserWithRole('user', ['username' => 'requester', 'unit' => 'IT']);
+    $receiver = workflowUserWithRole('user', ['username' => 'receiver', 'unit' => 'Finance']);
+    $peer = workflowUserWithRole('user', ['username' => 'peer', 'unit' => 'Finance']);
+    $observer = workflowUserWithRole('user', ['username' => 'observer', 'unit' => 'IT']);
+    $ticket = Ticket::create(['title' => 'Shared ticket', 'status' => 'new', 'requester_id' => $requester->id]);
+    $ticket->assignedUsers()->attach([$receiver->id, $peer->id]);
+    $params = ['locale' => 'en', 'ticket' => $ticket->id];
+    $chat = route('tickets.collaboration', $params + ['section' => 'chat']);
+    $message = route('tickets.messages.store', $params);
+
+    $this->actingAs($requester)->getJson($chat)->assertOk()
+        ->assertJsonPath('mention_all.public', true)->assertJsonPath('mention_all.internal', false);
+    $this->postJson($message, ['body' => 'Mailbox: support@all.example', 'internal' => false])->assertCreated();
+    expect($receiver->notifications()->count())->toBe(0);
+    $this->postJson($message, ['body' => 'Please check @all @receiver.', 'internal' => false])->assertCreated();
+    expect($receiver->notifications()->count())->toBe(1)
+        ->and($peer->notifications()->count())->toBe(1)
+        ->and($requester->notifications()->count())->toBe(0)
+        ->and($observer->notifications()->count())->toBe(0);
+    $lastSeen = DB::table('ticket_messages')->where('ticket_id', $ticket->id)->max('id');
+
+    $this->actingAs($observer)->getJson($chat)->assertOk()->assertJsonPath('mention_all.public', false);
+    $this->postJson($message, ['body' => 'Observer says @all.', 'internal' => false])->assertCreated();
+    expect($receiver->notifications()->count())->toBe(1);
+
+    $this->actingAs($receiver)->getJson($chat)->assertOk()->assertJsonPath('mention_all.internal', true);
+    $this->postJson($message, ['body' => 'Internal for @all.', 'internal' => true])->assertCreated();
+    expect($requester->notifications()->count())->toBe(0)->and($peer->notifications()->count())->toBe(2);
+    $this->postJson($message, ['body' => 'Public reply to @ALL.', 'internal' => false])->assertCreated();
+    expect($requester->notifications()->count())->toBe(1)
+        ->and($peer->notifications()->count())->toBe(3)
+        ->and($receiver->notifications()->count())->toBe(1);
+
+    $this->actingAs($requester)->getJson($chat.'&after='.$lastSeen)->assertOk()
+        ->assertJsonCount(2, 'messages.data')
+        ->assertJsonPath('messages.data.0.body', 'Observer says @all.')
+        ->assertJsonPath('messages.data.1.body', 'Public reply to @ALL.');
+});
+
 test('ticket forms require an explicit priority on creation and use date-only deadlines', function () {
     (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
     (require database_path('migrations/2026_11_30_000001_add_ticket_deadline_and_confirmation_history.php'))->up();
