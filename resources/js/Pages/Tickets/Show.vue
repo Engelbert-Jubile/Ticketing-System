@@ -18,10 +18,11 @@
             <span class="material-icons text-base" aria-hidden="true">arrow_back</span>
             {{ $t('Tiket Dihapus') }}
           </Link>
-          <Link v-if="meta.collaborationUrl" :href="meta.collaborationUrl" class="menu-page-action">
+          <button type="button" class="menu-page-action" aria-controls="ticket-collaboration"
+            :aria-expanded="collaboration?.isOpen ?? false" @click="collaboration?.toggleDrawer($event)">
             <span class="material-icons text-base" aria-hidden="true">forum</span>
             {{ $t('Aktivitas dan kolaborasi') }}
-          </Link>
+          </button>
           <a v-if="ticket.links?.pdf" :href="ticket.links.pdf" target="_blank" rel="noopener" class="menu-page-action">
             <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
             {{ $t('Unduh PDF') }}
@@ -151,15 +152,19 @@
     <TicketProgressHistory :confirmations="ticket.confirmations" :deadline-changes="ticket.deadline_changes" />
 
     <TicketFeedback :key="ticket.id" :ticket-id="ticket.id" />
+    <TicketCollaboration ref="collaboration" :key="'collaboration-' + ticket.id" :ticket-id="ticket.id" :ticket-number="ticket.ticket_no"
+      :edit-url="ticket.links?.edit ? meta.collaborationUrl : undefined" />
   </div>
 </template>
 
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import { Link } from '@inertiajs/vue3'
+import { ref } from 'vue'
 import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import StatusPill from '@/Components/StatusPill.vue';
+import TicketCollaboration from '@/Components/TicketCollaboration.vue';
 import TicketFeedback from '@/Components/TicketFeedback.vue';
 import TicketProgressHistory from '@/Components/TicketProgressHistory.vue';
 
@@ -168,6 +173,7 @@ const props = defineProps({
   ticket: { type: Object, required: true },
   meta: { type: Object, default: () => ({}) },
 });
+const collaboration = ref(null);
 
 function formatDate(value, withTime = false) {
   if (!value) return '—';

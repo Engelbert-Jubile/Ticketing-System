@@ -2,22 +2,29 @@
   <Teleport to="body">
     <button ref="trigger" type="button" aria-controls="ticket-collaboration" :aria-expanded="isOpen"
       class="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 rounded-full bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-teal-950/25 transition hover:bg-teal-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600 sm:bottom-7 sm:right-7"
-      @click="openDrawer">
+      @click="toggleDrawer">
       <span class="material-icons text-xl" aria-hidden="true">forum</span>
       {{ $t('Aktivitas dan kolaborasi') }}
     </button>
 
-    <dialog ref="drawer" id="ticket-collaboration" aria-labelledby="ticket-collaboration-title"
-      class="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45 dark:bg-slate-900 dark:text-slate-100 sm:w-[28rem] sm:border-l sm:border-slate-200 dark:sm:border-slate-700"
-      @close="onClose" @click.self="drawer.close()">
-      <div class="flex h-full min-h-0 flex-col">
+    <Transition name="ticket-drawer">
+      <aside v-show="isOpen" id="ticket-collaboration" aria-labelledby="ticket-collaboration-title" :inert="!isOpen"
+        class="fixed inset-y-0 right-0 z-50 flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-white text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-slate-100 sm:w-[28rem] sm:border-l sm:border-slate-200 dark:sm:border-slate-700"
+        @keydown.esc="closeDrawer">
         <header class="flex items-center gap-3 border-b border-slate-200 bg-teal-50/80 px-5 py-4 dark:border-slate-700 dark:bg-teal-950/60">
           <span class="material-icons rounded-2xl bg-teal-700 p-2.5 text-xl text-white" aria-hidden="true">forum</span>
           <div class="min-w-0 flex-1">
             <h2 id="ticket-collaboration-title" class="text-base font-semibold leading-tight">{{ $t('Aktivitas dan kolaborasi') }}</h2>
-            <p class="mt-1 truncate text-xs text-teal-800 dark:text-teal-200">{{ ticketNumber || '#' + ticketId }}</p>
+            <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-teal-800 dark:text-teal-200">
+              <span>{{ ticketNumber || '#' + ticketId }}</span>
+              <Link v-if="editUrl" :href="editUrl"
+                class="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-white px-2 py-1 font-semibold transition-colors hover:bg-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-teal-800 dark:bg-teal-950 dark:hover:bg-teal-900">
+                <span class="material-icons text-sm" aria-hidden="true">edit</span>
+                {{ $t('Edit Tiket') }}
+              </Link>
+            </div>
           </div>
-          <button type="button" autofocus :aria-label="$t('Tutup')" class="material-icons rounded-full p-2 text-xl hover:bg-teal-100 dark:hover:bg-teal-900" @click="drawer.close()">close</button>
+          <button ref="closeButton" type="button" :aria-label="$t('Tutup')" class="material-icons rounded-full p-2 text-xl hover:bg-teal-100 dark:hover:bg-teal-900" @click="closeDrawer">close</button>
         </header>
 
         <div class="flex gap-2 border-b border-slate-200 px-4 py-2 dark:border-slate-700">
@@ -132,14 +139,14 @@
         </section>
         <p v-if="saveError" role="alert" class="px-4 pb-3 text-sm text-rose-700 dark:text-rose-300">{{ saveError }}</p>
         <p v-if="state?.read_only" role="status" class="border-t border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">{{ $t('Tiket Telah Dihapus') }}</p>
-      </div>
-    </dialog>
+      </aside>
+    </Transition>
   </Teleport>
 </template>
 
 <script setup>
 import axios from 'axios'
-import { usePage } from '@inertiajs/vue3'
+import { Link, usePage } from '@inertiajs/vue3'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { translateUi, uiLocale } from '../i18n'
 import resolveRoute from '../utils/resolveRoute'
@@ -147,6 +154,7 @@ import resolveRoute from '../utils/resolveRoute'
 const props = defineProps({
   ticketId: { type: Number, required: true },
   ticketNumber: String,
+  editUrl: String,
   openOnLoad: Boolean,
 })
 
@@ -157,7 +165,7 @@ const panes = [
 ]
 const pane = ref('messages')
 const trigger = ref(null)
-const drawer = ref(null)
+const closeButton = ref(null)
 const thread = ref(null)
 const composer = ref(null)
 const isOpen = ref(false)
@@ -175,6 +183,7 @@ const mention = ref(null)
 const activeSuggestion = ref(0)
 let pendingLoad
 let refreshTimer
+let opener
 const requests = new AbortController()
 
 const dateTime = computed(() => new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeStyle: 'short' }))
@@ -191,18 +200,34 @@ const suggestions = computed(() => {
   ))
 })
 
-async function openDrawer() {
-  if (drawer.value.open) return
-  drawer.value.showModal()
+async function openDrawer(event) {
+  if (isOpen.value) return
+  opener = event?.currentTarget
   isOpen.value = true
-  await load({ scrollToLatest: true })
+  await nextTick()
+  if (!isOpen.value) return
+  closeButton.value?.focus({ preventScroll: true })
+  load({ scrollToLatest: true })
 }
 
-function onClose() {
+function closeDrawer(event) {
+  if (event?.defaultPrevented) return
+  const focusTarget = opener?.isConnected ? opener : trigger.value
+  focusTarget?.focus({ preventScroll: true })
   isOpen.value = false
   mention.value = null
-  trigger.value?.focus()
 }
+
+function toggleDrawer(event) {
+  if (isOpen.value) {
+    opener = event.currentTarget
+    closeDrawer(event)
+  } else {
+    openDrawer(event)
+  }
+}
+
+defineExpose({ isOpen, toggleDrawer })
 
 function load(options = {}) {
   if (pendingLoad) return pendingLoad
@@ -374,3 +399,22 @@ onBeforeUnmount(() => {
   requests.abort()
 })
 </script>
+
+<style scoped>
+.ticket-drawer-enter-active,
+.ticket-drawer-leave-active {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ticket-drawer-enter-from,
+.ticket-drawer-leave-to {
+  transform: translateX(calc(100% + 2rem));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-drawer-enter-active,
+  .ticket-drawer-leave-active {
+    transition: none;
+  }
+}
+</style>
