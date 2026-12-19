@@ -1189,7 +1189,7 @@ const defaultsForm = useForm({
   project_default_status: props.settings.defaults?.project_default_status ?? 'new',
   default_priority: props.settings.defaults?.default_priority ?? 'medium',
   default_sla_hours: props.settings.defaults?.default_sla_hours ?? 24,
-  ticket_numbering_format: props.settings.defaults?.ticket_numbering_format ?? 'TIC-{YYYY}-{####}',
+  ticket_numbering_format: props.settings.defaults?.ticket_numbering_format ?? '',
   task_numbering_format: props.settings.defaults?.task_numbering_format ?? 'TSK-{YYYY}-{####}',
   project_numbering_format: props.settings.defaults?.project_numbering_format ?? 'PRJ-{YYYY}-{####}',
   auto_assign_enabled: props.settings.defaults?.auto_assign_enabled ?? false,

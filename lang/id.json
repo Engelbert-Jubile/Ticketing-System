@@ -790,6 +790,7 @@
   "You do not have permission to change this ticket's status.": "Anda tidak memiliki izin untuk mengubah status tiket ini.",
   "Invalid status.": "Status tidak valid.",
   "Ticket report": "Laporan Tiket",
+  "Legacy ticket number": "Nomor tiket format lama",
   "Ticket, task and project summary for unit %s.": "Ringkasan tiket, task, dan project untuk unit %s.",
   "Ticket, task and project summary for all units.": "Ringkasan tiket, task, dan project untuk semua unit.",
   "No unit has been assigned to your account.": "Unit belum diset pada akun anda.",

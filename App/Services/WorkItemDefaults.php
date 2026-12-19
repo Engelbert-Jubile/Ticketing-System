@@ -7,12 +7,15 @@ use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\WorkflowStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class WorkItemDefaults
 {
+    public const DEFAULT_TICKET_NUMBER_FORMAT = 'TCK-{YYYY}{MM}{DD}-{####}';
+
     public const NUMBER_FORMAT = '/^[A-Za-z0-9-]*(?:(?:\{YYYY\}|\{MM\}|\{DD\})[A-Za-z0-9-]*)*\{#{3,8}\}[A-Za-z0-9-]*$/D';
 
     public function __construct(private SettingsService $settings) {}
@@ -40,11 +43,19 @@ class WorkItemDefaults
     public function number(string $type, string $table): ?string
     {
         $format = $this->settings->get('defaults', $type.'_numbering_format');
-        if (! is_string($format) || ! preg_match(self::NUMBER_FORMAT, $format) || ! Schema::hasTable('work_item_sequences')) {
+        if (! is_string($format)) {
             return null;
         }
 
-        $date = now(config('app.timezone'));
+        return $this->allocateNumber($type, $table, $format, now(config('app.timezone')));
+    }
+
+    public function allocateNumber(string $type, string $table, string $format, CarbonInterface $date): ?string
+    {
+        if (! preg_match(self::NUMBER_FORMAT, $format) || ! Schema::hasTable('work_item_sequences')) {
+            return null;
+        }
+
         $format = strtr($format, ['{YYYY}' => $date->format('Y'), '{MM}' => $date->format('m'), '{DD}' => $date->format('d')]);
         preg_match('/\{(#+)\}/', $format, $token);
         [$prefix, $suffix] = explode($token[0], $format, 2);
@@ -52,8 +63,9 @@ class WorkItemDefaults
         $key = hash('sha256', $type.'|'.$prefix.'|'.$suffix);
         $items = DB::table($table);
         $sequence = DB::table('work_item_sequences');
+        $hasLegacyNumber = $type === 'ticket' && Schema::hasColumn($table, 'legacy_ticket_no');
 
-        return DB::transaction(function () use ($items, $sequence, $column, $key, $prefix, $suffix, $token) {
+        return DB::transaction(function () use ($items, $sequence, $column, $key, $prefix, $suffix, $token, $hasLegacyNumber) {
             $sequence->insertOrIgnore(['key' => $key, 'value' => 0]);
             $current = (int) (clone $sequence)->where('key', $key)->lockForUpdate()->value('value');
             if ($current === 0) {
@@ -67,7 +79,9 @@ class WorkItemDefaults
             do {
                 $current++;
                 $number = $prefix.str_pad((string) $current, strlen($token[1]), '0', STR_PAD_LEFT).$suffix;
-            } while ((clone $items)->where($column, $number)->exists());
+            } while ((clone $items)->where($column, $number)
+                ->when($hasLegacyNumber, fn ($query) => $query->orWhere('legacy_ticket_no', $number))
+                ->exists());
             $sequence->where('key', $key)->update(['value' => $current]);
 
             return $number;

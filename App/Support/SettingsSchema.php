@@ -231,7 +231,7 @@ class SettingsSchema
                 ],
                 'ticket_numbering_format' => [
                     'type' => 'string',
-                    'default' => 'TCK-{YYYY}{MM}{DD}-{####}',
+                    'default' => \App\Services\WorkItemDefaults::DEFAULT_TICKET_NUMBER_FORMAT,
                     'rules' => ['required', 'string', 'max:50', 'regex:'.\App\Services\WorkItemDefaults::NUMBER_FORMAT],
                 ],
                 'task_numbering_format' => [

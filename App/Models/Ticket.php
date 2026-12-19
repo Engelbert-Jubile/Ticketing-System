@@ -272,6 +272,22 @@ class Ticket extends Model
         return $this->workflowInstances()->one()->oldestOfMany();
     }
 
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        if ($field === 'ticket_no') {
+            return $query->whereTicketReference($value);
+        }
+
+        return parent::resolveRouteBindingQuery($query, $value, $field);
+    }
+
+    public function scopeWhereTicketReference(Builder $query, string $number): Builder
+    {
+        return $query->where(fn (Builder $references) => $references
+            ->where('ticket_no', $number)
+            ->orWhere('legacy_ticket_no', $number));
+    }
+
     public function scopeSearchReport(Builder $query, string $keyword): Builder
     {
         if ($keyword === '') {
@@ -281,6 +297,7 @@ class Ticket extends Model
         return $query->where(fn (Builder $rows) => $rows
             ->where('title', 'like', "%{$keyword}%")
             ->orWhere('ticket_no', 'like', "%{$keyword}%")
+            ->orWhere('legacy_ticket_no', 'like', "%{$keyword}%")
             ->orWhere('description', 'like', "%{$keyword}%"));
     }
 

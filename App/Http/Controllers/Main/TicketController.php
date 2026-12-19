@@ -532,7 +532,7 @@ class TicketController extends Controller
     {
         $ticket = $ticket instanceof Ticket
             ? $ticket
-            : Ticket::withTrashed()->where('ticket_no', $ticket)
+            : Ticket::withTrashed()->whereTicketReference($ticket)
                 ->when(ctype_digit($ticket), fn (Builder $query) => $query->orWhere('id', $ticket))
                 ->firstOrFail();
 

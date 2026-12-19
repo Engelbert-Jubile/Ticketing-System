@@ -60,7 +60,11 @@
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             <tr v-for="item in items.data" :key="item.id">
-              <td class="whitespace-nowrap px-4 py-3 font-mono text-xs">{{ item[kind + '_no'] || '—' }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-xs">
+                <span class="font-mono">{{ item[kind + '_no'] || '—' }}</span>
+                <span v-if="kind === 'ticket' && legacyTicketNumber.test(item.ticket_no)"
+                  class="mt-1 block text-slate-500 dark:text-slate-400">{{ $t('Legacy ticket number') }}</span>
+              </td>
               <td class="min-w-40 px-4 py-3 font-semibold"><Link class="hover:underline" :href="item.links.show">{{ item.title }}</Link></td>
               <td class="whitespace-nowrap px-4 py-3"><StatusPill :status="item.status" :label="item.status_label" size="sm" /></td>
               <td v-if="kind !== 'project'" class="px-4 py-3 capitalize">{{ item.priority ? $t(formatStatusLabel(item.priority)) : '—' }}</td>
@@ -185,6 +189,7 @@ const metrics = computed(() => [
   { key: 'in_progress', label: t('In Progress') },
   { key: 'done', label: t('Done') },
 ])
+const legacyTicketNumber = /^TIC-\d{4}-\d{4,}$/
 const form = reactive({ q: '', status: '', from: '', to: '', ...props.filters })
 const report = computed(() => props.kind + 's.report')
 const downloadUrl = computed(() => props.reportLinks?.download ?? resolveRoute(report.value + '.download', props.filters))
