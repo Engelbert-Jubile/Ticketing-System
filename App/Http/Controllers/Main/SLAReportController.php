@@ -27,6 +27,8 @@ class SLAReportController extends Controller
         $records = $result['records'];
         /** @var array<string, int|float> $stats */
         $stats = $result['stats'];
+        $today = now()->startOfDay();
+        $endDate = $today->toDateString();
 
         return Inertia::render('Reports/Sla', [
             'type' => $filters['type'],
@@ -40,6 +42,12 @@ class SLAReportController extends Controller
             'stats' => $stats,
             'typeLabel' => $this->types()[$filters['type']],
             'statusOptions' => $this->statusOptions(),
+            'datePresets' => [
+                ['label' => 'All dates', 'from' => '', 'to' => ''],
+                ['label' => 'Last 7 days', 'from' => $today->copy()->subDays(6)->toDateString(), 'to' => $endDate],
+                ['label' => 'Last 30 days', 'from' => $today->copy()->subDays(29)->toDateString(), 'to' => $endDate],
+                ['label' => 'This month', 'from' => $today->copy()->startOfMonth()->toDateString(), 'to' => $endDate],
+            ],
             'downloadParams' => $this->downloadParams($filters),
             'records' => $records,
         ]);
@@ -137,8 +145,8 @@ class SLAReportController extends Controller
 
         $filters = [
             'type' => $type,
-            'from' => $request->query('from'),
-            'to' => $request->query('to'),
+            'from' => $this->normalizeDate($request->query('from')),
+            'to' => $this->normalizeDate($request->query('to')),
             'sla_status' => $request->query('sla_status'),
             'q' => $request->query('q'),
             'per_page' => $this->resolvePerPage((int) $request->query('per_page', 25)),
@@ -240,6 +248,26 @@ class SLAReportController extends Controller
         }
 
         return min($perPage, 100);
+    }
+
+    private function normalizeDate(mixed $value): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        try {
+            // Older links carry the date picker's day/month/year format.
+            if (preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $value)) {
+                $date = Carbon::createFromFormat('!d/m/Y', $value);
+
+                return $date && $date->format('d/m/Y') === $value ? $date->toDateString() : null;
+            }
+
+            return Carbon::parse($value)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function formatRangeFilter(?string $from, ?string $to): string
