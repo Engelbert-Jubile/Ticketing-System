@@ -1,33 +1,34 @@
 <template>
   <div class="sla-report mx-auto min-w-0 max-w-7xl space-y-5 px-4 py-6 lg:px-6">
-    <header class="sla-hero" :data-workspace="type">
-      <div class="min-w-0">
-        <p class="mb-2 inline-flex items-center gap-2 text-sm font-semibold text-indigo-100">
-          <span class="material-icons text-lg" aria-hidden="true">schedule</span>
-          {{ typeLabel }}
-        </p>
-        <h1 class="sla-title">{{ $t('Service Level Agreement Reports') }}</h1>
-        <div class="mt-5 flex flex-wrap gap-2">
-          <a :href="downloadUrl('csv')" class="sla-export">
+    <MenuPageHeader
+      class="sla-hero"
+      :workspace="type"
+      icon="schedule"
+      :title="$t('Service Level Agreement Reports')"
+      :description="typeLabel"
+    >
+      <div class="flex min-w-0 flex-wrap items-center gap-3">
+        <div class="flex flex-wrap gap-2">
+          <a :href="downloadUrl('csv')" class="menu-page-action">
             <span class="material-icons text-base" aria-hidden="true">download</span>
             {{ $t('Download CSV') }}
           </a>
-          <a :href="downloadUrl('pdf')" class="sla-export">
+          <a :href="downloadUrl('pdf')" class="menu-page-action">
             <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
             {{ $t('Download PDF') }}
           </a>
         </div>
-      </div>
 
-      <div class="sla-attainment">
-        <div class="sla-ring" :style="{ '--sla-progress': stats.met_percent ?? 0 }" aria-hidden="true"></div>
-        <div>
-          <p class="text-sm font-medium text-indigo-100">{{ $t('SLA attainment') }}</p>
-          <p class="my-1 text-2xl font-bold tabular-nums">{{ attainment }}</p>
-          <p class="text-xs text-indigo-100">{{ $t(':met of :total items met SLA', attainmentCounts) }}</p>
+        <div class="sla-attainment">
+          <div class="sla-ring" :style="{ '--sla-progress': stats.met_percent ?? 0 }" aria-hidden="true"></div>
+          <div>
+            <p class="text-sm font-medium text-indigo-100">{{ $t('SLA attainment') }}</p>
+            <p class="sla-attainment-value text-2xl font-bold tabular-nums">{{ attainment }}</p>
+            <p class="text-xs text-indigo-100">{{ $t(':met of :total items met SLA', attainmentCounts) }}</p>
+          </div>
         </div>
       </div>
-    </header>
+    </MenuPageHeader>
 
     <section class="sla-metrics grid grid-cols-2 gap-3 lg:grid-cols-5" :aria-label="$t('SLA summary')">
       <div v-for="metric in metrics" :key="metric.key" class="sla-panel flex min-w-0 items-start gap-3 p-3 sm:p-4">
@@ -101,11 +102,13 @@
 
         <label class="block min-w-0">
           <span class="sla-label">{{ $t('SLA status') }}</span>
-          <select v-model="draft.sla_status" class="sla-control w-full pr-8">
-            <option v-for="status in statusOptions" :key="status.value" :value="status.value">
-              {{ status.label }}
-            </option>
-          </select>
+          <span class="sla-select">
+            <select v-model="draft.sla_status" class="sla-control w-full">
+              <option v-for="status in statusOptions" :key="status.value" :value="status.value">
+                {{ status.label }}
+              </option>
+            </select>
+          </span>
         </label>
 
         <div class="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -131,9 +134,11 @@
         </div>
         <label class="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
           {{ $t('Rows per page') }}
-          <select class="sla-control sla-page-size" :value="pageSize" :disabled="loading" @change="changePageSize">
-            <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
-          </select>
+          <span class="sla-select">
+            <select class="sla-control sla-page-size" :value="pageSize" :disabled="loading" @change="changePageSize">
+              <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
+            </select>
+          </span>
         </label>
       </header>
 
@@ -142,7 +147,7 @@
         <p class="text-sm text-slate-600 dark:text-slate-300">{{ $t('No SLA data matches the current filters.') }}</p>
       </div>
 
-      <div v-else class="overflow-x-auto" tabindex="0" role="region" :aria-label="$t('SLA list')">
+      <div v-else ref="tableScroll" class="report-table-scroll sla-table-scroll" tabindex="0" role="region" aria-labelledby="sla-results-title">
         <table class="sla-table w-full text-sm">
           <thead>
             <tr>
@@ -217,6 +222,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import { translateUi, uiLocale } from '@/i18n';
 import resolveRoute from '@/utils/resolveRoute';
@@ -251,6 +257,11 @@ watch(
 );
 
 const loading = ref(false);
+const tableScroll = ref(null);
+watch(() => props.records, () => {
+  if (tableScroll.value) tableScroll.value.scrollTop = 0;
+}, { flush: 'post' });
+
 const invalidRange = computed(() => draft.from && draft.to && draft.from > draft.to);
 const rows = computed(() => props.records?.data ?? []);
 const pageSize = computed(() => props.records?.per_page ?? props.filters.per_page ?? 25);
@@ -334,6 +345,7 @@ function downloadUrl(format) {
   --sla-text: #0f172a;
   --sla-accent: #4338ca;
   --sla-accent-soft: #eef2ff;
+  --sla-color-scheme: light;
   color: var(--sla-text);
 }
 
@@ -344,48 +356,14 @@ function downloadUrl(format) {
   --sla-text: #f1f5f9;
   --sla-accent: #c7d2fe;
   --sla-accent-soft: #252c50;
+  --sla-color-scheme: dark;
 }
 
-.sla-hero {
-  --hero-glow: #3e4383;
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.25rem 2rem;
-  overflow: hidden;
-  padding: clamp(1.15rem, 3vw, 2rem);
-  border-radius: 1.25rem;
+.sla-hero :deep(.menu-page-icon),
+.sla-attainment-value {
   color: #fff;
-  background: radial-gradient(ellipse at 86% 0%, var(--hero-glow), transparent 72%), #111833;
-  box-shadow: 0 16px 32px -23px #252a64;
 }
 
-.sla-hero[data-workspace='task'] { --hero-glow: #276762; }
-.sla-hero[data-workspace='project'] { --hero-glow: #754c68; }
-
-.sla-hero::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  content: '';
-  background-image: linear-gradient(#dbeafe16 1px, transparent 1px), linear-gradient(90deg, #dbeafe16 1px, transparent 1px);
-  background-size: 26px 26px;
-  mask-image: radial-gradient(ellipse at 92% 35%, #000, transparent 64%);
-}
-
-.sla-title {
-  max-width: 25ch;
-  color: #fff;
-  font-size: clamp(1.55rem, 3vw, 2.25rem);
-  font-weight: 750;
-  line-height: 1.13;
-  letter-spacing: -.035em;
-}
-
-.sla-export,
 .sla-reset,
 .sla-apply,
 .sla-page-button,
@@ -400,25 +378,14 @@ function downloadUrl(format) {
   transition: background-color .18s ease, border-color .18s ease, color .18s ease;
 }
 
-.sla-export {
-  padding: .55rem .8rem;
-  border-color: #ffffff45;
-  background: #ffffff14;
-  color: #fff;
-  font-size: .8125rem;
-  white-space: nowrap;
-}
-
-.sla-export:hover { background: #ffffff29; }
-
 .sla-attainment {
   display: flex;
   align-items: center;
-  gap: .9rem;
-  padding: .9rem 1rem;
-  border: 1px solid #ffffff30;
-  border-radius: 1rem;
-  background: #11183370;
+  gap: .75rem;
+  padding: .55rem .8rem;
+  border: 1px solid #ffffff29;
+  border-radius: .75rem;
+  background: #0002;
 }
 
 @property --sla-sweep {
@@ -430,7 +397,7 @@ function downloadUrl(format) {
 .sla-ring {
   --sla-sweep: var(--sla-progress);
   position: relative;
-  width: 4rem;
+  width: 3rem;
   aspect-ratio: 1;
   flex-shrink: 0;
   border-radius: 50%;
@@ -489,6 +456,33 @@ function downloadUrl(format) {
 .sla-date :deep(input[type='text']) { padding-left: 2rem; }
 .sla-control:hover, .sla-date :deep(input[type='text']:hover) { border-color: #818cf8; }
 
+.sla-select {
+  position: relative;
+  display: block;
+}
+
+.sla-select .sla-control {
+  appearance: none;
+  background-image: none;
+  color-scheme: var(--sla-color-scheme);
+  line-height: 1.25rem;
+  padding-block: 0;
+  padding-inline: .75rem 2.125rem;
+}
+
+.sla-select::after {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: .875rem;
+  width: .4rem;
+  height: .4rem;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+  content: '';
+}
+
 .sla-field-icon {
   pointer-events: none;
   position: absolute;
@@ -532,14 +526,19 @@ function downloadUrl(format) {
 .sla-row-action:hover { background: var(--sla-accent-soft); color: var(--sla-accent); }
 .sla-report :is(button, select):disabled { cursor: not-allowed; opacity: .55; }
 
-.sla-page-size { height: 2rem; }
+.sla-page-size {
+  min-inline-size: 5rem;
+  height: 2.25rem;
+  font-variant-numeric: tabular-nums;
+}
 
+.sla-table-scroll { border-top: 1px solid var(--sla-border); }
 .sla-table { min-width: 54rem; }
 .sla-table th, .sla-table td { padding: .8rem 1rem; vertical-align: top; text-align: start; }
 .sla-table thead th:last-child { text-align: end; }
 .sla-table thead {
-  border-block: 1px solid var(--sla-border);
   background: var(--sla-subtle);
+  box-shadow: 0 1px 0 var(--sla-border);
   font-size: .75rem;
   white-space: nowrap;
 }
@@ -561,6 +560,7 @@ function downloadUrl(format) {
   outline-offset: 2px;
 }
 .sla-date :deep(input[type='text']:focus-visible) { outline: 2px solid #818cf8; outline-offset: 2px; }
+.sla-report .sla-table-scroll:focus-visible { outline-offset: -2px; }
 
 @container (max-width: 51rem) {
   .sla-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -593,7 +593,7 @@ function downloadUrl(format) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sla-report :is(.sla-control, .sla-ring, .sla-export, .sla-preset, .sla-reset, .sla-apply, .sla-page-button, .sla-row-action, .sla-table tr) {
+  .sla-report :is(.sla-control, .sla-ring, .sla-preset, .sla-reset, .sla-apply, .sla-page-button, .sla-row-action, .sla-table tr) {
     transition: none;
   }
   .sla-date :deep(input[type='text']) { transition: none; }
