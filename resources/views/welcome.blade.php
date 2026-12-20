@@ -9,7 +9,6 @@
     @include('partials.browser-icons')
     <link rel="stylesheet" href="{{ asset('fonts/remixicon/remixicon.css') }}">
 
-    @vite(['resources/css/app.css', 'resources/css/public.css'])
     @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
 </head>
 

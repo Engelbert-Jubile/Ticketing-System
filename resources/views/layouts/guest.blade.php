@@ -6,7 +6,6 @@
     <meta charset="utf-8">
     <title>{{ config('app.browser_title') }}</title>
 
-    @vite(['resources/css/app.css', 'resources/css/public.css'])
     @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
     @include('partials.browser-icons')
 </head>

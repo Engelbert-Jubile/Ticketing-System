@@ -27,4 +27,39 @@
     window.addEventListener('pageshow', applyPublicTheme);
   })();
 </script>
-@vite('resources/js/smooth-scroll.js')
+@php
+  $publicStyles = null;
+  $smoothScroll = null;
+  $vite = app(\Illuminate\Foundation\Vite::class);
+
+  try {
+      $publicStyles = $vite(['resources/css/app.css', 'resources/css/public.css']);
+  } catch (\Illuminate\Foundation\ViteException $exception) {
+      report($exception);
+  }
+
+  if ($publicStyles !== null) {
+      try {
+          $smoothScroll = $vite('resources/js/smooth-scroll.js');
+      } catch (\Illuminate\Foundation\ViteException $exception) {
+          report($exception);
+      }
+  }
+@endphp
+@if($publicStyles !== null)
+  {{ $publicStyles }}
+  {{ $smoothScroll }}
+@else
+  <style nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
+    *, *::before, *::after { box-sizing: border-box; }
+    body { background: #f2f4fb; color: #182039; font: 1rem/1.5 system-ui, sans-serif; margin: 0; padding: 1rem; }
+    .welcome-header, .welcome-main, .welcome-footer { margin: 1rem auto; max-width: 68rem; }
+    .welcome-brand { display: block; max-width: 10rem; }
+    .welcome-panel, .welcome-notice { background: #fff; border: 1px solid #dbe1f1; border-radius: 1rem; margin-block: 1rem; padding: clamp(1rem, 5vw, 2.5rem); }
+    .welcome-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+    a { color: #302d7e; }
+    button, input, select { font: inherit; }
+    [hidden], .hidden { display: none !important; }
+    .sr-only { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden; width: 1px; }
+  </style>
+@endif

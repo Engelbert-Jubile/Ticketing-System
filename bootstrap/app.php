@@ -9,6 +9,8 @@ use App\Support\PortalErrorResponse;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -70,8 +72,22 @@ $app = Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->context(fn () => array_filter(['request_id' => request()->attributes->get('portal_audit_id')]));
-        $exceptions->respond(PortalErrorResponse::render(...));
+        $exceptions->context(fn () => app()->bound('request')
+            ? array_filter(['request_id' => request()->attributes->get('portal_audit_id')])
+            : []);
+        $exceptions->respond(function (Response $response, \Throwable $exception, Request $request): Response {
+            try {
+                return PortalErrorResponse::render($response, $exception, $request);
+            } catch (\Throwable $renderException) {
+                try {
+                    report($renderException);
+                } catch (\Throwable) {
+                    // The already rendered response is still usable if reporting is unavailable.
+                }
+
+                return $response;
+            }
+        });
     })
     ->create();
 

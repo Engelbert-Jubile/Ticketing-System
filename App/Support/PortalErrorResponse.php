@@ -53,7 +53,7 @@ final class PortalErrorResponse
 
             $error = $inertia
                 ? (new InertiaResponse('Errors/Unavailable', $page, version: Inertia::getVersion(), encryptHistory: (bool) config('inertia.history.encrypt', false)))->toResponse($request)->setStatusCode($status)
-                : response()->view('errors.layout', ['portalError' => $page], $status);
+                : response()->view($status >= 500 ? 'errors.500' : 'errors.layout', ['portalError' => $page], $status);
         }
 
         foreach (['Allow', 'Retry-After', 'WWW-Authenticate', 'Proxy-Authenticate', 'X-Request-ID'] as $header) {
