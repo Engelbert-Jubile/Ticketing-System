@@ -536,7 +536,8 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 }
 .completion-ring strong { color: #fff; font-size: 1rem; font-weight: 750; letter-spacing: -.04em; }
 .completion-title { margin: 0; color: #fff; font-size: .9rem; font-weight: 700; }
-.completion-detail { margin: .2rem 0 0; color: #e4e8f5; font-size: .77rem; }
+.completion-detail { margin: .2rem 0 0; color: #fff; font-size: .77rem; }
+.completion-ring :deep(span), .completion-detail > span { color: inherit; }
 .workspace-dashboard :is(button, a):focus-visible,
 .status-list > div:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
