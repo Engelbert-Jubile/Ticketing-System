@@ -1004,7 +1004,7 @@
 
       {{-- Toggle Theme --}}
       <li class="nav-li allow-hover nav-li--dash nav-li--theme">
-        <button type="button" @click="ripple($event); $dispatch('toggle-theme'); iconAnim($event,'theme')" class="w-full flex items-center px-4 py-2 rounded-xl transition-colors focus:outline-none sb-ripple">
+        <button type="button" @click="ripple($event); $dispatch('toggle-theme', { trigger: $event.currentTarget }); iconAnim($event,'theme')" class="w-full flex items-center px-4 py-2 rounded-xl transition-colors focus:outline-none sb-ripple">
           <span class="relative inline-flex items-center justify-center w-5 h-5 theme-toggle">
             <span class="material-icons sun absolute">light_mode</span>
             <span class="material-icons moon absolute">dark_mode</span>

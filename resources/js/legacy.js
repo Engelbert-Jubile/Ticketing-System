@@ -5,7 +5,7 @@
 import { initTicketCreate } from './Pages/ticketCreate';
 import { initTaskCreate } from './Pages/taskCreate';
 import { initProjectCreate } from './Pages/projectCreate';
-import { applyThemePreferences, cacheThemePreferences, normalizeThemePreferences } from './utils/appearance';
+import { applyThemePreferences, cacheThemePreferences, normalizeThemePreferences, startThemeWipe } from './utils/appearance';
 
 // ---------------------------------------------------------
 // Alpine coordination helper (gunakan Alpine bawaan Livewire)
@@ -299,7 +299,7 @@ window.layout = function layout() {
           // Account preferences are explicit and do not follow another browser setting.
           this.applyStoredTheme();
         });
-        this.$root.addEventListener('toggle-theme', () => this.toggleTheme());
+        this.$root.addEventListener('toggle-theme', event => this.toggleTheme(event.detail?.trigger));
         const themeSync = () => this.applyStoredTheme();
         document.addEventListener('livewire:navigated', themeSync);
         document.addEventListener('inertia:navigate', themeSync);
@@ -445,14 +445,17 @@ window.layout = function layout() {
     applyStoredTheme() {
       applyThemePreferences(window.tickoraTheme?.preferences);
     },
-    async toggleTheme() {
+    async toggleTheme(trigger) {
       const context = window.tickoraTheme;
       if (!context?.user_id || !context.save_url || this.themeBusy) return;
       this.themeBusy = true;
       const previous = normalizeThemePreferences(context.preferences);
       const next = { ...previous, color_mode: previous.color_mode === 'dark' ? 'light' : 'dark' };
-      context.preferences = applyThemePreferences(next);
+      const transition = startThemeWipe(trigger, () => {
+        context.preferences = applyThemePreferences(next);
+      });
       try {
+        if (transition) await transition.updateCallbackDone;
         const response = await fetch(context.save_url, {
           method: 'PATCH', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
@@ -463,6 +466,7 @@ window.layout = function layout() {
         context.preferences = applyThemePreferences(data.theme_preferences);
         cacheThemePreferences(context.user_id, context.preferences);
       } catch (_) {
+        transition?.skipTransition();
         context.preferences = applyThemePreferences(previous);
         window.alert(document.documentElement.lang === 'id' ? 'Tema belum tersimpan. Silakan coba lagi.' : 'Unable to save your theme. Please try again.');
       } finally { this.themeBusy = false; }

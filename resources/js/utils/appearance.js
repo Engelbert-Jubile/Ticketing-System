@@ -19,3 +19,39 @@ export function applyThemePreferences(preferences, root = document.documentEleme
   root.style.colorScheme = value.color_mode;
   return value;
 }
+
+let activeThemeWipe;
+
+export function startThemeWipe(trigger, updateTheme) {
+  activeThemeWipe?.skipTransition();
+
+  if (!trigger || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    updateTheme();
+    return;
+  }
+
+  const root = document.documentElement;
+  const { left, top, width, height } = trigger.getBoundingClientRect();
+  const x = left + width / 2;
+  const y = top + height / 2;
+  const radius = Math.ceil(Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)));
+
+  root.setAttribute('data-theme-wipe', '');
+  root.style.setProperty('--theme-wipe-origin', `${x}px ${y}px`);
+  root.style.setProperty('--theme-wipe-radius', `${radius}px`);
+
+  const transition = document.startViewTransition(updateTheme);
+  activeThemeWipe = transition;
+
+  const clearWipe = () => {
+    if (activeThemeWipe !== transition) return;
+    activeThemeWipe = undefined;
+    root.removeAttribute('data-theme-wipe');
+    root.style.removeProperty('--theme-wipe-origin');
+    root.style.removeProperty('--theme-wipe-radius');
+  };
+
+  transition.ready.catch(() => {});
+  transition.finished.then(clearWipe, clearWipe);
+  return transition;
+}

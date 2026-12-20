@@ -131,7 +131,7 @@ import RequiredTicketReview from '../Components/RequiredTicketReview.vue'
 import FlashNotifications from '../Components/FlashNotifications.vue'
 import resolveRoute from '../utils/resolveRoute'
 import { useI18n } from '../i18n'
-import { applyThemePreferences, cacheThemePreferences, normalizeThemePreferences } from '../utils/appearance'
+import { applyThemePreferences, cacheThemePreferences, normalizeThemePreferences, startThemeWipe } from '../utils/appearance'
 
 const page = usePage()
 const { t, setLocale } = useI18n()
@@ -363,7 +363,7 @@ const syncAccountTheme = event => {
   savedTheme = normalizeThemePreferences(event.detail.preferences)
   renderTheme(savedTheme)
 }
-const saveTheme = preferences => {
+const saveTheme = (preferences, trigger) => {
   if (themeBusy.value || !authUser.value?.id) return themeSavePromise
   const userId = authUser.value.id
   const next = normalizeThemePreferences(preferences)
@@ -371,9 +371,15 @@ const saveTheme = preferences => {
   const url = window.tickoraTheme?.save_url || resolveRouteName('account.theme.update')
   themeBusy.value = true
   themeError.value = ''
-  renderTheme(next)
+  const transition = startThemeWipe(trigger, () => {
+    if (!themeMounted || authUser.value?.id !== userId) return
+    renderTheme(next)
+    return nextTick()
+  })
   themeSavePromise = (async () => {
     try {
+      if (transition) await transition.updateCallbackDone
+      if (!themeMounted || authUser.value?.id !== userId) return
       const { data } = await axios.patch(url, { user_id: userId, ...next })
       if (!themeMounted || authUser.value?.id !== userId) return
       savedTheme = normalizeThemePreferences(data.theme_preferences)
@@ -381,6 +387,7 @@ const saveTheme = preferences => {
       cacheThemePreferences(userId, savedTheme)
     } catch (_) {
       if (!themeMounted || authUser.value?.id !== userId) return
+      transition?.skipTransition()
       renderTheme(previous)
       themeError.value = uiText('Unable to save your theme. Please try again.')
     } finally {
@@ -390,7 +397,7 @@ const saveTheme = preferences => {
   return themeSavePromise
 }
 const setAppearance = value => saveTheme({ appearance: value, color_mode: theme.value })
-const toggleTheme = () => saveTheme({ appearance: appearance.value, color_mode: theme.value === 'dark' ? 'light' : 'dark' })
+const toggleTheme = trigger => saveTheme({ appearance: appearance.value, color_mode: theme.value === 'dark' ? 'light' : 'dark' }, trigger)
 const headerColor = ref(authUser.value?.header_color ?? null)
 const isDesktop = ref(false)
 let headerColorSaveTimer = null

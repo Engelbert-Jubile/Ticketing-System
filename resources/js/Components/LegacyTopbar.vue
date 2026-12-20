@@ -457,8 +457,8 @@ const emitToggleSidebar = () => {
   emit('toggle-sidebar')
 }
 
-const emitToggleTheme = () => {
-  emit('toggle-theme')
+const emitToggleTheme = event => {
+  emit('toggle-theme', event.currentTarget)
 }
 
 const toggleNotifications = () => {
