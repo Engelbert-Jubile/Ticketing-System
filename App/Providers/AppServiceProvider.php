@@ -12,10 +12,13 @@ use App\Services\PortalAudit;
 use App\Support\SessionExpiry;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;         // Komponen Login kita
 use Illuminate\Routing\Events\RouteMatched;
+use Illuminate\View\Compilers\BladeCompiler;
+use Illuminate\View\DynamicComponent;
 use Livewire\Livewire;  // Komponen RegisterUser kita
 
 class AppServiceProvider extends ServiceProvider
@@ -24,6 +27,74 @@ class AppServiceProvider extends ServiceProvider
     {
         // Binding interface ke implementasi (repository pattern)
         $this->app->bind(ProjectRepositoryInterface::class, ProjectRepository::class);
+        $this->configureBladeCache();
+    }
+
+    private function configureBladeCache(): void
+    {
+        $config = $this->app['config'];
+        $defaultPath = $this->app->storagePath('framework/views');
+        $configuredPath = $config->get('view.compiled') ?: $defaultPath;
+        $cachePath = null;
+
+        foreach (array_unique([$configuredPath, $defaultPath, $this->app->storagePath('framework/cache/compiled-views')]) as $directory) {
+            // Another PHP worker may create the directory between the two checks.
+            if ((is_dir($directory) || @mkdir($directory, 0775, true) || is_dir($directory)) && is_writable($directory)) {
+                $cachePath = $directory;
+                break;
+            }
+        }
+
+        $config->set('view.compiled', $cachePath ?? $this->privateTemporaryViewCache() ?? $configuredPath);
+
+        $this->app->singleton('blade.compiler', function ($app) {
+            $config = $app['config'];
+            $files = new class extends Filesystem
+            {
+                public function put($path, $contents, $lock = false)
+                {
+                    // The deployment user can own stale files even when PHP can write to this directory.
+                    if (PHP_OS_FAMILY !== 'Windows' && ! is_link($path) && is_file($path)
+                        && ! is_writable($path) && is_writable(dirname($path))) {
+                        $this->replace($path, $contents, 0666 & ~umask());
+
+                        return strlen($contents);
+                    }
+
+                    return parent::put($path, $contents, $lock);
+                }
+            };
+            $compiler = new BladeCompiler(
+                $files,
+                $config->get('view.compiled'),
+                $config->get('view.relative_hash', false) ? $app->basePath() : '',
+                $config->get('view.cache', true),
+                $config->get('view.compiled_extension', 'php'),
+                $config->get('view.check_cache_timestamps', true),
+            );
+            $compiler->component('dynamic-component', DynamicComponent::class);
+
+            return $compiler;
+        });
+    }
+
+    private function privateTemporaryViewCache(): ?string
+    {
+        if (PHP_OS_FAMILY === 'Windows' || ! function_exists('posix_geteuid')) {
+            return null;
+        }
+
+        $owner = posix_geteuid();
+        $directory = sys_get_temp_dir().'/tickme-blade-'.hash('sha256', $this->app->storagePath().'|'.$owner);
+        if ((! is_dir($directory) && ! @mkdir($directory, 0700) && ! is_dir($directory)) || is_link($directory)) {
+            return null;
+        }
+
+        $permissions = @fileperms($directory);
+
+        return @fileowner($directory) === $owner && $permissions !== false && ($permissions & 0077) === 0 && is_writable($directory)
+            ? $directory
+            : null;
     }
 
     public function boot(): void
