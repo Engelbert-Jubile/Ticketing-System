@@ -164,15 +164,14 @@ class AuthController extends Controller
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             event(new \Illuminate\Auth\Events\Failed('web', $user, ['email' => $emailToQuery]));
 
-    if ($maxAttempts > 0) {
-        RateLimiter::hit($throttleKey, $lockoutMinutes * 60);
-    }
+            if ($maxAttempts > 0) {
+                RateLimiter::hit($throttleKey, $lockoutMinutes * 60);
+            }
 
-    return back()->withErrors([
-        'email' => __('We could not sign you in with those credentials. Check your email and password, or reset your password.'),
-    ])->onlyInput('email');
-}
-
+            return back()->withErrors([
+                'email' => __('We could not sign you in with those credentials. Check your email and password, or reset your password.'),
+            ])->with('login_credentials_failed', true)->onlyInput('email');
+        }
 
         Auth::guard('web')->login($user, $request->boolean('remember'));
         $request->session()->regenerate();

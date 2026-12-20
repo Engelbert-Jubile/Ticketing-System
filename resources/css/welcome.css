@@ -175,6 +175,70 @@ input.welcome-field::-ms-clear {
     color: var(--welcome-navy);
 }
 
+.welcome-password-rules {
+    display: grid;
+    grid-template-rows: 1fr;
+}
+
+.welcome-password-rules__reveal {
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 0.75rem;
+}
+
+.welcome-password-rules__card {
+    padding: 0.75rem 0.875rem;
+    border: 1px solid #dce2f6;
+    border-inline-start: 3px solid #5365ad;
+    border-radius: inherit;
+    background: linear-gradient(120deg, #eef1fc, #f8f9fe);
+    color: var(--welcome-ink);
+    font-size: 0.8125rem;
+}
+
+.welcome-password-rules__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--welcome-navy);
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.welcome-password-rules__title i {
+    flex: 0 0 auto;
+    font-size: 1.125rem;
+}
+
+.welcome-password-rules__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: 0.25rem 0.75rem;
+    margin-top: 0.5rem;
+    padding-inline-start: 1rem;
+    list-style: disc;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .welcome-password-rules {
+        animation: welcome-password-rules-expand 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .welcome-password-rules__card {
+        animation: welcome-password-rules-enter 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+}
+
+@keyframes welcome-password-rules-expand {
+    from { grid-template-rows: 0fr; }
+    to { grid-template-rows: 1fr; }
+}
+
+@keyframes welcome-password-rules-enter {
+    from { opacity: 0; transform: translateY(-0.625rem); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 .welcome-auth-links {
     display: grid;
     justify-items: start;

@@ -109,19 +109,29 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
                 </button>
               </div>
               <p id="login-password-help" class="text-xs text-slate-600 dark:text-slate-300">{{ __('Use your current password. If you cannot sign in, use the password reset link below.') }}</p>
-              @php($newPasswordRules = \App\Support\SecurityPolicy::passwordRule()->appliedRules())
-              <details class="text-xs text-slate-600 dark:text-slate-300">
-                <summary class="cursor-pointer font-semibold">{{ __('Requirements when setting a new password') }}</summary>
-                <ul class="mt-1 list-disc pl-4">
-                  <li>{{ __('At least :count characters', ['count' => $newPasswordRules['min']]) }}</li>
-                  @if($newPasswordRules['mixedCase']) <li>{{ __('Uppercase and lowercase letters') }}</li> @endif
-                  @if($newPasswordRules['numbers']) <li>{{ __('At least one number') }}</li> @endif
-                  @if($newPasswordRules['symbols']) <li>{{ __('At least one symbol') }}</li> @endif
-                </ul>
-              </details>
               @error('password') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
- 
+
+            @if(session('login_credentials_failed'))
+              @php($newPasswordRules = \App\Support\SecurityPolicy::passwordRule()->appliedRules())
+              <section id="login-password-rules" class="welcome-password-rules" aria-labelledby="login-password-rules-title">
+                <div class="welcome-password-rules__reveal">
+                  <div class="welcome-password-rules__card">
+                    <h2 id="login-password-rules-title" class="welcome-password-rules__title">
+                      <i class="ri-shield-keyhole-line" aria-hidden="true"></i>
+                      {{ __('Requirements when setting a new password') }}
+                    </h2>
+                    <ul class="welcome-password-rules__list" role="list">
+                      <li>{{ __('At least :count characters', ['count' => $newPasswordRules['min']]) }}</li>
+                      @if($newPasswordRules['mixedCase']) <li>{{ __('Uppercase and lowercase letters') }}</li> @endif
+                      @if($newPasswordRules['numbers']) <li>{{ __('At least one number') }}</li> @endif
+                      @if($newPasswordRules['symbols']) <li>{{ __('At least one symbol') }}</li> @endif
+                    </ul>
+                  </div>
+                </div>
+              </section>
+            @endif
+
             <div class="text-right text-sm">
               <a href="{{ route('password.request', ['locale' => request()->route('locale') ?? $currentLocale]) }}" class="welcome-auth-link">{{ __('Forgot password?') }}</a>
             </div>
