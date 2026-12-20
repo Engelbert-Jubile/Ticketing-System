@@ -108,6 +108,7 @@ resources/js/Components/*
 !resources/js/Components/RequiredTicketReview.vue
 !resources/js/Components/TicketReviewForm.vue
 !resources/js/Components/TicketRatingFeed.vue
+!resources/js/Components/AnimatedNumber.vue
 !resources/js/Components/TicketConfirmationFields.vue
 !resources/js/Components/TicketProgressHistory.vue
 !resources/js/Components/AttachmentPreview.vue

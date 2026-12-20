@@ -5,7 +5,10 @@
         <span class="material-icons grid size-10 place-items-center rounded-xl bg-indigo-50 text-xl text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300" aria-hidden="true">domain</span>
         <div>
           <h2 class="font-bold text-slate-900 dark:text-white">{{ $t('Organization overview') }}</h2>
-          <p class="text-xs text-slate-600 dark:text-slate-300">{{ $t(':units units · :plants plants', { units: count('unit'), plants: count('plant') }) }}</p>
+          <p class="text-xs text-slate-600 dark:text-slate-300">
+            <span class="sr-only">{{ formatLocations(1) }}</span>
+            <span aria-hidden="true" class="tabular-nums">{{ formatLocations(countProgress) }}</span>
+          </p>
         </div>
       </div>
       <slot />
@@ -51,17 +54,23 @@
 
 <script setup>
 import { computed } from 'vue'
-import { uiLocale } from '@/i18n'
+import { translateUi, uiLocale } from '@/i18n'
 
 const props = defineProps({
   data: { type: Object, required: true },
+  countProgress: { type: Number, default: 1 },
   showStatus: Boolean,
 })
 const locations = computed(() => props.data.locations ?? [])
 const total = computed(() => locations.value.reduce((sum, location) => sum + location.total, 0))
 const formatter = computed(() => new Intl.NumberFormat(uiLocale.value))
 const number = value => formatter.value.format(value)
-const count = kind => number(locations.value.filter(row => row.kind === kind).length)
+const unitCount = computed(() => locations.value.filter(row => row.kind === 'unit').length)
+const plantCount = computed(() => locations.value.filter(row => row.kind === 'plant').length)
+const formatLocations = progress => translateUi(':units units · :plants plants', {
+  units: number(Math.round(unitCount.value * progress)),
+  plants: number(Math.round(plantCount.value * progress)),
+})
 const percentage = (value, all) => all ? Math.round(value * 100 / all) : 0
 const columns = computed(() => props.data.sla
   ? Object.entries({ met: 'SLA met', pending: 'In Progress', breached: 'SLA breached', missing: 'SLA not set' })

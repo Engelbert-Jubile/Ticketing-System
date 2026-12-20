@@ -3,14 +3,14 @@
     <div class="rating-overview">
       <p class="rating-average">
         <span class="sr-only">{{ label('average', { score: average }) }}</span>
-        <span aria-hidden="true">{{ average }}<small> / 5</small></span>
+        <span aria-hidden="true" class="tabular-nums">{{ averageFormat.format(animatedAverage) }}<small> / 5</small></span>
       </p>
       <div>
         <span class="rating-stars" aria-hidden="true">
           <span>★★★★★</span>
-          <span class="rating-stars-filled" :style="{ width: ratings.average / 5 * 100 + '%' }">★★★★★</span>
+          <span class="rating-stars-filled" :style="{ width: animatedAverage / 5 * 100 + '%' }">★★★★★</span>
         </span>
-        <p class="rating-count">{{ label('count', { count: reviewCount }) }}</p>
+        <p class="rating-count"><AnimatedNumber :value="ratings.count" :progress="countProgress" :format="formatReviewCount" /></p>
       </div>
     </div>
 
@@ -85,19 +85,24 @@
 <script setup>
 import { Link } from '@inertiajs/vue3'
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
+import AnimatedNumber from './AnimatedNumber.vue'
 import { useI18n } from '../i18n'
 
 const props = defineProps({
   ratings: { type: Object, required: true },
+  countProgress: { type: Number, default: 1 },
 })
 
 const { t, locale } = useI18n()
 const label = (key, params) => t('dashboard.workspace.ticket.ratings.' + key, params)
-const average = computed(() => new Intl.NumberFormat(locale.value, {
+const averageFormat = computed(() => new Intl.NumberFormat(locale.value, {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
-}).format(props.ratings.average))
-const reviewCount = computed(() => new Intl.NumberFormat(locale.value).format(props.ratings.count))
+}))
+const average = computed(() => averageFormat.value.format(props.ratings.average))
+const animatedAverage = computed(() => props.ratings.average * props.countProgress)
+const countFormat = computed(() => new Intl.NumberFormat(locale.value))
+const formatReviewCount = value => label('count', { count: countFormat.value.format(Math.round(value)) })
 
 const listId = useId()
 const headingId = listId + '-heading'

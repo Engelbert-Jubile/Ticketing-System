@@ -173,7 +173,8 @@ const cards = computed(() => workspaces.map(workspace => {
   --ink: #1d47a4;
   --accent: #4077f3;
   --wash: #e8f0ff;
-  --delay: 0ms;
+  --delay: 125ms;
+  --entry-offset: 0rem;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -184,7 +185,6 @@ const cards = computed(() => workspaces.map(workspace => {
   color: #14233d;
   box-shadow: 0 14px 38px -26px #243d64aa;
   text-decoration: none;
-  animation: portal-arrive 460ms ease-out var(--delay) backwards;
   transition: transform 230ms ease, border-color 230ms ease, box-shadow 230ms ease;
 }
 
@@ -192,14 +192,14 @@ const cards = computed(() => workspaces.map(workspace => {
   --ink: #087064;
   --accent: #148d7d;
   --wash: #dcf7ed;
-  --delay: 75ms;
+  --delay: 235ms;
 }
 
 .portal-card--project {
   --ink: #a04419;
   --accent: #cd662a;
   --wash: #fff0e2;
-  --delay: 150ms;
+  --delay: 345ms;
 }
 
 .portal-card:is(:hover, :focus-visible) {
@@ -288,9 +288,33 @@ const cards = computed(() => workspaces.map(workspace => {
   background: radial-gradient(ellipse at 50% 105%, color-mix(in srgb, var(--accent) 50%, #172438), transparent 74%), #1b2b43;
 }
 
-@keyframes portal-arrive {
-  from { opacity: 0; transform: translateY(0.75rem); }
-  to { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: no-preference) {
+  .portal-hero__content {
+    animation: portal-content-enter 430ms var(--ease-smooth) backwards;
+  }
+
+  .portal-card {
+    animation: portal-card-enter 500ms var(--ease-smooth) var(--delay) backwards;
+  }
+
+  .portal-card__tile--front {
+    animation: portal-content-enter 440ms var(--ease-smooth) calc(var(--delay) + 60ms) backwards;
+  }
+}
+
+@media (min-width: 768px) {
+  .portal-card--ticket { --entry-offset: -.55rem; }
+  .portal-card--project { --entry-offset: .55rem; }
+}
+
+@keyframes portal-card-enter {
+  from { opacity: 0; translate: var(--entry-offset) 1.35rem; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes portal-content-enter {
+  from { opacity: 0; translate: 0 .55rem; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 @media (max-width: 767px) {

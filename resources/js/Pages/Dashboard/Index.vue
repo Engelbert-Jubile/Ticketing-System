@@ -4,15 +4,18 @@
       :title="organization ? $t('Organization dashboard') + ' · ' + $t(workspaceNames[workspace]) : label(workspace + '.title')"
       :description="organization ? $t('All units and plants') : label(workspace + '.description')" dashboard static-colors>
       <div class="hero-completion">
-        <div class="completion-ring" :style="{ '--completion': percent(summary.done, summary.total) + '%' }">
-          <strong>{{ completionLabel }}</strong>
+        <div class="completion-ring" :style="{ '--completion': (completionRate ?? 0) * countProgress * 100 + '%' }">
+          <strong v-if="completionRate !== null">
+            <AnimatedNumber :value="completionRate" :progress="countProgress" :format="formatRate" />
+          </strong>
+          <strong v-else>—</strong>
         </div>
         <div>
           <p class="completion-title">{{ label('completionRate') }}</p>
-          <p v-if="summary.total" class="completion-detail">{{ label('completionDetail', {
-            done: formatNumber(summary.done),
-            total: formatNumber(summary.total),
-          }) }}</p>
+          <p v-if="summary.total" class="completion-detail">
+            <span class="sr-only">{{ formatCompletionDetail(1) }}</span>
+            <span aria-hidden="true">{{ formatCompletionDetail(countProgress) }}</span>
+          </p>
           <p v-else class="completion-detail">{{ label('noRecords') }}</p>
         </div>
       </div>
@@ -27,15 +30,11 @@
         :style="{ '--entry-order': index }"
       >
         <dt><span class="material-icons" aria-hidden="true">{{ stat.icon }}</span>{{ label(stat.key) }}</dt>
-        <dd v-if="countedStats.has(stat.key)">
-          <span class="sr-only">{{ formatNumber(summary[stat.key]) }}</span>
-          <span aria-hidden="true">{{ formatNumber(Math.round(summary[stat.key] * countProgress)) }}</span>
-        </dd>
-        <dd v-else>{{ formatNumber(summary[stat.key]) }}</dd>
+        <dd><AnimatedNumber :value="summary[stat.key]" :progress="countProgress" :format="formatCount" /></dd>
       </div>
     </dl>
 
-    <OrganizationReport v-if="organization" :data="organization">
+    <OrganizationReport v-if="organization" :data="organization" :count-progress="countProgress">
       <div class="flex flex-wrap gap-2">
         <Link :href="resolveRoute(workspace + 's.report')" class="rounded-lg border border-indigo-200 px-3 py-2 text-sm font-semibold text-indigo-700 dark:border-indigo-700 dark:text-indigo-200">{{ $t('Open work report') }}</Link>
         <Link :href="resolveRoute('dashboard.unit-reports', { workspace })" class="rounded-lg border border-indigo-200 px-3 py-2 text-sm font-semibold text-indigo-700 dark:border-indigo-700 dark:text-indigo-200">{{ $t('Unit & Plant Reports') }}</Link>
@@ -112,7 +111,7 @@
             <dl>
               <div v-for="series in activitySeries" :key="series" :class="'series--' + series">
                 <dt>{{ label(workspace + '.' + series) }}</dt>
-                <dd>{{ formatNumber(previewMonth[series]) }}</dd>
+                <dd><AnimatedNumber :value="previewMonth[series]" :progress="countProgress" :format="formatCount" /></dd>
               </div>
             </dl>
           </div>
@@ -142,7 +141,7 @@
           >
             <dt><span class="material-icons" aria-hidden="true">{{ bucket.icon }}</span>{{ label('schedule.' + bucket.key) }}</dt>
             <dd>
-              {{ formatNumber(timeline[bucket.key]) }}
+              <AnimatedNumber :value="timeline[bucket.key]" :progress="countProgress" :format="formatCount" />
               <span class="timeline-track" aria-hidden="true"></span>
             </dd>
           </div>
@@ -154,7 +153,7 @@
           <span class="panel-icon rating-panel-icon material-icons" aria-hidden="true">star_outline</span>
           <h2 id="ratings-heading">{{ label('ticket.ratings.title') }}</h2>
         </div>
-        <TicketRatingFeed :ratings="ratings" />
+        <TicketRatingFeed :ratings="ratings" :count-progress="countProgress" />
       </section>
 
       <section class="dashboard-card statuses" aria-labelledby="status-heading">
@@ -176,7 +175,7 @@
           >
             <div class="status-donut-center">
               <div :key="activeStatus?.key ?? 'total'" class="status-donut-value">
-                <strong>{{ formatNumber(activeStatus?.count ?? summary.total) }}</strong>
+                <strong class="tabular-nums">{{ formatCount((activeStatus?.count ?? summary.total) * countProgress) }}</strong>
                 <span>{{ activeStatus?.label ?? label('total') }}</span>
               </div>
             </div>
@@ -193,7 +192,7 @@
               @blur="focusedStatusKey = null"
             >
               <dt><span class="status-dot" aria-hidden="true"></span>{{ status.label }}</dt>
-              <dd>{{ formatNumber(status.count) }}</dd>
+              <dd><AnimatedNumber :value="status.count" :progress="countProgress" :format="formatCount" /></dd>
             </div>
           </dl>
         </div>
@@ -215,7 +214,7 @@
         <ul v-if="slaTotal" class="bar-list">
           <li v-for="key in slaRows" :key="key">
             <span>{{ label('ticket.sla.' + key) }}</span>
-            <strong>{{ formatNumber(resolutionSla[key] ?? 0) }}</strong>
+            <strong><AnimatedNumber :value="resolutionSla[key] ?? 0" :progress="countProgress" :format="formatCount" /></strong>
             <span class="bar-track" aria-hidden="true">
               <span :class="'sla--' + key" :style="{ width: percent(resolutionSla[key] ?? 0, slaTotal) + '%' }"></span>
             </span>
@@ -271,7 +270,7 @@
         <ul v-if="summary.active" class="bar-list">
           <li v-for="priority in visiblePriorities" :key="priority">
             <span>{{ label('ticket.' + priority) }}</span>
-            <strong>{{ formatNumber(priorities[priority]) }}</strong>
+            <strong><AnimatedNumber :value="priorities[priority]" :progress="countProgress" :format="formatCount" /></strong>
             <span class="bar-track" aria-hidden="true">
               <span :class="'priority--' + priority" :style="{ width: percent(priorities[priority], summary.active) + '%' }"></span>
             </span>
@@ -290,6 +289,7 @@
 </template>
 
 <script setup>
+import AnimatedNumber from '@/Components/AnimatedNumber.vue'
 import OrganizationReport from '@/Components/OrganizationReport.vue'
 import { Link, usePage } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -324,10 +324,14 @@ const locale = computed(() => page.props.locale === 'id' ? 'id-ID' : 'en-US')
 const numberFormat = computed(() => new Intl.NumberFormat(locale.value))
 const rateFormat = computed(() => new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 1 }))
 const formatNumber = value => numberFormat.value.format(value)
+const formatCount = value => formatNumber(Math.round(value))
+const formatRate = value => rateFormat.value.format(value)
+const formatCompletionDetail = progress => label('completionDetail', {
+  done: formatCount(props.summary.done * progress),
+  total: formatCount(props.summary.total * progress),
+})
 const percent = (value, total) => total ? value * 100 / total : 0
-const completionLabel = computed(() => props.summary.total
-  ? rateFormat.value.format(props.summary.done / props.summary.total)
-  : '—')
+const completionRate = computed(() => props.summary.total ? props.summary.done / props.summary.total : null)
 
 const stats = [
   { key: 'total', icon: 'layers' },
@@ -335,7 +339,6 @@ const stats = [
   { key: 'done', icon: 'check_circle_outline' },
   { key: 'overdue', icon: 'schedule' },
 ]
-const countedStats = new Set(['total', 'done'])
 const countProgress = ref(1)
 let countFrame
 
@@ -350,8 +353,9 @@ function countDashboardStats() {
   const start = performance.now()
   countProgress.value = 0
   const update = now => {
-    const progress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, now - start) / 640)
-    countProgress.value = 1 - (1 - Math.floor(progress * 24) / 24) ** 3
+    const progress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, now - start) / 800)
+    const step = Math.floor(progress * 36) / 36
+    countProgress.value = step * (2 - step)
     if (progress < 1) countFrame = requestAnimationFrame(update)
   }
   countFrame = requestAnimationFrame(update)
@@ -552,7 +556,6 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .stat dt { flex-direction: row-reverse; justify-content: space-between; }
 .stat dt .material-icons { border-radius: .65rem; padding: .42rem; background: var(--header); color: var(--accent); font-size: 1.05rem; }
 .stat dd { margin: .45rem 0 0; font-size: clamp(1.7rem, 4vw, 2.25rem); font-weight: 750; letter-spacing: -.055em; line-height: 1; }
-.stat dd > [aria-hidden] { font-variant-numeric: tabular-nums; }
 .stat--overdue dt .material-icons { background: var(--warning-bg); color: var(--warning); }
 .stat--done dt .material-icons { background: color-mix(in srgb, var(--completed) 12%, var(--surface)); color: var(--completed); }
 
