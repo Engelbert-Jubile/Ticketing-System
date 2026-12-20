@@ -90,9 +90,12 @@
               <td class="whitespace-nowrap px-4 py-3"><StatusPill :status="item.status" :label="statusLabels[item.status]" size="sm" /></td>
               <td class="min-w-36 px-4 py-3">
                 {{ item.requester || '—' }}
-                <span v-if="showUnitSummary && item.unit" class="mt-0.5 block text-xs text-slate-500 dark:text-slate-300">{{ item.unit }}</span>
+                <span v-if="item.unit" class="mt-0.5 block text-xs text-slate-500 dark:text-slate-300">{{ item.unit }}</span>
               </td>
-              <td class="min-w-36 px-4 py-3">{{ item.assignees.join(', ') || '—' }}</td>
+              <td class="min-w-36 px-4 py-3">
+                {{ item.assignees.join(', ') || '—' }}
+                <span v-if="item.assignee_units?.length" class="mt-0.5 block text-xs text-slate-500 dark:text-slate-300">{{ item.assignee_units.join(', ') }}</span>
+              </td>
               <td v-if="reportWorkspace !== 'project'" class="px-4 py-3">{{ item.priority ? $t(formatStatusLabel(item.priority)) : '—' }}</td>
               <td v-if="reportWorkspace === 'ticket'" class="whitespace-nowrap px-4 py-3">{{ item.sla === 'ontime' ? $t('On Time') : item.sla === 'late' ? $t('Late') : '—' }}</td>
               <td v-if="reportWorkspace === 'project'" class="px-4 py-3 tabular-nums">{{ formatNumber(item.deliverables) }}</td>
@@ -112,14 +115,17 @@
     </section>
 
     <section class="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-      <h2 id="unit-breakdown" class="scroll-mt-[calc(var(--topbar-h,72px)+1rem)] px-5 py-4 text-lg font-semibold">{{ breakdownTitle }}</h2>
+      <div class="px-5 py-4">
+        <h2 id="unit-breakdown" class="scroll-mt-[calc(var(--topbar-h,72px)+1rem)] text-lg font-semibold">{{ breakdownTitle }}</h2>
+        <p v-if="showUnitSummary" class="mt-1 text-sm text-slate-500 dark:text-slate-300">{{ $t('Each item is counted once per unit or plant involved.') }}</p>
+      </div>
       <div ref="membersScroll" class="report-table-scroll border-t border-slate-200 dark:border-slate-700" tabindex="0" role="region" aria-labelledby="unit-breakdown">
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <tr>
               <th scope="col" class="px-5 py-3">{{ $t(showUnitSummary ? 'Unit / Plant' : 'Nama') }}</th>
               <th v-if="showUnitSummary" scope="col" class="px-4 py-3 text-right">{{ $t('Members') }}</th>
-              <th scope="col" class="px-4 py-3 text-right">{{ $t('Diajukan') }}</th>
+              <th scope="col" class="px-4 py-3 text-right">{{ $t(showUnitSummary ? 'Pekerjaan terkait' : 'Diajukan') }}</th>
               <th scope="col" class="px-4 py-3 text-right">{{ $t(showUnitSummary ? 'Selesai' : 'Pengajuan selesai') }}</th>
               <th v-if="!showUnitSummary" scope="col" class="px-5 py-3 text-right">{{ $t('Pekerjaan terkait') }}</th>
             </tr>

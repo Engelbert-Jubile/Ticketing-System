@@ -13,6 +13,7 @@ use App\Support\UserUnitOptions;
 use App\Support\WorkflowStatus;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -37,9 +38,9 @@ class UnitReportsController extends Controller
         $workspace = $model === Ticket::class ? 'ticket' : $workspace;
         $number = $workspace.'_no';
         $table = (new $model)->getTable();
-
         $viewer = $request->user();
         abort_unless($viewer, 401);
+        $participantColumns = $this->participantColumns($model::query(), $workspace);
         $allUnitsAllowed = RoleHelpers::userIsSuperAdmin($viewer);
         $unit = $allUnitsAllowed ? trim($request->string('unit')->toString()) : trim((string) $viewer->unit);
         $showUnitSummary = $allUnitsAllowed && $unit === '';
@@ -54,7 +55,11 @@ class UnitReportsController extends Controller
         })->select($table.'.*');
 
         if ($unit !== '') {
-            $items->where('report_requester.unit', $unit);
+            $items->whereExists(function (QueryBuilder $members) use ($unit, $workspace, $participantColumns) {
+                $members->selectRaw('1')->from('users as report_member')
+                    ->where('report_member.unit', $unit)->whereNull('report_member.deleted_at');
+                $this->matchParticipant($members, 'report_member.id', $workspace, $participantColumns);
+            });
         } elseif (! $showUnitSummary) {
             $items->whereRaw('1 = 0');
         }
@@ -70,8 +75,8 @@ class UnitReportsController extends Controller
                 : collect();
 
             $breakdown = ($showUnitSummary
-                ? $this->paginateBreakdown($this->unitBreakdown($items, $unitOptions->all(), $units->all()))
-                : $this->memberBreakdown($items, $unit, $workspace))->withQueryString();
+                ? $this->paginateBreakdown($this->unitBreakdown($items, $unitOptions->all(), $units->all(), $workspace, $participantColumns))
+                : $this->memberBreakdown($items, $unit, $workspace, $participantColumns))->withQueryString();
             $breakdownProps = [
                 'breakdown' => $breakdown->items(),
                 'breakdownPagination' => array_diff_key($breakdown->toArray(), ['data' => true]),
@@ -86,8 +91,7 @@ class UnitReportsController extends Controller
         $q = trim($request->string('q')->toString());
         $status = $request->query('status');
         $status = in_array($status, WorkflowStatus::all(), true) ? $status : '';
-        $list = (clone $items)->addSelect('report_requester.unit as reporting_unit')
-            ->with('requester')
+        $list = (clone $items)->with('requester')
             ->when($workspace !== 'task', fn (Builder $query) => $query->with(['assignee', 'agent']));
 
         if ($workspace === 'ticket') {
@@ -108,7 +112,7 @@ class UnitReportsController extends Controller
             ->paginate(self::PAGE_SIZE)->withQueryString();
         $taskAssignees = $workspace === 'task'
             ? User::query()->whereKey($recentItems->getCollection()->flatMap(fn (Task $task) => $task->assignedUserIds())->unique()->all())
-                ->get(['id', 'first_name', 'last_name', 'username', 'email'])->keyBy('id')
+                ->get(['id', 'first_name', 'last_name', 'username', 'email', 'unit'])->keyBy('id')
             : collect();
         $visibleIds = UnitVisibility::scopeWorkflowSubjects($model::query(), $viewer, $model)
             ->whereKey($recentItems->getCollection()->modelKeys())->pluck($table.'.id')->flip();
@@ -163,8 +167,9 @@ class UnitReportsController extends Controller
     private function groupedCounts(Builder $items, string $column): array
     {
         $status = $items->qualifyColumn('status');
+        $itemId = $items->qualifyColumn('id');
         $rows = (clone $items)->select($column.' as bucket', $status)
-            ->selectRaw('COUNT(*) as total')->groupBy($column, $status)->toBase()->get();
+            ->selectRaw("COUNT(DISTINCT {$itemId}) as total")->groupBy($column, $status)->toBase()->get();
 
         $groups = [];
         foreach ($rows as $row) {
@@ -179,9 +184,13 @@ class UnitReportsController extends Controller
         return $groups;
     }
 
-    private function unitBreakdown(Builder $items, array $units, array $members): Collection
+    private function unitBreakdown(Builder $items, array $units, array $members, string $workspace, array $participantColumns): Collection
     {
-        $counts = $this->groupedCounts($items, 'report_requester.unit');
+        $byUnit = (clone $items)->leftJoin('users as report_member', function (QueryBuilder $members) use ($workspace, $participantColumns) {
+            $members->whereNull('report_member.deleted_at')->where('report_member.unit', '<>', '');
+            $this->matchParticipant($members, 'report_member.id', $workspace, $participantColumns);
+        });
+        $counts = $this->groupedCounts($byUnit, 'report_member.unit');
         $units = isset($counts['']) ? [...$units, ''] : $units;
 
         return collect($units)->map(fn (string $unit) => [
@@ -204,7 +213,7 @@ class UnitReportsController extends Controller
         ]);
     }
 
-    private function memberBreakdown(Builder $items, string $unit, string $workspace): LengthAwarePaginator
+    private function memberBreakdown(Builder $items, string $unit, string $workspace, array $participantColumns): LengthAwarePaginator
     {
         if ($unit === '') {
             return $this->paginateBreakdown(collect());
@@ -217,7 +226,7 @@ class UnitReportsController extends Controller
             ->leftJoinSub($submissions, 'report_submissions', 'report_submissions.member_id', '=', 'users.id')
             ->select(['users.id', 'users.first_name', 'users.last_name', 'users.username', 'users.email'])
             ->selectRaw('COALESCE(report_submissions.total, 0) as submitted_count')
-            ->addSelect(['involved' => $this->memberParticipation($items, $workspace)])
+            ->addSelect(['involved' => $this->memberParticipation($items, $workspace, $participantColumns)])
             ->orderByDesc('submitted_count')->orderBy('users.first_name')->orderBy('users.last_name')
             ->orderBy('users.username')->orderBy('users.id')->paginate(self::PAGE_SIZE, ['*'], self::MEMBERS_PAGE);
 
@@ -237,32 +246,52 @@ class UnitReportsController extends Controller
         ]);
     }
 
-    private function memberParticipation(Builder $items, string $workspace): Builder
+    private function memberParticipation(Builder $items, string $workspace, array $participantColumns): Builder
     {
         $query = (clone $items)->select([])->selectRaw('COUNT(*)');
+        $this->matchParticipant($query->getQuery(), 'users.id', $workspace, $participantColumns);
 
-        return $query->where(function (Builder $work) use ($workspace) {
-            $work->whereColumn('report_requester.id', 'users.id');
+        return $query;
+    }
 
-            if ($workspace === 'task') {
-                $work->orWhereColumn('tasks.assignee_id', 'users.id');
-                $driver = $work->getConnection()->getDriverName();
-                if ($driver === 'sqlite') {
-                    $work->orWhereRaw("EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(tasks.assigned_to) THEN tasks.assigned_to ELSE '[]' END) WHERE CAST(json_each.value AS INTEGER) = users.id)");
-                } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
-                    $work->orWhereRaw("JSON_CONTAINS(IF(JSON_VALID(tasks.assigned_to), tasks.assigned_to, '[]'), CAST(users.id AS CHAR))");
-                }
-            } elseif ($workspace === 'ticket') {
-                $work->orWhereColumn('tickets.agent_id', 'users.id')->orWhereColumn('tickets.assigned_id', 'users.id')
-                    ->orWhereExists(fn ($pivot) => $pivot->selectRaw('1')->from('ticket_assignees')
-                        ->whereColumn('ticket_assignees.ticket_id', 'tickets.id')
-                        ->whereColumn('ticket_assignees.user_id', 'users.id'));
-            } else {
-                $columns = $work->getConnection()->getSchemaBuilder()->getColumnListing('projects');
-                $work->orWhereColumn('projects.created_by', 'users.id')
-                    ->when(in_array('agent_id', $columns, true), fn (Builder $where) => $where->orWhereColumn('projects.agent_id', 'users.id'))
-                    ->when(in_array('assigned_id', $columns, true), fn (Builder $where) => $where->orWhereColumn('projects.assigned_id', 'users.id'))
-                    ->orWhereHas('pics', fn (Builder $pics) => $pics->whereColumn('project_pics.user_id', 'users.id'));
+    private function participantColumns(Builder $items, string $workspace): array
+    {
+        return match ($workspace) {
+            'ticket' => ['tickets.requester_id', 'tickets.agent_id', 'tickets.assigned_id'],
+            'task' => ['tasks.created_by', 'tasks.assignee_id'],
+            'project' => array_map(fn (string $column) => 'projects.'.$column, array_intersect(
+                ['requester_id', 'created_by', 'agent_id', 'assigned_id'],
+                $items->getConnection()->getSchemaBuilder()->getColumnListing('projects'),
+            )),
+        };
+    }
+
+    private function matchParticipant(QueryBuilder $query, string $memberId, string $workspace, array $participantColumns): void
+    {
+        $query->where(function (QueryBuilder $matches) use ($memberId, $workspace, $participantColumns) {
+            foreach ($participantColumns as $column) {
+                $matches->orWhereColumn($column, $memberId);
+            }
+
+            if ($workspace !== 'task') {
+                [$pivot, $pivotKey, $itemKey] = $workspace === 'ticket'
+                    ? ['ticket_assignees', 'ticket_assignees.ticket_id', 'tickets.id']
+                    : ['project_pics', 'project_pics.project_id', 'projects.id'];
+
+                $matches->orWhereExists(fn (QueryBuilder $assigned) => $assigned->selectRaw('1')->from($pivot)
+                    ->whereColumn($pivotKey, $itemKey)->whereColumn($pivot.'.user_id', $memberId));
+
+                return;
+            }
+
+            $driver = $matches->getConnection()->getDriverName();
+            if ($driver === 'sqlite') {
+                $matches->orWhereRaw("EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(tasks.assigned_to) THEN tasks.assigned_to ELSE '[]' END)
+                    WHERE json_each.value IN ({$memberId}, CAST({$memberId} AS TEXT)))");
+            } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
+                $assignees = "IF(JSON_VALID(tasks.assigned_to), tasks.assigned_to, '[]')";
+                $matches->orWhereRaw("(JSON_CONTAINS({$assignees}, CAST({$memberId} AS CHAR))
+                    OR JSON_CONTAINS({$assignees}, JSON_QUOTE(CAST({$memberId} AS CHAR))))");
             }
         });
     }
@@ -270,11 +299,11 @@ class UnitReportsController extends Controller
     private function presentItem(Ticket|Task|Project $item, string $workspace, string $number, string $from, Collection $taskAssignees, bool $canViewDetails): array
     {
         $requester = $item->requester ?? ($item instanceof Project ? $item->user : null);
-        $assignees = match ($workspace) {
+        $assignees = (match ($workspace) {
             'ticket' => $item->assignedUsers->concat([$item->assignee, $item->agent]),
             'project' => $item->pics->pluck('user')->concat([$item->assignee, $item->agent]),
             default => collect($item->assignedUserIds())->map(fn (int $id) => $taskAssignees->get($id)),
-        };
+        })->filter()->unique('id');
         $deadline = match ($workspace) {
             'ticket' => $item->deadline(),
             'task' => $item->due_at ?? $item->due_date ?? $item->end_date,
@@ -298,8 +327,9 @@ class UnitReportsController extends Controller
             'title' => $item->title,
             'status' => WorkflowStatus::normalize($item->status),
             'requester' => $requester?->display_name,
-            'unit' => $item->reporting_unit,
-            'assignees' => $assignees->filter()->unique('id')->pluck('display_name')->values(),
+            'unit' => $requester?->unit,
+            'assignees' => $assignees->pluck('display_name')->values(),
+            'assignee_units' => $assignees->pluck('unit')->filter()->unique()->values(),
             'created' => $item->created_at?->locale(app()->getLocale())->translatedFormat('d M Y'),
             'deadline' => $deadline ? Carbon::parse($deadline)->locale(app()->getLocale())->translatedFormat(
                 $workspace !== 'project' && $item->due_at ? 'd M Y H:i' : 'd M Y'

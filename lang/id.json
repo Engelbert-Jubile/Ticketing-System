@@ -9,6 +9,7 @@
   "Plants": "Plant",
   "Location members": "Anggota unit atau plant",
   "Unit and plant breakdown": "Ringkasan unit dan plant",
+  "Each item is counted once per unit or plant involved.": "Setiap pekerjaan dihitung satu kali per unit atau plant yang terlibat.",
   "Active units and plants": "Unit dan plant aktif",
   ":units units · :plants plants": ":units unit · :plants plant",
   ":count SLA results evaluated": ":count hasil SLA dinilai",
