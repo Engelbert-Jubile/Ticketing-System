@@ -3,6 +3,8 @@
     <button
       ref="triggerRef"
       type="button"
+      :aria-label="ariaLabel ? `${ariaLabel}, ${selectedLabel}` : undefined"
+      :aria-expanded="open"
       class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-400 focus:outline-none focus:ring-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
       :class="[open ? openButtonClass : '', accentButtonFocus]"
       :disabled="disabled"
@@ -41,14 +43,16 @@
         <template v-if="groupedList.length">
           <div v-for="(group, groupIndex) in groupedList" :key="`group-${group.label}-${groupIndex}`" class="mb-2 last:mb-0">
             <button
+              v-if="group.collapsible"
               type="button"
+              :aria-expanded="Boolean(groupState[group.label])"
               class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
               @click="toggleGroup(group.label)"
             >
               <span>{{ group.label }}</span>
               <span class="material-icons text-base transition" :class="groupState[group.label] ? 'rotate-180' : ''">expand_more</span>
             </button>
-            <div v-if="groupState[group.label]" class="mt-1 space-y-1">
+            <div v-if="!group.collapsible || groupState[group.label]" class="mt-1 space-y-1">
               <button
                 v-for="option in group.options"
                 :key="`${group.label}-${option.value}`"
@@ -66,7 +70,7 @@
         </template>
 
         <p v-if="!groupedList.length" class="px-3 py-4 text-center text-sm text-slate-500 dark:text-slate-400">
-          {{ $t("No results") }}
+          {{ $t("No results. Try a shorter search.") }}
         </p>
       </div>
     </div>
@@ -85,6 +89,7 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   accent: { type: String, default: 'indigo' },
   searchPlaceholder: { type: String, default: 'Search...' },
+  ariaLabel: { type: String, default: '' },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -207,7 +212,7 @@ const groupedList = computed(() => {
         }))
         .filter(item => item.index >= 0 && matchesSearch(item));
       if (children.length) {
-        groups.push({ label: group.label, options: children, groupIndex });
+        groups.push({ label: group.label, options: children, groupIndex, collapsible: true });
       }
     } else if (matchesSearch(group)) {
       groups.push({
@@ -244,6 +249,11 @@ const highlight = index => {
   highlightedIndex.value = index;
 };
 
+const revealHighlightedGroup = () => {
+  const group = groupedList.value.find(item => item.collapsible && item.options.some(option => option.index === highlightedIndex.value));
+  if (group) groupState.value[group.label] = true;
+};
+
 const moveHighlight = step => {
   if (!combinedList.value.length) {
     highlightedIndex.value = -1;
@@ -252,6 +262,7 @@ const moveHighlight = step => {
   const current = highlightedIndex.value < 0 ? 0 : highlightedIndex.value;
   const next = (current + step + combinedList.value.length) % combinedList.value.length;
   highlightedIndex.value = next;
+  revealHighlightedGroup();
 };
 
 const selectHighlighted = () => {
@@ -268,6 +279,7 @@ const openDropdown = () => {
   const currentIndex = combinedList.value.findIndex(option => isSelected(option));
   highlightedIndex.value = currentIndex >= 0 ? currentIndex : 0;
   syncGroupState();
+  revealHighlightedGroup();
   nextTick(() => searchRef.value?.focus());
 };
 

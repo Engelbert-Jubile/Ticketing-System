@@ -295,7 +295,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
                       <path d="M6.5 10h11A2.5 2.5 0 0 1 20 12.5v5A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-5A2.5 2.5 0 0 1 6.5 10Z" stroke="currentColor" stroke-width="1.5" />
                     </svg>
                   </span>
-                  <input id="password" type="password" name="password" required autocomplete="new-password"
+                  <input id="password" type="password" name="password" required autocomplete="new-password" aria-describedby="password-requirements"
                     class="welcome-field pl-10 pr-12" />
                   <button type="button"
                     class="welcome-password-toggle"
@@ -325,7 +325,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
                       <path d="M6.5 10h11A2.5 2.5 0 0 1 20 12.5v5A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-5A2.5 2.5 0 0 1 6.5 10Z" stroke="currentColor" stroke-width="1.5" />
                     </svg>
                   </span>
-                  <input id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password"
+                  <input id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password" aria-describedby="password-match"
                     class="welcome-field pl-10 pr-12" />
                   <button type="button"
                     class="welcome-password-toggle"
@@ -343,7 +343,26 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
                     </svg>
                   </button>
                 </div>
+                <p id="password-match" class="text-xs text-slate-600 dark:text-slate-300" aria-live="polite">{{ __('Enter the same password again.') }}</p>
               </div>
+            </div>
+
+            @php($passwordRules = \App\Support\SecurityPolicy::passwordRule()->appliedRules())
+            <div id="password-requirements" class="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-slate-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-slate-200">
+              <strong>{{ __('Password requirements') }}</strong>
+              <ul class="mt-1 grid gap-1 sm:grid-cols-2">
+                <li data-password-requirement="length" data-min="{{ $passwordRules['min'] }}">• {{ __('At least :count characters', ['count' => $passwordRules['min']]) }}</li>
+                @if($passwordRules['mixedCase'])
+                  <li data-password-requirement="case">• {{ __('Uppercase and lowercase letters') }}</li>
+                @endif
+                @if($passwordRules['numbers'])
+                  <li data-password-requirement="number">• {{ __('At least one number') }}</li>
+                @endif
+                @if($passwordRules['symbols'])
+                  <li data-password-requirement="symbol">• {{ __('At least one symbol') }}</li>
+                @endif
+              </ul>
+              <p id="password-rule-status" class="mt-2 font-semibold" aria-live="polite"></p>
             </div>
 
             @if ($recaptcha->isEnabled())
@@ -455,6 +474,35 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
 
   <script nonce="{{ $nonce }}">
     (function() {
+      const passwordInput = document.getElementById('password');
+      const passwordConfirmation = document.getElementById('password_confirmation');
+      const passwordStatus = document.getElementById('password-rule-status');
+      const passwordMatch = document.getElementById('password-match');
+      const requirementNodes = [...document.querySelectorAll('[data-password-requirement]')];
+      const updatePasswordHelp = () => {
+        const value = passwordInput.value;
+        const checks = {
+          length: [...value].length >= Number(requirementNodes[0].dataset.min),
+          case: /(?:\p{Ll}+.*\p{Lu})|(?:\p{Lu}+.*\p{Ll})/u.test(value),
+          number: /\p{N}/u.test(value),
+          symbol: /[\p{Z}\p{S}\p{P}]/u.test(value),
+        };
+        const passed = requirementNodes.filter(node => {
+          const matched = checks[node.dataset.passwordRequirement];
+          node.classList.toggle('text-emerald-700', matched);
+          node.classList.toggle('dark:text-emerald-300', matched);
+          return matched;
+        }).length;
+        passwordStatus.textContent = value
+          ? @js(__(':passed of :total requirements met')).replace(':passed', passed).replace(':total', requirementNodes.length)
+          : '';
+        passwordMatch.textContent = passwordConfirmation.value
+          ? (value === passwordConfirmation.value ? @js(__('Passwords match.')) : @js(__('Passwords do not match yet.')))
+          : @js(__('Enter the same password again.'));
+      };
+      passwordInput.addEventListener('input', updatePasswordHelp);
+      passwordConfirmation.addEventListener('input', updatePasswordHelp);
+
       document.querySelectorAll('[data-password-toggle]').forEach(function(btn) {
         var targetId = btn.getAttribute('data-password-toggle');
         var input = document.getElementById(targetId);

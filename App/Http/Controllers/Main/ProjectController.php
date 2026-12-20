@@ -1270,11 +1270,14 @@ class ProjectController extends Controller
     private function projectReportSummary(array $filters, ?User $viewer = null): array
     {
         $query = $this->baseProjectReportQuery($filters, $viewer);
+        $counts = WorkflowStatus::countStatuses($query);
 
         return [
-            'total' => (clone $query)->count(),
-            'in_progress' => (clone $query)->whereIn('status', WorkflowStatus::equivalents(WorkflowStatus::IN_PROGRESS))->count(),
-            'done' => (clone $query)->whereIn('status', WorkflowStatus::equivalents(WorkflowStatus::DONE))->count(),
+            'total' => array_sum($counts),
+            'in_progress' => $counts[WorkflowStatus::IN_PROGRESS],
+            'done' => $counts[WorkflowStatus::DONE],
+            'organization' => \App\Support\RoleHelpers::userIsSuperAdmin($viewer)
+                ? app(\App\Services\WorkspaceDashboardData::class)->organization($query, 'project', $counts) : null,
         ];
     }
 

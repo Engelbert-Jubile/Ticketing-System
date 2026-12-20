@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Schema;
 class WorkItemDefaults
 {
     public const DEFAULT_TICKET_NUMBER_FORMAT = 'TCK-{YYYY}{MM}{DD}-{####}';
+    public const DEFAULT_TASK_NUMBER_FORMAT = 'TSK-{YYYY}{MM}{DD}-{####}';
+    public const DEFAULT_PROJECT_NUMBER_FORMAT = 'PRJ-{YYYY}{MM}{DD}-{####}';
 
     public const NUMBER_FORMAT = '/^[A-Za-z0-9-]*(?:(?:\{YYYY\}|\{MM\}|\{DD\})[A-Za-z0-9-]*)*\{#{3,8}\}[A-Za-z0-9-]*$/D';
 

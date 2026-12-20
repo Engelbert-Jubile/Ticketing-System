@@ -38,7 +38,8 @@
         @endif
 
         @if($announcementEnabled)
-            <aside @class(['welcome-notice', 'welcome-notice--maintenance' => in_array($announcement['level'] ?? 'info', ['warning', 'critical'], true)]) aria-label="{{ __('Announcement') }}">
+            <aside class="welcome-notice welcome-notice--announcement" data-level="{{ $announcement['level'] ?? 'info' }}"
+                role="{{ ($announcement['level'] ?? 'info') === 'critical' ? 'alert' : 'status' }}" aria-label="{{ __('Announcement') }}">
                 <i class="ri-megaphone-line" aria-hidden="true"></i>
                 <div>
                     <p class="font-semibold">{{ $announcementTitle }}</p>

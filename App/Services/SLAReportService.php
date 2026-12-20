@@ -55,7 +55,12 @@ class SLAReportService
             ? $recordsQuery->paginate($this->perPage($filters))->withQueryString()->through($mapper)
             : $recordsQuery->when($limitExport, fn ($query) => $query->limit(self::EXPORT_LIMIT))->get()->map($mapper);
 
-        return ['records' => $records, 'stats' => $stats];
+        return [
+            'records' => $records,
+            'stats' => $stats,
+            'organization' => $paginate && \App\Support\RoleHelpers::userIsSuperAdmin($viewer)
+                ? app(WorkspaceDashboardData::class)->organization($query, $entity, slaAsOf: $clock) : null,
+        ];
     }
 
     public function findDetail(string $type, int $id, User $viewer): ?array

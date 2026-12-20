@@ -169,7 +169,7 @@ class AuthController extends Controller
     }
 
     return back()->withErrors([
-        'email' => __('Email atau password salah.'),
+        'email' => __('We could not sign you in with those credentials. Check your email and password, or reset your password.'),
     ])->onlyInput('email');
 }
 

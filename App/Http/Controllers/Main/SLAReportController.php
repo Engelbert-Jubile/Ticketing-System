@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Main;
 use App\Http\Controllers\Controller;
 use App\Services\ReportExportService;
 use App\Services\SLAReportService;
-use App\Support\UnitVisibility;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -40,6 +39,7 @@ class SLAReportController extends Controller
                 'per_page' => $filters['per_page'],
             ],
             'stats' => $stats,
+            'organization' => $result['organization'],
             'typeLabel' => $this->types()[$filters['type']],
             'statusOptions' => $this->statusOptions(),
             'datePresets' => [
@@ -152,13 +152,6 @@ class SLAReportController extends Controller
             'per_page' => $this->resolvePerPage((int) $request->query('per_page', 25)),
             'viewer_id' => $viewer?->id,
         ];
-
-        if (UnitVisibility::requiresRestriction($viewer)) {
-            $unit = trim((string) ($viewer?->unit ?? ''));
-            if ($unit !== '') {
-                $filters['unit'] = $unit;
-            }
-        }
 
         return $filters;
     }

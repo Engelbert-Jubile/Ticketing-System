@@ -2,14 +2,12 @@
   <div class="mx-auto max-w-7xl space-y-6 px-4 py-6">
     <Head :title="`${$t('Laporan Unit')} · ${workspace.title}`" />
 
-    <MenuPageHeader :workspace="reportWorkspace" :icon="workspace.icon" :title="`${$t('Laporan Unit')} · ${workspace.title}`" :description="unitName">
-      <label v-if="canFilterUnits" class="grid w-full gap-1 text-sm font-medium text-white sm:w-72">
-        Unit
-        <select :value="unitFilter" class="rounded-xl border-slate-300 bg-white text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" @change="visit($event.target.value)">
-          <option value="">{{ $t('Semua Unit') }}</option>
-          <option v-for="unit in unitOptions" :key="unit" :value="unit">{{ unit }}</option>
-        </select>
-      </label>
+    <MenuPageHeader class="relative z-20" :workspace="reportWorkspace" :icon="workspace.icon" :title="`${$t('Unit & Plant Reports')} · ${workspace.title}`" :description="unitName">
+      <div v-if="canFilterUnits" class="grid w-full gap-1 text-sm font-medium text-white sm:w-72">
+        <span>{{ $t('Unit / Plant') }}</span>
+        <SearchableSelect :model-value="unitFilter || '__all__'" :options="locationChoices" :aria-label="$t('Unit / Plant')"
+          :search-placeholder="$t('Search for a unit or plant')" @update:model-value="value => visit(value === '__all__' ? '' : value)" />
+      </div>
     </MenuPageHeader>
 
     <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -63,10 +61,7 @@
         <form class="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,13rem)_auto]" @submit.prevent="visit()">
           <input v-model="search.q" type="search" :aria-label="$t('Cari judul atau nomor')" :placeholder="$t('Cari judul atau nomor')"
             class="min-w-0 rounded-xl border-slate-300 bg-white text-sm dark:border-slate-700 dark:bg-slate-900" />
-          <select v-model="search.status" aria-label="Status" class="rounded-xl border-slate-300 bg-white text-sm dark:border-slate-700 dark:bg-slate-900">
-            <option value="">{{ $t('Semua Status') }}</option>
-            <option v-for="(label, status) in statusLabels" :key="status" :value="status">{{ label }}</option>
-          </select>
+          <FancySelect v-model="search.status" :options="statusChoices" aria-label="Status" />
           <button type="submit" class="btn-filter-apply rounded-xl">{{ $t('Terapkan') }}</button>
         </form>
       </div>
@@ -105,7 +100,10 @@
               <td class="whitespace-nowrap px-4 py-3">{{ item.created || '—' }}</td>
             </tr>
             <tr v-if="!items.data.length">
-              <td :colspan="reportWorkspace === 'ticket' ? 8 : 7" class="px-5 py-10 text-center text-slate-500 dark:text-slate-300">{{ $t('Belum ada data') }}</td>
+              <td :colspan="reportWorkspace === 'ticket' ? 8 : 7" class="px-5 py-10 text-center text-slate-500 dark:text-slate-300">
+                {{ $t(filters.q || filters.status ? 'No records match these filters. Try another keyword or clear the filters.' : 'No work items for this location yet. Check another workspace or return after work is submitted.') }}
+                <button v-if="filters.q || filters.status" type="button" class="ml-2 font-semibold text-indigo-700 dark:text-indigo-300" @click="clearFilters">{{ $t('Clear filters') }}</button>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -119,8 +117,8 @@
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <tr>
-              <th scope="col" class="px-5 py-3">{{ showUnitSummary ? 'Unit' : $t('Nama') }}</th>
-              <th v-if="showUnitSummary" scope="col" class="px-4 py-3 text-right">{{ $t('Anggota Unit') }}</th>
+              <th scope="col" class="px-5 py-3">{{ $t(showUnitSummary ? 'Unit / Plant' : 'Nama') }}</th>
+              <th v-if="showUnitSummary" scope="col" class="px-4 py-3 text-right">{{ $t('Members') }}</th>
               <th scope="col" class="px-4 py-3 text-right">{{ $t('Diajukan') }}</th>
               <th scope="col" class="px-4 py-3 text-right">{{ $t(showUnitSummary ? 'Selesai' : 'Pengajuan selesai') }}</th>
               <th v-if="!showUnitSummary" scope="col" class="px-5 py-3 text-right">{{ $t('Pekerjaan terkait') }}</th>
@@ -131,6 +129,7 @@
               <th scope="row" class="px-5 py-3 font-medium">
                 <Link v-if="showUnitSummary && row.id" :href="reportUrl(row.id)" class="text-indigo-700 hover:underline dark:text-indigo-300">{{ row.name }}</Link>
                 <span v-else>{{ row.name }}</span>
+                <span v-if="showUnitSummary && row.id" class="mt-0.5 block text-xs text-slate-500 dark:text-slate-300">{{ $t(row.is_plant ? 'Plant' : 'Unit') }}</span>
                 <span v-if="row.email" class="mt-0.5 block text-xs font-normal text-slate-500 dark:text-slate-300">{{ row.email }}</span>
               </th>
               <td v-if="showUnitSummary" class="px-4 py-3 text-right tabular-nums">{{ formatNumber(row.members) }}</td>
@@ -139,7 +138,7 @@
               <td v-if="!showUnitSummary" class="px-5 py-3 text-right tabular-nums">{{ formatNumber(row.involved) }}</td>
             </tr>
             <tr v-if="!breakdown.length">
-              <td colspan="4" class="px-5 py-8 text-center text-slate-500 dark:text-slate-300">{{ $t('Belum ada data') }}</td>
+              <td colspan="4" class="px-5 py-8 text-center text-slate-500 dark:text-slate-300">{{ $t('No members found. Verify that users are assigned to a unit or plant.') }}</td>
             </tr>
           </tbody>
         </table>
@@ -151,6 +150,8 @@
 
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue'
+import FancySelect from '@/Components/FancySelect.vue'
+import SearchableSelect from '@/Components/SearchableSelect.vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { computed, reactive, ref, watch } from 'vue'
 import ReportPagination from '@/Components/ReportPagination.vue'
@@ -165,7 +166,7 @@ const props = defineProps({
   unitFilter: { type: String, required: true },
   canFilterUnits: Boolean,
   showUnitSummary: Boolean,
-  unitOptions: { type: Array, required: true },
+  unitOptions: { type: Object, required: true },
   usersCount: { type: Number, required: true },
   statusCounts: { type: Object, required: true },
   statusLabels: { type: Object, required: true },
@@ -186,7 +187,23 @@ watch([() => props.items.current_page, () => props.filters.q, () => props.filter
   () => itemsScroll.value?.scrollTo({ top: 0 }), { flush: 'post' })
 watch([() => props.breakdownPagination.current_page, () => props.unitFilter, () => props.reportWorkspace],
   () => membersScroll.value?.scrollTo({ top: 0 }), { flush: 'post' })
-const breakdownTitle = computed(() => t(props.showUnitSummary ? 'Ringkasan per Unit' : 'Anggota Unit'))
+const breakdownTitle = computed(() => t(props.showUnitSummary ? 'Unit and plant breakdown' : 'Location members'))
+const locationChoices = computed(() => [
+  { label: t('All units and plants'), value: '__all__' },
+  ...['unit', 'plant'].map(group => ({
+    label: t(group === 'plant' ? 'Plants' : 'Units'),
+    children: props.unitOptions[group].map(value => ({ value, label: value })),
+  })),
+])
+const statusChoices = computed(() => [
+  { label: t('Semua Status'), value: '' },
+  ...Object.entries(props.statusLabels).map(([value, label]) => ({ value, label })),
+])
+
+function clearFilters() {
+  Object.assign(search, { q: '', status: '' })
+  visit()
+}
 
 const workspaces = {
   ticket: {
@@ -213,7 +230,7 @@ const metrics = computed(() => [
   { icon: workspace.value.icon, color: 'text-indigo-500', label: t('Total Data'), value: total.value },
   { icon: 'pending_actions', color: 'text-amber-600 dark:text-amber-400', label: t('Aktif'), value: active.value },
   { icon: 'check_circle', color: 'text-emerald-600 dark:text-emerald-400', label: t('Selesai'), value: props.statusCounts.done },
-  { icon: 'groups', color: 'text-slate-500 dark:text-slate-300', label: t('Anggota Unit'), value: props.usersCount },
+  { icon: 'groups', color: 'text-slate-500 dark:text-slate-300', label: t('Location members'), value: props.usersCount },
 ])
 const peakActivity = computed(() => Math.max(1, ...props.activity.map(month => month.count)))
 const numberFormat = computed(() => new Intl.NumberFormat(uiLocale.value))

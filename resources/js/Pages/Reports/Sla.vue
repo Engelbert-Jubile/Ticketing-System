@@ -123,6 +123,8 @@
       </p>
     </form>
 
+    <OrganizationReport v-if="organization" :data="organization" />
+
     <section id="sla-results" class="sla-panel sla-results" :aria-busy="loading" aria-labelledby="sla-results-title">
       <header class="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
         <div>
@@ -147,6 +149,7 @@
       <div v-if="!rows.length" class="border-t border-slate-200 px-5 py-10 text-center dark:border-slate-700">
         <span class="material-icons mb-2 text-3xl text-slate-400" aria-hidden="true">search_off</span>
         <p class="text-sm text-slate-600 dark:text-slate-300">{{ $t('No SLA data matches the current filters.') }}</p>
+        <button type="button" class="sla-reset mt-3" :disabled="loading" @click="resetFilters">{{ $t('Clear filters') }}</button>
       </div>
 
       <div v-else ref="tableScroll" class="report-table-scroll sla-table-scroll last:rounded-b-[inherit]" tabindex="0" role="region" aria-labelledby="sla-results-title">
@@ -226,6 +229,7 @@ import { Link, router } from '@inertiajs/vue3';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
 import FancySelect from '@/Components/FancySelect.vue';
 import MenuPageHeader from '@/Components/MenuPageHeader.vue';
+import OrganizationReport from '@/Components/OrganizationReport.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import { translateUi, uiLocale } from '@/i18n';
 import resolveRoute from '@/utils/resolveRoute';
@@ -235,6 +239,7 @@ const props = defineProps({
   typeLabel: { type: String, required: true },
   filters: { type: Object, required: true },
   stats: { type: Object, required: true },
+  organization: { type: Object, default: null },
   statusOptions: { type: Array, default: () => [] },
   datePresets: { type: Array, default: () => [] },
   downloadParams: { type: Object, default: () => ({}) },

@@ -1,51 +1,49 @@
 <template>
   <div class="space-y-10 pb-16">
-    <section
-      class="relative overflow-visible rounded-[32px] border border-slate-200/70 bg-gradient-to-br from-indigo-200/40 via-white to-slate-50 p-8 shadow-lg dark:border-slate-700/70 dark:from-indigo-500/10 dark:via-slate-900 dark:to-slate-950">
-      <div
-        class="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-indigo-500/10 blur-3xl dark:bg-indigo-400/20"></div>
-      <div class="absolute -left-12 bottom-0 h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl dark:bg-cyan-400/20"></div>
-      <div class="relative z-10 space-y-8">
+    <MenuPageHeader workspace="ticket" class="z-20 !rounded-[32px] !p-8">
+      <template #content>
+      <div class="relative w-full space-y-8">
         <div class="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div class="space-y-4">
             <div class="space-y-2">
-              <p class="text-xs font-semibold uppercase tracking-[0.4em] text-slate-500 dark:text-slate-300">
+              <p class="text-xs font-semibold uppercase tracking-[0.4em] text-indigo-100">
                 {{ $t("Performance Intelligence") }}
               </p>
               <div class="flex flex-wrap items-center gap-3">
-                <h1 class="text-3xl font-bold text-slate-900 dark:text-white">{{ $t("Unit Performance Reports") }}</h1>
+                <h1 class="text-3xl font-bold text-white">{{ $t("Unit Performance Reports") }}</h1>
                 <span
                   class="rounded-full border border-white/60 bg-white/70 px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm backdrop-blur dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-200">
                   {{ filtersWindow.label }}
                 </span>
               </div>
-              <p class="text-sm text-slate-500 dark:text-slate-300">
+              <p class="text-sm text-indigo-100">
                 {{ $t("Narasi terintegrasi mengenai aktivitas tickets, tasks, projects, dan SLA dalam satu panel strategis.") }}
               </p>
             </div>
-            <div class="flex flex-wrap gap-4 text-xs text-slate-500 dark:text-slate-400">
+            <div class="flex flex-wrap gap-4 text-xs text-indigo-100">
               <span
-                ><span class="font-semibold text-slate-700 dark:text-slate-200">{{ $t("Periode:") }}</span>
+                ><span class="font-semibold text-white">{{ $t("Periode:") }}</span>
                 {{ filtersWindow.start }} → {{ filtersWindow.end }}</span
               >
               <span
-                ><span class="font-semibold text-slate-700 dark:text-slate-200">{{ $t("Range:") }}</span>
+                ><span class="font-semibold text-white">{{ $t("Range:") }}</span>
                 {{ selectedRangeLabel }}</span
               >
               <span
-                ><span class="font-semibold text-slate-700 dark:text-slate-200">{{ $t("Total Item:") }}</span>
+                ><span class="font-semibold text-white">{{ $t("Total Item:") }}</span>
                 {{ formatNumber(heroMeta.totalWork) }}</span
               >
             </div>
           </div>
           <div class="flex flex-col gap-2">
-            <label class="text-xs font-semibold uppercase tracking-[0.4em] text-slate-500 dark:text-slate-300"
+            <label class="text-xs font-semibold uppercase tracking-[0.4em] text-indigo-100"
               >{{ $t("Rentang Analisis") }}</label
             >
             <div class="relative min-w-[180px]">
               <button
                 ref="rangeTriggerRef"
                 type="button"
+                :aria-expanded="rangeDropdownOpen"
                 class="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 @click="toggleRangeDropdown"
               >
@@ -93,13 +91,13 @@
             class="rounded-2xl border border-white/60 bg-white/70 p-4 shadow-lg backdrop-blur dark:border-white/10 dark:bg-slate-900/80"
           >
             <p class="text-xs font-semibold uppercase tracking-[0.3em] text-slate-500 dark:text-slate-300">
-              {{ $t("Active Units") }}
+              {{ $t("Active units and plants") }}
             </p>
             <p class="mt-1 text-3xl font-bold text-slate-900 dark:text-white">
-              {{ formatNumber(heroMeta.activeUnits) }}
+              {{ formatNumber(heroMeta.activeUnits + heroMeta.activePlants) }}
             </p>
             <p class="text-xs text-slate-500 dark:text-slate-400">
-              {{ $t("Unit terhubung dengan aktivitas dalam periode terpilih.") }}
+              {{ $t(':units units · :plants plants', { units: formatNumber(heroMeta.activeUnits), plants: formatNumber(heroMeta.activePlants) }) }}
             </p>
           </div>
           <div
@@ -120,10 +118,10 @@
               {{ $t("SLA Compliance") }}
             </p>
             <p class="mt-1 text-3xl font-bold text-slate-900 dark:text-white">
-              {{ formatPercent(slaStats.compliance_rate) }}
+              {{ slaStats.evaluated ? formatPercent(slaStats.compliance_rate) : '—' }}
             </p>
             <p class="text-xs text-slate-500 dark:text-slate-400">
-              {{ formatNumber(slaStats.with_deadline) }} {{ $t("item terikat SLA aktif.") }}
+              {{ $t(':count SLA results evaluated', { count: formatNumber(slaStats.evaluated) }) }}
             </p>
           </div>
           <div
@@ -143,7 +141,8 @@
           </div>
         </div>
       </div>
-    </section>
+      </template>
+    </MenuPageHeader>
 
     <section class="grid gap-4 xl:grid-cols-[2.2fr,1fr]">
       <article
@@ -197,7 +196,7 @@
               <span class="text-lg font-semibold text-slate-900 dark:text-white">{{ formatNumber(peak.value) }}</span>
             </li>
           </ul>
-          <p v-else class="mt-3 text-sm text-slate-500 dark:text-slate-400">{{ $t("Belum ada aktivitas signifikan.") }}</p>
+          <p v-else class="mt-3 text-sm text-slate-500 dark:text-slate-400">{{ $t('No activity in this period. Choose a wider analysis period.') }}</p>
         </div>
       </aside>
     </section>
@@ -395,7 +394,7 @@
                 <span class="text-xs text-slate-400">{{ formatAverage(agent.avg, agent.avg_unit) }}</span>
               </li>
             </ul>
-            <p v-else class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ $t("Belum ada data resolver.") }}</p>
+            <p v-else class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ $t('No completed work in this period. Choose a wider analysis period.') }}</p>
           </div>
           <div>
             <p class="text-xs font-semibold uppercase tracking-[0.35em] text-slate-400">{{ $t("Unit Requester") }}</p>
@@ -408,7 +407,7 @@
                 <span class="text-xs text-slate-400">{{ formatNumber(req.value) }} {{ $t("permintaan") }}</span>
               </li>
             </ul>
-            <p v-else class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ $t("Belum ada data requester aktif.") }}</p>
+            <p v-else class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ $t('No activity in this period. Choose a wider analysis period.') }}</p>
           </div>
         </div>
       </article>
@@ -430,7 +429,7 @@
                 <span class="text-xs text-slate-400">{{ formatAverage(assignee.avg, assignee.avg_unit) }}</span>
               </li>
             </ul>
-            <p v-else class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ $t("Belum ada data penyelesai tugas.") }}</p>
+            <p v-else class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ $t('No completed work in this period. Choose a wider analysis period.') }}</p>
           </div>
           <div>
             <p class="text-xs font-semibold uppercase tracking-[0.35em] text-slate-400">{{ $t("Project Owner") }}</p>
@@ -527,7 +526,7 @@
         <p class="mt-2 text-sm text-slate-600 dark:text-white/70">
           {{ $t("Daftar unit tanpa update terbaru. Jadwalkan follow-up agar pipeline tetap bergerak.") }}
         </p>
-        <div class="mt-5 flex flex-wrap gap-2">
+        <div class="mt-5 flex max-h-36 flex-wrap gap-2 overflow-auto">
           <span
             v-for="unit in idleUnits"
             :key="unit.name"
@@ -548,15 +547,20 @@
       <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-slate-400">{{ $t("Multi-Unit Pulse") }}</p>
-          <h3 class="text-xl font-semibold text-slate-900 dark:text-white">{{ $t("Aktivitas per unit") }}</h3>
+          <h3 class="text-xl font-semibold text-slate-900 dark:text-white">{{ $t('Activity by unit and plant') }}</h3>
         </div>
-        <span class="text-xs text-slate-500 dark:text-slate-400">{{ units.length }} {{ $t("unit dipantau") }}</span>
+        <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="$t('Location type')">
+          <button v-for="option in locationOptions" :key="option.value" type="button"
+            :aria-pressed="locationType === option.value"
+            class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold transition aria-pressed:border-indigo-400 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700 dark:border-slate-700 dark:aria-pressed:bg-indigo-950 dark:aria-pressed:text-indigo-200"
+            @click="locationType = option.value">{{ $t(option.label) }}</button>
+        </div>
       </div>
-      <div class="mt-4 overflow-x-auto">
+      <div class="report-table-scroll mt-4" tabindex="0" :aria-label="$t('Activity by unit and plant')">
         <table class="min-w-full divide-y divide-slate-100 text-sm dark:divide-slate-800">
-          <thead>
+          <thead class="bg-white dark:bg-slate-900">
             <tr class="text-left text-xs font-semibold uppercase tracking-widest text-slate-400">
-              <th class="px-4 py-3">Unit</th>
+              <th class="px-4 py-3">{{ $t('Unit / Plant') }}</th>
               <th class="px-4 py-3">{{ $t("Tickets") }}</th>
               <th class="px-4 py-3">{{ $t("Tasks") }}</th>
               <th class="px-4 py-3">{{ $t("Projects") }}</th>
@@ -568,7 +572,7 @@
             <tr v-for="unit in units" :key="unit.name" class="align-top">
               <td class="px-4 py-4">
                 <div class="font-semibold text-slate-900 dark:text-white">{{ unit.name }}</div>
-                <p class="text-xs text-slate-500 dark:text-slate-400">{{ $t("Score") }} {{ unit.activity_score }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">{{ $t(unit.is_plant ? 'Plant' : 'Unit') }}</p>
               </td>
               <td class="px-4 py-4">
                 <p class="font-semibold text-slate-900 dark:text-white">{{ formatNumber(unit.tickets.total) }}</p>
@@ -599,7 +603,7 @@
             </tr>
             <tr v-if="!units.length">
               <td colspan="6" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400">
-                {{ $t("Belum ada data unit.") }}
+                {{ $t('No locations match. Choose another location type or analysis period.') }}
               </td>
             </tr>
           </tbody>
@@ -610,6 +614,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -669,6 +674,7 @@ const totalDone = computed(
 const slaStats = computed(() => ({
   total: props.sla?.total ?? 0,
   with_deadline: props.sla?.with_deadline ?? props.sla?.total ?? 0,
+  evaluated: props.sla?.evaluated ?? 0,
   completed: props.sla?.completed ?? 0,
   pending: props.sla?.pending ?? 0,
   breached: props.sla?.breached ?? 0,
@@ -682,6 +688,7 @@ const heroMeta = computed(() => ({
   completed: totalDone.value,
   completionRate: totalWork.value ? Number(((totalDone.value / totalWork.value) * 100).toFixed(1)) : 0,
   activeUnits: props.overview?.units ?? props.units?.length ?? 0,
+  activePlants: props.overview?.plants ?? 0,
   compliance: slaStats.value.compliance_rate
 }));
 
@@ -905,7 +912,9 @@ const missionCards = computed(() => [
 
 const topUnits = computed(() => props.highlights?.topUnits ?? []);
 const idleUnits = computed(() => props.highlights?.idleUnits ?? []);
-const units = computed(() => props.units ?? []);
+const locationType = ref('all');
+const locationOptions = [{ value: 'all', label: 'All locations' }, { value: 'unit', label: 'Units' }, { value: 'plant', label: 'Plants' }];
+const units = computed(() => props.units.filter(unit => locationType.value === 'all' || unit.is_plant === (locationType.value === 'plant')));
 
 const buildDistribution = group => ({
   total: group?.total ?? 0,

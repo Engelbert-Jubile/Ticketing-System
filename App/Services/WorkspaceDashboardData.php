@@ -6,12 +6,15 @@ use App\Domains\Project\Models\Project;
 use App\Domains\Task\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\RoleHelpers;
 use App\Support\SlaClock;
 use App\Support\UnitVisibility;
+use App\Support\UserUnitOptions;
 use App\Support\WorkflowStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class WorkspaceDashboardData
@@ -73,7 +76,59 @@ class WorkspaceDashboardData
             'statuses' => $statuses,
             'deadlines' => $schedule['items'],
             'activity' => $this->activity($query, $now, includeCompleted: $type !== 'project'),
+            'organization' => RoleHelpers::userIsSuperAdmin($viewer) ? $this->organization($query, $type, $counts) : null,
             ...$details,
+        ];
+    }
+
+    public function organization(Builder $query, string $type, ?array $counts = null, ?string $slaAsOf = null): array
+    {
+        $owner = match ($type) {
+            'ticket' => 'requester_id',
+            'task' => 'created_by',
+            'project' => 'COALESCE(requester_id, created_by)',
+        };
+        $scope = (clone $query)->reorder()->select('status')->selectRaw($owner.' as owner_id');
+        if ($slaAsOf !== null) {
+            $scope->selectRaw(SlaClock::expression($scope, $type).' as sla_result', [$slaAsOf]);
+        }
+        $location = "COALESCE(NULLIF(TRIM(report_owner.unit), ''), '')";
+        $rows = DB::query()->fromSub($scope->toBase(), 'work_items')
+            ->leftJoin('users as report_owner', 'report_owner.id', '=', 'work_items.owner_id')
+            ->selectRaw($location.' as location, work_items.status, COUNT(*) as total')
+            ->groupByRaw($location.', work_items.status')
+            ->when($slaAsOf !== null, fn ($rows) => $rows->addSelect('sla_result')->groupBy('sla_result'))->get();
+        $locations = [];
+        $useGroupedStatuses = $counts === null;
+        $counts ??= array_fill_keys(WorkflowStatus::all(), 0);
+        foreach ($rows as $row) {
+            $name = $row->location;
+            $locations[$name] ??= [
+                'name' => $name !== '' ? $name : __('No unit or plant assigned'),
+                'kind' => $name === '' ? 'unknown' : (UserUnitOptions::isPlant($name) ? 'plant' : 'unit'),
+                'total' => 0, 'done' => 0, 'active' => 0,
+            ];
+            $locations[$name]['total'] += (int) $row->total;
+            $status = WorkflowStatus::normalize($row->status);
+            if ($useGroupedStatuses) {
+                $counts[$status] += (int) $row->total;
+            }
+            if ($slaAsOf !== null) {
+                $result = $row->sla_result;
+                $locations[$name]['sla'][$result] = ($locations[$name]['sla'][$result] ?? 0) + (int) $row->total;
+            }
+            if ($status === WorkflowStatus::DONE) {
+                $locations[$name]['done'] += (int) $row->total;
+            } elseif ($status !== WorkflowStatus::CANCELLED) {
+                $locations[$name]['active'] += (int) $row->total;
+            }
+        }
+        return [
+            'sla' => $slaAsOf !== null,
+            'locations' => collect($locations)->sortByDesc('total')->values()->all(),
+            'statuses' => collect(WorkflowStatus::labels())->map(fn ($label, $key) => [
+                'key' => $key, 'label' => $label, 'count' => $counts[$key] ?? 0,
+            ])->values()->all(),
         ];
     }
 

@@ -8,9 +8,11 @@ use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\RoleHelpers;
+use App\Support\SlaClock;
 use App\Support\UserUnitOptions;
 use App\Support\WorkflowStatus;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -25,25 +27,16 @@ class ReportController extends Controller
      */
     public function index(Request $request): Response
     {
-        $user = $request->user();
-        $allowed = false;
+        abort_unless(RoleHelpers::userIsSuperAdmin($request->user()), 403, __('Organization-wide performance reports require superadmin access. Use Unit Reports for your unit or plant.'));
 
-        if (RoleHelpers::userIsSuperAdmin($user)) {
-            $allowed = true;
-        } elseif ($user) {
-            try {
-                $allowed = $user->hasAnyRole(['admin', 'Admin']);
-            } catch (\Throwable) {
-                $allowed = false;
-            }
-        }
-
-        abort_unless($allowed, 403, __('Menu Reports hanya untuk Admin.'));
-
-        $unitNames = UserUnitOptions::values();
-        $ticketStats = $this->aggregateTickets();
-        $taskStats = $this->aggregateTasks();
-        $projectStats = $this->aggregateProjects();
+        $range = $this->normalizeRange((string) $request->query('range', '90'));
+        $now = Carbon::now();
+        $windowStart = $now->copy()->subDays($range['value'] - 1)->startOfDay();
+        $windowEnd = $now->copy()->endOfDay();
+        $unitNames = UserUnitOptions::assignableValues();
+        $ticketStats = $this->aggregateTickets($windowStart, $windowEnd);
+        $taskStats = $this->aggregateTasks($windowStart, $windowEnd);
+        $projectStats = $this->aggregateProjects($windowStart, $windowEnd);
 
         $extraUnits = collect(array_unique(array_merge(
             array_keys($ticketStats),
@@ -63,6 +56,7 @@ class ReportController extends Controller
 
             return [
                 'name' => $unitName,
+                'is_plant' => UserUnitOptions::isPlant($unitName),
                 'tickets' => $ticket,
                 'tasks' => $task,
                 'projects' => $project,
@@ -75,23 +69,19 @@ class ReportController extends Controller
         $unitMetrics = $unitMetrics->sortByDesc('activity_score')->values();
 
         $overview = [
-            'units' => $orderedUnits->count(),
+            'units' => $unitMetrics->where('is_plant', false)->where('name', '!=', 'LAINNYA')->where('total_work', '>', 0)->count(),
+            'plants' => $unitMetrics->where('is_plant', true)->where('total_work', '>', 0)->count(),
             'tickets' => $this->sumStats($unitMetrics, 'tickets'),
             'tasks' => $this->sumStats($unitMetrics, 'tasks'),
             'projects' => $this->sumStats($unitMetrics, 'projects'),
         ];
 
         $highlights = [
-            'topUnits' => $unitMetrics->take(3)->values()->all(),
+            'topUnits' => $unitMetrics->where('total_work', '>', 0)->take(3)->values()->all(),
             'idleUnits' => $unitMetrics->filter(fn ($unit) => $unit['total_work'] === 0)->map(fn ($unit) => ['name' => $unit['name']])->values()->all(),
         ];
 
-        $sla = $this->aggregateSla();
-
-        $range = $this->normalizeRange((string) $request->query('range', '90'));
-        $now = Carbon::now();
-        $windowStart = $now->copy()->subDays($range['value'] - 1)->startOfDay();
-        $windowEnd = $now->copy()->endOfDay();
+        $sla = $this->aggregateSla($windowStart, $windowEnd);
 
         $trend = $this->buildTrend($windowStart, $windowEnd);
         $statusMatrix = $this->buildStatusMatrix($windowStart, $windowEnd);
@@ -122,114 +112,56 @@ class ReportController extends Controller
     /**
      * @return array<string,array{total:int,active:int,done:int,pending:int}>
      */
-    private function aggregateTickets(): array
+    private function aggregateTickets(Carbon $start, Carbon $end): array
     {
-        $activeStatuses = array_unique(array_merge(
-            WorkflowStatus::equivalents(WorkflowStatus::IN_PROGRESS),
-            WorkflowStatus::equivalents(WorkflowStatus::CONFIRMATION),
-            WorkflowStatus::equivalents(WorkflowStatus::REVISION)
-        ));
-        if (empty($activeStatuses)) {
-            $activeStatuses = [WorkflowStatus::IN_PROGRESS];
-        }
-
-        $rows = Ticket::query()
-            ->selectRaw('COALESCE(u.unit, "UNKNOWN") as unit')
-            ->selectRaw('COUNT(*) as total')
-            ->selectRaw(
-                'SUM(CASE WHEN tickets.status IN ('.$this->placeholders(count($activeStatuses)).') THEN 1 ELSE 0 END) as active_total',
-                $activeStatuses
-            )
-            ->selectRaw('SUM(CASE WHEN tickets.status = ? THEN 1 ELSE 0 END) as done_total', [WorkflowStatus::DONE])
-            ->leftJoin('users as u', 'tickets.requester_id', '=', 'u.id')
-            ->whereNotNull('u.unit')
-            ->groupBy('unit')
-            ->get();
-
-        return $this->mapStats($rows);
+        return $this->aggregateLocations(
+            Ticket::query()->leftJoin('users as u', 'tickets.requester_id', '=', 'u.id'),
+            "COALESCE(NULLIF(TRIM(u.unit), ''), 'LAINNYA')", $start, $end,
+        );
     }
 
-    /**
-     * @return array<string,array{total:int,active:int,done:int,pending:int}>
-     */
-    private function aggregateTasks(): array
+    private function aggregateTasks(Carbon $start, Carbon $end): array
     {
-        $activeStatuses = array_unique(array_merge(
-            WorkflowStatus::equivalents(WorkflowStatus::IN_PROGRESS),
-            WorkflowStatus::equivalents(WorkflowStatus::CONFIRMATION)
-        ));
-        if (empty($activeStatuses)) {
-            $activeStatuses = [WorkflowStatus::IN_PROGRESS];
-        }
-
-        $rows = Task::query()
-            ->selectRaw('COALESCE(u.unit, "UNKNOWN") as unit')
-            ->selectRaw('COUNT(*) as total')
-            ->selectRaw(
-                'SUM(CASE WHEN tasks.status IN ('.$this->placeholders(count($activeStatuses)).') THEN 1 ELSE 0 END) as active_total',
-                $activeStatuses
-            )
-            ->selectRaw('SUM(CASE WHEN tasks.status = ? THEN 1 ELSE 0 END) as done_total', [WorkflowStatus::DONE])
-            ->leftJoin('users as u', 'tasks.created_by', '=', 'u.id')
-            ->whereNotNull('u.unit')
-            ->groupBy('unit')
-            ->get();
-
-        return $this->mapStats($rows);
+        return $this->aggregateLocations(
+            Task::query()->leftJoin('users as u', 'tasks.created_by', '=', 'u.id'),
+            "COALESCE(NULLIF(TRIM(u.unit), ''), 'LAINNYA')", $start, $end,
+        );
     }
 
-    /**
-     * @return array<string,array{total:int,active:int,done:int,pending:int}>
-     */
-    private function aggregateProjects(): array
+    private function aggregateProjects(Carbon $start, Carbon $end): array
     {
-        $activeStatuses = array_unique(array_merge(
-            WorkflowStatus::equivalents(WorkflowStatus::IN_PROGRESS),
-            WorkflowStatus::equivalents(WorkflowStatus::CONFIRMATION),
-            WorkflowStatus::equivalents(WorkflowStatus::REVISION)
-        ));
-        if (empty($activeStatuses)) {
-            $activeStatuses = [WorkflowStatus::IN_PROGRESS];
-        }
-
-        $rows = Project::query()
-            ->selectRaw('COALESCE(ru.unit, cu.unit) as unit')
-            ->selectRaw('COUNT(*) as total')
-            ->selectRaw(
-                'SUM(CASE WHEN projects.status IN ('.$this->placeholders(count($activeStatuses)).') THEN 1 ELSE 0 END) as active_total',
-                $activeStatuses
-            )
-            ->selectRaw('SUM(CASE WHEN projects.status = ? THEN 1 ELSE 0 END) as done_total', [WorkflowStatus::DONE])
-            ->leftJoin('users as ru', 'projects.requester_id', '=', 'ru.id')
-            ->leftJoin('users as cu', 'projects.created_by', '=', 'cu.id')
-            ->where(function ($builder) {
-                $builder->whereNotNull('ru.unit')->orWhereNotNull('cu.unit');
-            })
-            ->groupBy('unit')
-            ->get();
-
-        return $this->mapStats($rows);
+        return $this->aggregateLocations(
+            Project::query()
+                ->leftJoin('users as ru', 'projects.requester_id', '=', 'ru.id')
+                ->leftJoin('users as cu', 'projects.created_by', '=', 'cu.id'),
+            "COALESCE(NULLIF(TRIM(ru.unit), ''), NULLIF(TRIM(cu.unit), ''), 'LAINNYA')", $start, $end,
+        );
     }
 
-    private function mapStats(Collection $rows): array
+    private function aggregateLocations(Builder $query, string $location, Carbon $start, Carbon $end): array
     {
-        return $rows->mapWithKeys(function ($row) {
-            $unit = (string) $row->unit;
-            if ($unit === 'UNKNOWN' || $unit === '') {
-                $unit = 'LAINNYA';
+        $status = $query->qualifyColumn('status');
+        $rows = $query->select($status)->selectRaw($location.' as unit, COUNT(*) as total')
+            ->whereBetween($query->qualifyColumn('created_at'), [$start, $end])
+            ->groupByRaw($location.', '.$status)->toBase()->get();
+
+        $stats = [];
+        foreach ($rows as $row) {
+            $unit = $row->unit;
+            $stats[$unit] ??= ['total' => 0, 'active' => 0, 'done' => 0, 'pending' => 0];
+            $stats[$unit]['total'] += (int) $row->total;
+            $bucket = match (WorkflowStatus::normalize($row->status)) {
+                WorkflowStatus::DONE => 'done',
+                WorkflowStatus::NEW, WorkflowStatus::ON_HOLD => 'pending',
+                WorkflowStatus::CANCELLED => null,
+                default => 'active',
+            };
+            if ($bucket !== null) {
+                $stats[$unit][$bucket] += (int) $row->total;
             }
-            $total = (int) $row->total;
-            $active = (int) $row->active_total;
-            $done = (int) $row->done_total;
-            $pending = max($total - $active - $done, 0);
+        }
 
-            return [$unit => [
-                'total' => $total,
-                'active' => $active,
-                'done' => $done,
-                'pending' => $pending,
-            ]];
-        })->all();
+        return $stats;
     }
 
     private function computeActivityScore(array $ticket, array $task, array $project): float
@@ -304,11 +236,14 @@ class ReportController extends Controller
 
     private function timelineSeries(string $table, string $column, Carbon $start, Carbon $end, ?callable $constraint = null): array
     {
-        $query = ($table === 'tasks' ? Task::query()->toBase() : DB::table($table))
-            ->selectRaw('YEARWEEK('.$column.', 3) as bucket')
+        $thursday = "date({$column}, '-3 days', 'weekday 4')";
+        $bucket = DB::getDriverName() === 'sqlite'
+            ? "(CAST(strftime('%Y', {$thursday}) AS INTEGER) * 100 + (CAST(strftime('%j', {$thursday}) AS INTEGER) - 1) / 7 + 1)"
+            : "YEARWEEK({$column}, 3)";
+        $query = $this->workspaceQuery($table)
+            ->selectRaw($bucket.' as bucket')
             ->selectRaw('COUNT(*) as total')
-            ->whereNotNull($column)
-            ->whereBetween($column, [$start, $end]);
+            ->whereRaw($column.' BETWEEN ? AND ?', [$start, $end]);
 
         if ($constraint) {
             $constraint($query);
@@ -322,29 +257,30 @@ class ReportController extends Controller
             ->all();
     }
 
+    private function duration(string $unit, string $start, string $end): string
+    {
+        if (DB::getDriverName() === 'sqlite') {
+            $scale = $unit === 'DAY' ? 1 : 24;
+
+            return "CAST((julianday({$end}) - julianday({$start})) * {$scale} AS INTEGER)";
+        }
+
+        return "TIMESTAMPDIFF({$unit}, {$start}, {$end})";
+    }
+
     private function buildTrend(Carbon $start, Carbon $end): array
     {
         $buckets = $this->generateWeeklyBuckets($start, $end);
 
+        $done = fn ($query) => $query->whereIn('status', WorkflowStatus::equivalents(WorkflowStatus::DONE));
         $ticketCreated = $this->timelineSeries('tickets', 'created_at', $start, $end);
-        $ticketCompleted = $this->timelineSeries('tickets', 'updated_at', $start, $end, function ($query) {
-            $query->where('status', WorkflowStatus::DONE);
-        });
-
-        $doneStatuses = array_unique(array_merge(
-            WorkflowStatus::equivalents(WorkflowStatus::DONE),
-            ['done', 'completed']
-        ));
+        $ticketCompleted = $this->timelineSeries('tickets', 'COALESCE(completed_at, updated_at)', $start, $end, $done);
 
         $taskCreated = $this->timelineSeries('tasks', 'created_at', $start, $end);
-        $taskCompleted = $this->timelineSeries('tasks', 'updated_at', $start, $end, function ($query) use ($doneStatuses) {
-            $query->whereIn('status', $doneStatuses);
-        });
+        $taskCompleted = $this->timelineSeries('tasks', 'COALESCE(completed_at, updated_at)', $start, $end, $done);
 
         $projectCreated = $this->timelineSeries('projects', 'created_at', $start, $end);
-        $projectCompleted = $this->timelineSeries('projects', 'updated_at', $start, $end, function ($query) {
-            $query->where('status', WorkflowStatus::DONE);
-        });
+        $projectCompleted = $this->timelineSeries('projects', 'updated_at', $start, $end, $done);
 
         $labels = [];
         $ticketsCreatedSeries = [];
@@ -454,7 +390,7 @@ class ReportController extends Controller
 
     private function groupCounts(string $table, string $column, Carbon $start, Carbon $end, ?callable $constraint = null): array
     {
-        $query = DB::table($table)
+        $query = $this->workspaceQuery($table)
             ->selectRaw($column.' as label')
             ->selectRaw('COUNT(*) as total')
             ->whereBetween('created_at', [$start, $end]);
@@ -467,6 +403,11 @@ class ReportController extends Controller
             ->groupBy($column)
             ->orderByDesc('total')
             ->get();
+        if ($column === 'status') {
+            $rows = $rows->groupBy(fn ($row) => WorkflowStatus::normalize($row->label))
+                ->map(fn (Collection $items, string $status) => (object) ['label' => $status, 'total' => $items->sum('total')])
+                ->sortByDesc('total')->values();
+        }
 
         $total = (int) $rows->sum('total');
 
@@ -485,6 +426,15 @@ class ReportController extends Controller
             'total' => $total,
             'items' => $items,
         ];
+    }
+
+    private function workspaceQuery(string $table): \Illuminate\Database\Query\Builder
+    {
+        return match ($table) {
+            'tickets' => Ticket::query()->toBase(),
+            'tasks' => Task::query()->toBase(),
+            'projects' => Project::query()->toBase(),
+        };
     }
 
     private function formatLabel(?string $label): string
@@ -528,7 +478,7 @@ class ReportController extends Controller
         $rows = Ticket::query()
             ->selectRaw('agent_id as user_id')
             ->selectRaw('COUNT(*) as resolved_total')
-            ->selectRaw('AVG(TIMESTAMPDIFF(HOUR, created_at, updated_at)) as avg_resolution_hours')
+            ->selectRaw('AVG('.$this->duration('HOUR', 'created_at', 'COALESCE(completed_at, updated_at)').') as avg_resolution_hours')
             ->whereNotNull('agent_id')
             ->where('status', WorkflowStatus::DONE)
             ->whereBetween('updated_at', [$start, $end])
@@ -565,7 +515,7 @@ class ReportController extends Controller
         $rows = Task::query()
             ->selectRaw('assignee_id as user_id')
             ->selectRaw('COUNT(*) as resolved_total')
-            ->selectRaw('AVG(TIMESTAMPDIFF(HOUR, created_at, updated_at)) as avg_resolution_hours')
+            ->selectRaw('AVG('.$this->duration('HOUR', 'created_at', 'COALESCE(completed_at, updated_at)').') as avg_resolution_hours')
             ->whereNotNull('assignee_id')
             ->whereIn('status', $doneStatuses)
             ->whereBetween('updated_at', [$start, $end])
@@ -582,7 +532,7 @@ class ReportController extends Controller
         $rows = Project::query()
             ->selectRaw('created_by as user_id')
             ->selectRaw('COUNT(*) as delivered_total')
-            ->selectRaw('AVG(TIMESTAMPDIFF(DAY, created_at, updated_at)) as avg_cycle_days')
+            ->selectRaw('AVG('.$this->duration('DAY', 'created_at', 'updated_at').') as avg_cycle_days')
             ->whereNotNull('created_by')
             ->where('status', WorkflowStatus::DONE)
             ->whereBetween('updated_at', [$start, $end])
@@ -731,7 +681,7 @@ class ReportController extends Controller
                     $inner->whereNotNull('due_date')->where('due_date', '<', $now->toDateString());
                 });
             })
-            ->selectRaw('AVG(TIMESTAMPDIFF(HOUR, COALESCE(due_at, due_date), ?)) as avg_delay', [$now])
+            ->selectRaw('AVG('.$this->duration('HOUR', 'COALESCE(due_at, due_date)', '?').') as avg_delay', [$now])
             ->value('avg_delay');
 
         $avgDelay = $avgDelay !== null ? round((float) $avgDelay, 1) : 0.0;
@@ -800,47 +750,27 @@ class ReportController extends Controller
         ];
     }
 
-    private function placeholders(int $count): string
+    private function aggregateSla(Carbon $start, Carbon $end): array
     {
-        $count = max($count, 1);
-
-        return implode(', ', array_fill(0, $count, '?'));
-    }
-
-    private function aggregateSla(): array
-    {
-        $now = now();
-
-        $totalTickets = Ticket::count();
-        $completed = Ticket::where('status', WorkflowStatus::DONE)->count();
-        $withDeadline = Ticket::query()
-            ->whereNotNull('due_at')
-            ->orWhereNotNull('due_date')
-            ->count();
-
-        $breached = Ticket::query()
-            ->where(function ($query) use ($now) {
-                $query->where(function ($inner) use ($now) {
-                    $inner->whereNotNull('due_at')->where('due_at', '<', $now);
-                })->orWhere(function ($inner) use ($now) {
-                    $inner->whereNotNull('due_date')->where('due_date', '<', $now->toDateString());
-                });
-            })
-            ->where('status', '!=', WorkflowStatus::DONE)
-            ->count();
-
-        $onTrack = max($withDeadline - $breached, 0);
-        $pending = max($totalTickets - $completed, 0);
+        $query = Ticket::query()->whereBetween('created_at', [$start, $end]);
+        $classified = $query->selectRaw(SlaClock::expression($query, 'ticket').' as result', [now()->toDateTimeString()]);
+        $counts = DB::query()->fromSub($classified->toBase(), 'sla_items')
+            ->selectRaw('result, COUNT(*) as total')->groupBy('result')->pluck('total', 'result');
+        $met = (int) ($counts['met'] ?? 0);
+        $pending = (int) ($counts['pending'] ?? 0);
+        $breached = (int) ($counts['breached'] ?? 0);
+        $evaluated = $met + $breached;
 
         return [
-            'total' => $totalTickets,
-            'with_deadline' => $withDeadline,
-            'completed' => $completed,
+            'total' => (int) $counts->sum(),
+            'with_deadline' => $evaluated + $pending,
+            'completed' => $met,
             'pending' => $pending,
             'breached' => $breached,
-            'on_track' => $onTrack,
-            'compliance_rate' => $withDeadline > 0 ? round((($withDeadline - $breached) / $withDeadline) * 100, 1) : 100,
-            'breach_rate' => $withDeadline > 0 ? round(($breached / $withDeadline) * 100, 1) : 0,
+            'on_track' => $met + $pending,
+            'evaluated' => $evaluated,
+            'compliance_rate' => $evaluated > 0 ? round($met / $evaluated * 100, 1) : 0,
+            'breach_rate' => $evaluated > 0 ? round($breached / $evaluated * 100, 1) : 0,
         ];
     }
 }

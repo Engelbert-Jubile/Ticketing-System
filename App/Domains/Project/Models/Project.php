@@ -71,22 +71,4 @@ class Project extends BaseProject
         });
     }
 
-    /** Format: PRJYYYYNNNN (mis. PRJ20250001) — reset tiap tahun */
-    public static function nextNumber(): string
-    {
-        $configured = app(\App\Services\WorkItemDefaults::class)->number('project', (new static)->getTable());
-        if ($configured !== null) {
-            return $configured;
-        }
-        $prefix = 'PRJ'.now()->format('Y');
-
-        $last = static::query()
-            ->where('project_no', 'like', $prefix.'%')
-            ->orderByDesc('project_no')
-            ->value('project_no');
-
-        $seq = $last ? ((int) substr($last, -4) + 1) : 1;
-
-        return $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
-    }
 }

@@ -29,12 +29,17 @@ class PortalAuditController extends Controller
         if (app(PortalAudit::class)->available()) {
             $fields = [...$fields, 'http_status', 'source', 'request_id', 'context'];
         }
+        $extended = in_array('http_status', $fields, true);
+        $recent = (clone $query)->reorder()->where('created_at', '>=', now()->subDay())
+            ->selectRaw('COUNT(*) as events, COUNT(DISTINCT user_id) as actors')
+            ->selectRaw($extended ? 'COUNT(CASE WHEN http_status >= 400 THEN 1 END) as failures' : '0 as failures')->first();
         $logs = $query->paginate($filters['per_page'] ?? 25, $fields);
 
         return response()->json([
             'data' => $logs->getCollection()->map(fn ($log) => $this->entry($log, false)),
             'meta' => ['current_page' => $logs->currentPage(), 'last_page' => $logs->lastPage(), 'total' => $logs->total(), 'from' => $logs->firstItem(), 'to' => $logs->lastItem()],
             'groups' => PortalAudit::GROUPS,
+            'recent' => ['events' => (int) $recent->events, 'actors' => (int) $recent->actors, 'failures' => (int) $recent->failures],
         ]);
     }
 
@@ -81,6 +86,7 @@ class PortalAuditController extends Controller
             'actor' => 'nullable|string|max:190', 'request_id' => 'nullable|uuid', 'http_status' => 'nullable|integer|between:100,599',
             'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
             'per_page' => 'nullable|integer|in:15,25,50,100',
+            'actor_scope' => 'nullable|in:member,superadmin,system',
         ]);
     }
 
@@ -88,6 +94,29 @@ class PortalAuditController extends Controller
     {
         $extended = Schema::hasColumn('audit_logs', 'context');
         $query = SettingsAuditLog::query()->with('user');
+        $scope = $filters['actor_scope'] ?? null;
+        if ($scope === 'system') {
+            $query->whereNull('user_id');
+            if ($extended) {
+                $query->whereNull('context->actor_id');
+            }
+        } elseif (in_array($scope, ['superadmin', 'member'], true)) {
+            $superRoles = fn (Builder $roles) => $roles->whereIn('name', ['superadmin', 'Super Admin']);
+            $query->where(function (Builder $actors) use ($scope, $extended, $superRoles) {
+                $actors->where(function (Builder $legacy) use ($scope, $extended, $superRoles) {
+                    $legacy->whereNotNull('user_id');
+                    if ($extended) {
+                        $legacy->whereNull('context->actor_scope');
+                    }
+                    $scope === 'superadmin'
+                        ? $legacy->whereHas('user.roles', $superRoles)
+                        : $legacy->whereDoesntHave('user.roles', $superRoles);
+                });
+                if ($extended) {
+                    $actors->orWhere('context->actor_scope', $scope);
+                }
+            });
+        }
         foreach (['group', 'action', ...($extended ? ['request_id', 'http_status'] : [])] as $column) {
             if (filled($filters[$column] ?? null)) {
                 $query->where($column, $filters[$column]);
@@ -150,6 +179,7 @@ class PortalAuditController extends Controller
                 'email' => $context['actor_email'] ?? $log->user?->email,
                 'unit' => $context['actor_unit'] ?? $log->user?->unit,
                 'plant' => $context['actor_plant'] ?? (UserUnitOptions::isPlant($log->user?->unit) ? $log->user->unit : null),
+                'roles' => $context['actor_roles'] ?? ($details ? ($log->user?->getRoleNames()->all() ?? []) : []),
             ] : null,
         ];
 

@@ -38,6 +38,7 @@
         <dd class="text-xl font-bold">{{ summary[metric.key] ?? 0 }}</dd>
       </div>
     </dl>
+    <OrganizationReport v-if="summary.organization" :data="summary.organization" show-status />
     <div id="work-item-report-list" class="scroll-mt-[calc(var(--topbar-h,72px)+1rem)] rounded-2xl border bg-white dark:border-slate-700 dark:bg-slate-900">
       <div ref="tableScroll" class="max-h-[min(55dvh,36rem)] overflow-auto rounded-t-2xl"
         tabindex="0" role="region" :aria-label="heading">
@@ -107,7 +108,11 @@
               </td>
             </tr>
             <tr v-if="!items.data.length">
-              <td :colspan="kind === 'ticket' ? (archived ? 8 : 9) : kind === 'task' ? 7 : 6" class="p-6 text-center text-slate-500">{{ $t('Belum ada data') }}</td>
+              <td :colspan="kind === 'ticket' ? (archived ? 8 : 9) : kind === 'task' ? 7 : 6" class="p-6 text-center text-slate-500 dark:text-slate-300">
+                {{ $t(hasFilters ? 'No records match these filters. Try another keyword or clear the filters.' : archived ? 'No archived records. Return to the active report to see available items.' : 'No work items yet. Open the workspace to create or review your work.') }}
+                <button v-if="hasFilters" type="button" class="ml-2 font-semibold text-indigo-700 dark:text-indigo-300" @click="resetFilters">{{ $t('Clear filters') }}</button>
+                <Link v-else :href="archived ? reportLinks?.toggleArchive : resolveRoute(kind + 's.create')" class="ml-2 font-semibold text-indigo-700 dark:text-indigo-300">{{ $t(archived ? 'Active report' : 'Create work item') }}</Link>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -163,6 +168,7 @@
 
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue'
+import OrganizationReport from '@/Components/OrganizationReport.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from '../i18n'
@@ -191,6 +197,7 @@ const metrics = computed(() => [
 ])
 const legacyTicketNumber = /^TIC-\d{4}-\d{4,}$/
 const form = reactive({ q: '', status: '', from: '', to: '', ...props.filters })
+const hasFilters = computed(() => ['q', 'status', 'from', 'to'].some(key => props.filters[key]))
 const report = computed(() => props.kind + 's.report')
 const downloadUrl = computed(() => props.reportLinks?.download ?? resolveRoute(report.value + '.download', props.filters))
 const tableScroll = ref(null)
@@ -202,6 +209,11 @@ const canDelete = computed(() => Boolean(deleteForm.deletion_reason.trim()) && !
 
 function apply() {
   router.get(props.reportLinks?.index ?? resolveRoute(report.value), { ...form }, { preserveState: true, preserveScroll: true })
+}
+
+function resetFilters() {
+  Object.assign(form, { q: '', status: '', from: '', to: '' })
+  apply()
 }
 
 async function remove(item) {

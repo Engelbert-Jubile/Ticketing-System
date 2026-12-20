@@ -22,7 +22,7 @@ class PortalAudit
         'notifications' => 'Notifications', 'portal' => 'Workspace Portal', 'roles' => 'Roles & Permissions',
         'general' => 'General Settings', 'security' => 'Security', 'defaults' => 'Work Item Defaults',
         'settings' => 'Settings', 'impersonation' => 'Impersonation', 'system' => 'Data & System',
-        'audit' => 'Audit Log',
+        'audit' => 'Audit Log', 'dashboards' => 'Dashboards',
     ];
 
     public static function identify(Request $request): void
@@ -51,6 +51,8 @@ class PortalAudit
             'actor_email' => $actor?->email,
             'actor_unit' => $actor?->unit,
             'actor_plant' => UserUnitOptions::isPlant($actor?->unit) ? $actor->unit : null,
+            'actor_roles' => $actor?->getRoleNames()->values()->all(),
+            'actor_scope' => $actor ? (\App\Support\RoleHelpers::userIsSuperAdmin($actor) ? 'superadmin' : 'member') : 'system',
             'effective_user_id' => $impersonator ? $effective?->id : null,
             'effective_user_email' => $impersonator ? $effective?->email : null,
             'impersonator_id' => $impersonator,
@@ -80,7 +82,8 @@ class PortalAudit
         $route = $request->route();
         $name = $route?->getName() ?? $route?->getActionName() ?? 'unmatched';
         $isPoll = $request->header('X-Background-Poll') === '1'
-            && ($request->routeIs('notifications.index') || ($status < 400 && $request->routeIs('tickets.collaboration')));
+            && $status < 400
+            && $request->routeIs('notifications.index', 'tickets.collaboration', 'settings.audit');
         if ($isPoll || (! $actor && $status < 400 && ! $request->routeIs('login*', 'register*', 'password.*') && ! $request->is('livewire/update'))) {
             return;
         }
@@ -204,6 +207,7 @@ class PortalAudit
             (bool) preg_match('/settings/i', $name) => 'settings',
             (bool) preg_match('/unit[\/_-]|plant|^units\b/i', $name) => 'units',
             (bool) preg_match('/workflow/i', $name) => 'workflows',
+            (bool) preg_match('/(?:\.|\s)dashboard$/i', $name) => 'dashboards',
             (bool) preg_match('/ticket/i', $name) => 'tickets',
             (bool) preg_match('/task/i', $name) => 'tasks',
             (bool) preg_match('/project/i', $name) => 'projects',

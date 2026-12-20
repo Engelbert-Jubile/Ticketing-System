@@ -61,6 +61,14 @@
     overflow-wrap: anywhere;
 }
 
+.welcome-notice--announcement {
+  border-inline-start: 4px solid #4f46e5;
+  box-shadow: 0 10px 25px -18px #1e293b70;
+}
+.welcome-notice--announcement[data-level="success"] { border-inline-start-color: #059669; }
+.welcome-notice--announcement[data-level="warning"] { border-inline-start-color: #d97706; }
+.welcome-notice--announcement[data-level="critical"] { border-inline-start-color: #e11d48; }
+
 .welcome-notice--maintenance {
     border-color: #e6c8a6;
     background: #fff7ec;

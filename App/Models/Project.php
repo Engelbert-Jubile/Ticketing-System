@@ -126,7 +126,12 @@ class Project extends Model
 
     public static function nextNumber(): string
     {
-        $prefix = 'PRJ'.now()->format('Y');
+        $configured = app(\App\Services\WorkItemDefaults::class)->number('project', (new static)->getTable());
+        if ($configured !== null) {
+            return $configured;
+        }
+
+        $prefix = 'PRJ-'.now()->format('Ymd').'-';
         $last = static::where('project_no', 'like', $prefix.'%')
             ->orderByDesc('project_no')
             ->value('project_no');

@@ -149,7 +149,7 @@ class Task extends Model
         if ($configured !== null) {
             return $configured;
         }
-        $prefix = 'TSK'.now()->format('Y');
+        $prefix = 'TSK-'.now()->format('Ymd').'-';
         $last = static::withoutGlobalScope(self::WORKSPACE_SCOPE)
             ->where('task_no', 'like', $prefix.'%')
             ->orderByDesc('task_no')

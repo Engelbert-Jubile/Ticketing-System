@@ -89,14 +89,7 @@ Route::get('/maintenance', function (Request $request) {
 Route::post('/dashboard/settings/impersonate/stop', [SettingsController::class, 'stopImpersonate'])
     ->middleware('auth')->name('settings.impersonate.stop');
 
-Route::get('/403', function (Request $request) {
-    return Inertia::render('Errors/Forbidden', [
-        'title' => __('403 - Akses Ditolak'),
-        'message' => __('Anda tidak memiliki izin untuk mengakses halaman ini.'),
-        'buttonLabel' => __('Kembali ke Dashboard'),
-        'buttonUrl' => url('/'.$request->route('locale').'/dashboard'),
-    ])->toResponse($request)->setStatusCode(403);
-})->name('errors.forbidden');
+Route::get('/403', fn () => abort(403))->name('errors.forbidden');
 
 Route::get('/inertia-health', function () {
     return Inertia::render('Health/Ok', ['msg' => 'Inertia alive']);

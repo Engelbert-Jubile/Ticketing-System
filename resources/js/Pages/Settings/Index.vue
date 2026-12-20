@@ -1,16 +1,11 @@
 ﻿
 <template>
   <div class="settings-shell flex flex-col gap-6">
-    <header class="settings-hero flex flex-col gap-2">
-      <h1 class="text-3xl font-bold tracking-tight">{{ t('settings.title') }}</h1>
-      <p class="text-sm text-emerald-50/90">
-        {{ t('settings.subtitle') }}
-      </p>
-    </header>
+    <MenuPageHeader workspace="ticket" icon="settings_suggest" :title="t('settings.title')" :description="t('settings.subtitle')" />
 
     <div class="grid gap-6 lg:grid-cols-[215px_minmax(0,1fr)]">
       <aside class="settings-nav rounded-2xl border border-slate-200 bg-white/90 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/60">
-        <p class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">{{ t('settings.sections') }}</p>
+        <p class="mb-3 text-xs font-bold uppercase tracking-wider text-black dark:text-white">{{ t('settings.sections') }}</p>
         <div class="flex flex-row gap-2 overflow-auto lg:flex-col lg:gap-1">
           <button
             v-for="tab in tabs"
@@ -139,7 +134,15 @@
                   <input v-model="generalForm.maintenance_expected_at" type="datetime-local" class="form-input mt-1" :disabled="!features.maintenance_controls" />
                 </label>
                 <p v-if="generalForm.errors.maintenance_expected_at" class="form-error">{{ generalForm.errors.maintenance_expected_at }}</p>
-                <label class="mt-3 flex items-center gap-2 text-sm"><input v-model="generalForm.maintenance_games_enabled" type="checkbox" :disabled="!features.maintenance_controls" /> {{ $t('Enable Memory Match and Quick Tap') }}</label>
+                <label class="mt-3 flex items-center gap-2 text-sm"><input v-model="generalForm.maintenance_games_enabled" type="checkbox" :disabled="!features.maintenance_controls" /> {{ $t('Enable the Snake mini-game') }}</label>
+                <div class="notice-preview mt-3" data-level="warning">
+                  <span class="material-icons text-xl" aria-hidden="true">build</span>
+                  <div>
+                    <strong>{{ $t('Maintenance page preview') }}</strong>
+                    <p class="whitespace-pre-wrap text-xs">{{ generalForm.maintenance_message || $t('The portal is temporarily unavailable for maintenance.') }}</p>
+                    <p v-if="generalForm.maintenance_expected_at" class="mt-1 text-xs">{{ $t('Estimated return') }} · {{ formatDate(generalForm.maintenance_expected_at) }}</p>
+                  </div>
+                </div>
                 <a v-if="props.settings.general?.maintenance_enabled" class="mt-3 inline-block text-sm font-semibold underline" :href="'/' + page.props.locale + '/maintenance'" target="_blank" rel="noopener">{{ $t('View maintenance page') }}</a>
                 <p v-if="!features.maintenance_controls" class="mt-2 text-xs text-amber-600">
                   {{ t('settings.general.maintenanceDisabled') }}
@@ -165,11 +168,11 @@
                 </div>
                 <p v-if="generalForm.errors.announcement_ends_at" class="form-error">{{ generalForm.errors.announcement_ends_at }}</p>
                 <div class="mt-3 grid gap-2 sm:grid-cols-2">
-                  <label class="text-xs font-semibold">{{ $t('Severity') }}<select v-model="generalForm.announcement_level" class="form-input mt-1"><option v-for="(label, key) in announcementLevels" :key="key" :value="key">{{ $t(label) }}</option></select></label>
-                  <label class="text-xs font-semibold">{{ $t('Audience') }}<select v-model="generalForm.announcement_audience" class="form-input mt-1"><option value="all">{{ $t('Everyone') }}</option><option value="portal">{{ $t('Signed-in portal') }}</option><option value="public">{{ $t('Public welcome page') }}</option></select></label>
+                  <div class="text-xs font-semibold">{{ $t('Severity') }}<FancySelect v-model="generalForm.announcement_level" :options="announcementLevels" :aria-label="$t('Severity')" class="mt-1" /></div>
+                  <div class="text-xs font-semibold">{{ $t('Audience') }}<FancySelect v-model="generalForm.announcement_audience" :options="announcementAudiences" :aria-label="$t('Audience')" class="mt-1" /></div>
                 </div>
                 <label class="mt-3 flex items-center gap-2 text-sm"><input v-model="generalForm.announcement_dismissible" type="checkbox" />{{ $t('Allow dismissing the portal banner') }}</label>
-                <div v-if="generalForm.announcement_enabled" class="notice-preview mt-3" :data-level="generalForm.announcement_level"><span class="material-icons text-xl" aria-hidden="true">campaign</span><div><strong>{{ generalForm.announcement_title || $t('Announcement') }}</strong><p class="whitespace-pre-wrap text-xs">{{ generalForm.announcement_body }}</p></div></div>
+                <div class="notice-preview mt-3" :data-level="generalForm.announcement_level"><span class="material-icons text-xl" aria-hidden="true">campaign</span><div><strong>{{ generalForm.announcement_title || $t('Announcement preview') }}</strong><p class="whitespace-pre-wrap text-xs">{{ generalForm.announcement_body || $t('Enter a message to preview the announcement.') }}</p></div></div>
               </div>
             </div>
 
@@ -525,28 +528,29 @@
               </span>
             </div>
 
+            <p class="mt-4 rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">{{ $t('Workspace reports show work a user owns, requested or was assigned to. Unit Reports shows work in their own unit or plant.') }}</p>
             <div class="mt-5 grid gap-4 lg:grid-cols-[190px_minmax(0,1fr)]">
               <div class="space-y-2">
                 <button v-for="role in roleRows" :key="role.id" type="button" class="role-button" :aria-pressed="selectedRoleId === role.id" @click="selectedRoleId = role.id">
-                  <strong>{{ role.label }}</strong><small>{{ role.users_count ?? 0 }} {{ $t('users') }}</small>
+                  <strong class="flex items-center gap-2"><span class="material-icons text-base" aria-hidden="true">{{ role.protected ? 'lock' : 'badge' }}</span>{{ role.label }}</strong><small>{{ role.users_count ?? 0 }} {{ $t('users') }}</small>
                 </button>
-                <p v-if="!roleRows.length" class="text-sm text-slate-500">{{ $t('No roles available.') }}</p>
+                <p v-if="!roleRows.length" class="text-sm text-slate-500">{{ $t('No roles available. Refresh Settings after roles are configured.') }}</p>
               </div>
-              <div v-if="selectedRole">
-                <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
+              <div v-if="selectedRole" :key="selectedRole.id" class="settings-enter">
+                <div class="mb-4 flex flex-wrap items-end justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/50">
                   <div><h3 class="text-sm font-bold">{{ selectedRole.label }}</h3><p class="text-xs text-slate-500 dark:text-slate-300">{{ selectedRole.protected ? $t('Protected system role') : selectedRole.permissions.length + ' / ' + roleMatrix.permissions.length + ' ' + $t('permissions enabled') }}</p></div>
                   <input v-model.trim="permissionQuery" type="search" class="form-input permission-search" :placeholder="$t('Search permissions')" :aria-label="$t('Search permissions')" />
                 </div>
                 <div class="grid gap-4 xl:grid-cols-2">
                   <fieldset v-for="(permissions, module) in permissionGroups" :key="module" class="group-card">
                     <legend class="px-1 text-sm font-bold">{{ $t(module) }}</legend>
-                    <label v-for="permission in permissions" :key="permission.id" class="flex items-center gap-3 py-1.5 text-sm">
-                      <input type="checkbox" :disabled="rolesSaving || selectedRole.protected" :checked="selectedRole.protected || selectedRole.permissions.includes(permission.name)" @change="togglePermission(selectedRole, permission.name)" />
+                    <label v-for="permission in permissions" :key="permission.id" class="permission-row flex items-center gap-3 rounded-lg px-2 py-2 text-sm">
+                      <input type="checkbox" class="rounded" :disabled="rolesSaving || selectedRole.protected" :checked="selectedRole.protected || selectedRole.permissions.includes(permission.name)" @change="togglePermission(selectedRole, permission.name)" />
                       {{ $t(permission.label) }}
                     </label>
                   </fieldset>
                 </div>
-                <p v-if="!Object.keys(permissionGroups).length" class="text-sm text-slate-500">{{ $t('No matching permissions.') }}</p>
+                <p v-if="!Object.keys(permissionGroups).length" class="text-sm text-slate-500">{{ $t('No matching permissions. Try a shorter search or clear it.') }}</p>
               </div>
             </div>
             <div class="mt-6 flex flex-wrap items-center gap-3">
@@ -561,13 +565,14 @@
 
         </div>
 
-        <div v-show="activeTab === 'security'" class="space-y-6">
-          <section class="rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
+        <div v-if="activeTab === 'impersonation'" class="space-y-6">
+          <section class="settings-enter rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ $t("Impersonation") }}</h2>
                   <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t("Temporarily log in as another user (audited).") }}</p>
                 </div>
+                <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{{ $t(features.impersonation && props.settings.security?.allow_impersonation ? 'Available' : 'Disabled') }}</span>
               </div>
               <div class="mt-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
@@ -588,18 +593,19 @@
                   <input v-model.number="securityForm.impersonation_minutes" type="number" min="5" max="120" class="form-input mt-2" />
                 </label>
                 <p v-if="features.impersonation && !props.settings.security?.allow_impersonation" class="mt-3 text-sm text-amber-600">{{ $t('Save the enabled impersonation policy before starting a session.') }}</p>
-                <div v-if="features.impersonation && props.settings.security?.allow_impersonation" class="group-card mt-4 space-y-3">
+                <div v-if="features.impersonation && props.settings.security?.allow_impersonation" class="group-card mt-4 space-y-4">
                   <form class="flex flex-wrap gap-2" @submit.prevent="findImpersonationUsers">
                     <input v-model.trim="impersonationSearch" type="search" class="form-input flex-1" :placeholder="$t('Search by name, username or email')" aria-label="Search users" />
                     <button type="submit" class="btn-secondary" :disabled="impersonationBusy">{{ $t('Find users') }}</button>
                   </form>
-                  <label v-if="impersonationUsers.length" class="block text-sm font-semibold">{{ $t('User') }}
-                    <select v-model="impersonateUserId" class="form-input mt-1">
-                      <option value="">{{ $t('Select a user') }}</option>
-                      <option v-for="user in impersonationUsers" :key="user.id" :value="user.id">{{ user.name }} · {{ user.email }}{{ user.unit ? ' · ' + user.unit : '' }}</option>
-                    </select>
-                  </label>
-                  <p v-if="impersonationSearched && !impersonationUsers.length" class="text-sm">{{ $t('No matching users.') }}</p>
+                  <div v-if="impersonationUsers.length" class="grid max-h-56 gap-2 overflow-auto sm:grid-cols-2" :aria-label="$t('Select a user')">
+                    <button v-for="user in impersonationUsers" :key="user.id" type="button" class="role-button"
+                      :aria-pressed="impersonateUserId === user.id" :disabled="impersonationBusy" @click="impersonateUserId = user.id">
+                      <strong>{{ user.name }}</strong><small class="break-all">{{ user.email }}</small>
+                      <small v-if="user.unit">{{ user.unit }}</small>
+                    </button>
+                  </div>
+                  <p v-else class="text-sm text-slate-600 dark:text-slate-300">{{ $t(impersonationSearched ? 'No matching users. Search by email or try another name.' : 'Find a user, choose their account, then enter a reason for access.') }}</p>
                   <label class="block text-sm font-semibold">{{ $t('Reason for access') }}
                     <textarea v-model.trim="impersonationReason" rows="2" maxlength="300" class="form-input mt-1"></textarea>
                   </label>
@@ -682,11 +688,17 @@
             <div v-if="healthLoading" class="mt-6 grid gap-3 sm:grid-cols-2">
               <div v-for="i in 4" :key="i" class="h-16 rounded-xl bg-slate-100 animate-pulse dark:bg-slate-800/60"></div>
             </div>
-            <div v-else-if="healthError" class="mt-4 text-sm text-rose-500">{{ healthError }}</div>
+            <div v-else-if="healthError" class="mt-4 text-sm text-rose-700 dark:text-rose-300" role="alert">{{ healthError }}</div>
             <div v-else class="mt-6 grid gap-4 sm:grid-cols-2">
               <div v-for="item in healthItems" :key="item.label" class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                <p class="text-xs uppercase text-slate-400">{{ item.label }}</p>
+                <p class="text-xs font-semibold uppercase text-slate-500 dark:text-slate-300">{{ $t(item.label) }}</p>
                 <p class="mt-1 text-sm font-semibold" :class="item.status === 'error' ? 'text-rose-700 dark:text-rose-300' : item.status === 'ok' ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'">{{ item.value }}</p>
+                <dl v-if="item.details" class="mt-3 space-y-1 border-t border-slate-200 pt-2 text-sm dark:border-slate-700">
+                  <div v-for="(value, key) in item.details" :key="key" class="flex justify-between gap-3">
+                    <dt>{{ $t(key) }}</dt><dd class="break-all text-right font-semibold">{{ typeof value === 'boolean' ? $t(value ? 'Yes' : 'No') : value == null ? '—' : $t(String(value)) }}</dd>
+                  </div>
+                </dl>
+                <p v-if="item.status === 'error'" class="mt-2 text-xs text-slate-600 dark:text-slate-300">{{ $t('The check could not complete. Refresh and inspect the application logs if it persists.') }}</p>
               </div>
             </div>
           </section>
@@ -754,6 +766,7 @@
 </template>
 
 <script setup>
+import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import { translateUi as uiText } from '../../i18n'
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -894,6 +907,7 @@ if (!isSuperAdmin.value) {
 const tabs = computed(() => [
   { id: 'general', label: t('settings.tabs.general'), badge: generalDirty.value ? '!' : '' },
   { id: 'security', label: t('settings.tabs.security'), badge: securityDirty.value ? '!' : '' },
+  { id: 'impersonation', label: t('Impersonation'), badge: '' },
   { id: 'notifications', label: t('settings.tabs.notifications'), badge: notificationsDirty.value ? '!' : '' },
   { id: 'defaults', label: t('settings.tabs.defaults'), badge: defaultsDirty.value ? '!' : '' },
   { id: 'roles', label: t('settings.tabs.roles'), badge: rolesDirty.value ? '!' : '' },
@@ -901,7 +915,7 @@ const tabs = computed(() => [
   { id: 'audit', label: t('settings.tabs.audit'), badge: '' },
 ]);
 
-const tabIcons = { general: 'tune', security: 'verified_user', notifications: 'notifications', defaults: 'view_kanban', roles: 'group', data: 'storage', audit: 'manage_search' };
+const tabIcons = { general: 'tune', security: 'verified_user', impersonation: 'switch_account', notifications: 'notifications', defaults: 'view_kanban', roles: 'group', data: 'storage', audit: 'manage_search' };
 const selectedTab = new URLSearchParams(window.location.search).get('section');
 const activeTab = ref(Object.hasOwn(tabIcons, selectedTab) ? selectedTab : 'general');
 const selectTab = tab => {
@@ -948,7 +962,8 @@ const generalForm = useForm({
 
 const generalInitial = ref(formSnapshot(generalForm, ['app_logo', 'app_logo_clear']));
 const generalDirty = computed(() => Boolean(generalForm.app_logo || generalForm.app_logo_clear) || JSON.stringify(formSnapshot(generalForm, ['app_logo', 'app_logo_clear'])) !== JSON.stringify(generalInitial.value));
-const announcementLevels = { info: 'Information', success: 'Success', warning: 'Warning', critical: 'Critical' };
+const announcementLevels = computed(() => Object.entries({ info: 'Information', success: 'Success', warning: 'Warning', critical: 'Critical' }).map(([value, label]) => ({ value, label: t(label) })));
+const announcementAudiences = computed(() => Object.entries({ all: 'Everyone', portal: 'Signed-in portal', public: 'Public welcome page' }).map(([value, label]) => ({ value, label: t(label) })));
 const logoInput = ref(null);
 const logoObjectUrl = ref(null);
 const logoFailed = ref(false);
@@ -1190,8 +1205,8 @@ const defaultsForm = useForm({
   default_priority: props.settings.defaults?.default_priority ?? 'medium',
   default_sla_hours: props.settings.defaults?.default_sla_hours ?? 24,
   ticket_numbering_format: props.settings.defaults?.ticket_numbering_format ?? '',
-  task_numbering_format: props.settings.defaults?.task_numbering_format ?? 'TSK-{YYYY}-{####}',
-  project_numbering_format: props.settings.defaults?.project_numbering_format ?? 'PRJ-{YYYY}-{####}',
+  task_numbering_format: props.settings.defaults?.task_numbering_format ?? '',
+  project_numbering_format: props.settings.defaults?.project_numbering_format ?? '',
   auto_assign_enabled: props.settings.defaults?.auto_assign_enabled ?? false,
   auto_assign_role: props.settings.defaults?.auto_assign_role ?? '',
   auto_assign_strategy: props.settings.defaults?.auto_assign_strategy ?? 'round_robin',
@@ -1359,22 +1374,26 @@ const loadHealth = async () => {
   healthLoading.value = true;
   healthError.value = '';
   try {
-    const response = await fetch(resolveRoute('settings.health'));
+    const response = await fetch(resolveRoute('settings.health'), { headers: { Accept: 'application/json' } });
     if (!response.ok) {
-      throw new Error('Failed to load health info.');
+      throw new Error(uiText('Unable to load system diagnostics. Refresh or sign in again if your session has expired.'));
     }
     const data = await response.json();
     healthItems.value = [
       { label: uiText('App'), value: data.app_name },
       { label: 'Environment', value: data.environment },
+      { label: 'Timezone', value: data.timezone },
       { label: 'Framework', value: data.framework_version },
       { label: 'PHP', value: data.php_version },
-      { label: 'Queue', value: data.queue_connection },
+      { label: 'Queue connection', value: data.queue_connection },
       { label: 'Cache driver', value: data.cache_driver },
       { label: 'Storage driver', value: data.storage_driver },
       { label: 'Last deadline notifier run', value: formatDate(data.deadline_notifier_last_success) },
       { label: 'Checked at', value: formatDate(data.timestamp) },
-      ...Object.entries(data.checks || {}).map(([key, check]) => ({ label: key, status: check.status, value: check.status === 'ok' ? uiText('Operational') + ' · ' + check.duration_ms + ' ms' : uiText('Unavailable') })),
+      ...Object.entries(data.checks || {}).map(([key, check]) => ({
+        label: key, status: check.status, details: check.details,
+        value: uiText(({ ok: 'Operational', configured: 'Configured', error: 'Unavailable' })[check.status]) + ' · ' + check.duration_ms + ' ms',
+      })),
     ];
   } catch (error) {
     healthError.value = error.message || 'Unable to load health info.';
@@ -1495,8 +1514,13 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.settings-hero { padding:clamp(1.25rem,3vw,2.4rem); border-radius:1.25rem; background:linear-gradient(118deg,#153e43,#176654 75%,#21806a); color:white; box-shadow:0 12px 35px #113a3322; }
-.role-button { display:grid; width:100%; text-align:left; gap:.15rem; padding:.7rem .8rem; border:1px solid #dce6ed; border-radius:.7rem; }
+.role-button { display:grid; width:100%; text-align:left; gap:.15rem; padding:.7rem .8rem; border:1px solid #dce6ed; border-radius:.7rem; transition: background-color .18s, border-color .18s; }
+.role-button:hover { border-color:#398d78; }
+.permission-row:hover { background:#398d781c; }
+@media (prefers-reduced-motion: no-preference) {
+  .settings-enter { animation: settings-enter .25s ease-out both; }
+  @keyframes settings-enter { from { opacity:0; transform:translateY(6px); } }
+}
 .role-button[aria-pressed=true] { border-color:#398d78; background:#e6f6ef; color:#174f44; }
 .dark .role-button { border-color:#35465b; }
 .dark .role-button[aria-pressed=true] { background:#204a44; color:#e3fff6; }

@@ -1,13 +1,19 @@
 {{-- resources/views/errors/layout.blade.php --}}
 @php
-  $artImage = trim($__env->yieldContent('art', 'images/access-denied-403.svg'));
+  $status = $portalError['status'] ?? null;
+  $defaultArt = match ($status) {
+    403, null => 'images/access-denied-403.svg',
+    404 => 'images/page-not-found-404.svg',
+    default => 'images/error-abstract-graph.svg',
+  };
+  $artImage = trim($__env->yieldContent('art', $defaultArt));
 @endphp
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ $portalError['locale'] ?? app()->getLocale() }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>{{ config('app.browser_title') }}</title>
+  <title>{{ $portalError['title'] ?? config('app.browser_title') }}</title>
   <meta name="application-name" content="TICKME!">
   <style>
     :root {
@@ -179,16 +185,25 @@
       <div class="content">
         <div style="width: 180px; margin: 0 auto 16px;"><x-brand-logo :tagline="false" /></div>
         <div class="art"></div>
-        <p class="helper">@yield('helper', 'Akses dibatasi')</p>
-        <h1 class="code">@yield('code','Error')</h1>
-        <p class="title">@yield('title','Something went wrong')</p>
-        <p class="subtitle">@yield('message','Please try again later.')</p>
-        <a class="btn" href="@yield('button_url', url('/'))">
+        @unless(isset($portalError))
+          <p class="helper">@yield('helper', 'Akses dibatasi')</p>
+        @endunless
+        <p class="code">{{ $status ?? $__env->yieldContent('code', 'Error') }}</p>
+        <h1 class="title">{{ $portalError['title'] ?? $__env->yieldContent('title', __('This request could not be completed')) }}</h1>
+        <p class="subtitle">{{ $portalError['message'] ?? $__env->yieldContent('message', __('Return to the home page and open the item from the menu. Contact support if this happens again.')) }}</p>
+        <a class="btn" href="{{ $portalError['actionUrl'] ?? $__env->yieldContent('button_url', url('/')) }}">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
             <path fill="currentColor" d="M9.53 5.53a.75.75 0 0 0-1.06-1.06l-5 5a.75.75 0 0 0 0 1.06l5 5a.75.75 0 0 0 1.06-1.06L5.81 11H20a.75.75 0 0 0 0-1.5H5.81z" />
           </svg>
-          @yield('button_label','Back To Home')
+          {{ $portalError['actionLabel'] ?? $__env->yieldContent('button_label', __('Back to home')) }}
         </a>
+        @if($portalError['retryUrl'] ?? null)
+          <a href="{{ $portalError['retryUrl'] }}">{{ $portalError['retryLabel'] }}</a>
+        @endif
+        @if($portalError['requestId'] ?? null)
+          <p class="subtitle">{{ $portalError['requestIdLabel'] }} <code>{{ $portalError['requestId'] }}</code></p>
+        @endif
+        @yield('extra')
       </div>
     </section>
   </main>

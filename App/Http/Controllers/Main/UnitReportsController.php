@@ -8,6 +8,7 @@ use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\RoleHelpers;
+use App\Support\UnitVisibility;
 use App\Support\UserUnitOptions;
 use App\Support\WorkflowStatus;
 use Carbon\Carbon;
@@ -38,6 +39,7 @@ class UnitReportsController extends Controller
         $table = (new $model)->getTable();
 
         $viewer = $request->user();
+        abort_unless($viewer, 401);
         $allUnitsAllowed = RoleHelpers::userIsSuperAdmin($viewer);
         $unit = $allUnitsAllowed ? trim($request->string('unit')->toString()) : trim((string) $viewer->unit);
         $showUnitSummary = $allUnitsAllowed && $unit === '';
@@ -64,7 +66,7 @@ class UnitReportsController extends Controller
                     ->select('unit')->selectRaw('COUNT(*) as total')->groupBy('unit')->pluck('total', 'unit')
                 : collect();
             $unitOptions = $allUnitsAllowed
-                ? collect([...UserUnitOptions::values(), ...$units->keys(), $unit])->filter()->unique()->sort()->values()
+                ? collect([...UserUnitOptions::assignableValues(), ...$units->keys(), $unit])->filter()->unique()->sort()->values()
                 : collect();
 
             $breakdown = ($showUnitSummary
@@ -108,7 +110,9 @@ class UnitReportsController extends Controller
             ? User::query()->whereKey($recentItems->getCollection()->flatMap(fn (Task $task) => $task->assignedUserIds())->unique()->all())
                 ->get(['id', 'first_name', 'last_name', 'username', 'email'])->keyBy('id')
             : collect();
-        $recentItems->through(fn ($item) => $this->presentItem($item, $workspace, $number, $request->fullUrl(), $taskAssignees));
+        $visibleIds = UnitVisibility::scopeWorkflowSubjects($model::query(), $viewer, $model)
+            ->whereKey($recentItems->getCollection()->modelKeys())->pluck($table.'.id')->flip();
+        $recentItems->through(fn ($item) => $this->presentItem($item, $workspace, $number, $request->fullUrl(), $taskAssignees, $visibleIds->has($item->id)));
 
         if ($tablePage === 'items') {
             return response()->json(['items' => $recentItems]);
@@ -116,10 +120,13 @@ class UnitReportsController extends Controller
 
         return Inertia::render('UnitReports/Index', [
             'reportWorkspace' => $workspace,
-            'unitName' => $unit !== '' ? $unit : __($showUnitSummary ? 'Semua Unit' : 'Unit tidak tersedia'),
+            'unitName' => $unit !== '' ? $unit : __($showUnitSummary ? 'All units and plants' : 'No unit or plant assigned'),
             'unitFilter' => $unit,
             'canFilterUnits' => $allUnitsAllowed,
-            'unitOptions' => $unitOptions,
+            'unitOptions' => [
+                'unit' => $unitOptions->reject(UserUnitOptions::isPlant(...))->values(),
+                'plant' => $unitOptions->filter(UserUnitOptions::isPlant(...))->values(),
+            ],
             'showUnitSummary' => $showUnitSummary,
             'statusCounts' => WorkflowStatus::countStatuses($items),
             'statusLabels' => WorkflowStatus::labels(),
@@ -180,6 +187,7 @@ class UnitReportsController extends Controller
         return collect($units)->map(fn (string $unit) => [
             'id' => $unit,
             'name' => $unit !== '' ? $unit : __('Unit tidak tersedia'),
+            'is_plant' => UserUnitOptions::isPlant($unit),
             'members' => (int) ($members[$unit] ?? 0),
             'total' => $counts[$unit]['total'] ?? 0,
             'done' => $counts[$unit]['done'] ?? 0,
@@ -259,7 +267,7 @@ class UnitReportsController extends Controller
         });
     }
 
-    private function presentItem(Ticket|Task|Project $item, string $workspace, string $number, string $from, Collection $taskAssignees): array
+    private function presentItem(Ticket|Task|Project $item, string $workspace, string $number, string $from, Collection $taskAssignees, bool $canViewDetails): array
     {
         $requester = $item->requester ?? ($item instanceof Project ? $item->user : null);
         $assignees = match ($workspace) {
@@ -272,7 +280,7 @@ class UnitReportsController extends Controller
             'task' => $item->due_at ?? $item->due_date ?? $item->end_date,
             default => $item->end_date,
         };
-        $link = match ($workspace) {
+        $link = $canViewDetails ? match ($workspace) {
             'ticket' => $item->ticket_no
                 ? routeLocale('tickets.report.detail.view', ['ticket' => $item->ticket_no, 'from' => $from])
                 : routeLocale('tickets.show', ['ticket' => $item->id, 'from' => $from]),
@@ -282,7 +290,7 @@ class UnitReportsController extends Controller
             'project' => $item->public_slug
                 ? routeLocale('projects.show', ['project' => $item->public_slug, 'from' => $from])
                 : null,
-        };
+        } : null;
 
         return [
             'id' => $item->id,

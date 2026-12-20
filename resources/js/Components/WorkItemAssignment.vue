@@ -68,7 +68,7 @@
             {{ user.label }} <strong v-if="user.id === primaryId">· {{ $t('Utama') }}</strong>
             <button type="button" class="material-icons !text-sm hover:text-rose-600" :aria-label="$t('Hapus') + ' ' + user.label" @click="toggleAssignedUser(user.id)">close</button>
           </span>
-          <span v-if="!selectedUsers.length" class="text-xs text-slate-500 dark:text-slate-400">{{ $t('Belum ada data') }}</span>
+          <span v-if="!selectedUsers.length" class="text-xs text-slate-500 dark:text-slate-400">{{ $t('Choose an assignee from your unit or plant.') }}</span>
         </div>
       </div>
     </div>

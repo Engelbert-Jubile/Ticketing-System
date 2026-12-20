@@ -5,12 +5,10 @@ use App\Http\Middleware\Spatie\RoleMiddleware;
 use App\Http\Middleware\Spatie\RoleOrPermissionMiddleware;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\EnforceAccessControls;
+use App\Support\PortalErrorResponse;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Symfony\Component\HttpFoundation\Response;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -73,30 +71,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->context(fn () => array_filter(['request_id' => request()->attributes->get('portal_audit_id')]));
-        $exceptions->respond(function (Response $response, \Throwable $exception, Request $request) {
-            $isInertiaRequest = $request->header('X-Inertia') === 'true';
-
-            if ($response->getStatusCode() !== 403 || ($request->expectsJson() && ! $isInertiaRequest)) {
-                return $response;
-            }
-
-            $locale = $request->route('locale') ?? app()->getLocale() ?? 'id';
-            $message = trim($exception->getMessage());
-            if ($message === '' || str_contains(strtolower($message), 'unauthorized')) {
-                $message = __('Anda tidak memiliki izin untuk melakukan aksi ini.');
-            }
-
-            $forbidden = Inertia::render('Errors/Forbidden', [
-                'title' => __('403 - Akses Ditolak'),
-                'message' => $message,
-                'buttonLabel' => __('Kembali ke Dashboard'),
-                'buttonUrl' => url("/{$locale}/dashboard"),
-            ])->toResponse($request)->setStatusCode(403);
-
-            $forbidden->headers->set('X-Content-Type-Options', 'nosniff');
-
-            return $forbidden;
-        });
+        $exceptions->respond(PortalErrorResponse::render(...));
     })
     ->create();
 

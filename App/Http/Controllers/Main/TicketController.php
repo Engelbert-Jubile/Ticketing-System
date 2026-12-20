@@ -1004,12 +1004,15 @@ class TicketController extends Controller
 
     private function ticketReportSummary(array $filters, ?User $viewer = null): array
     {
-        $counts = WorkflowStatus::countStatuses($this->buildTicketReportQuery($filters, false, $viewer));
+        $query = $this->buildTicketReportQuery($filters, false, $viewer);
+        $counts = WorkflowStatus::countStatuses($query);
 
         return [
             'total' => array_sum($counts),
             'in_progress' => $counts[WorkflowStatus::IN_PROGRESS],
             'done' => $counts[WorkflowStatus::DONE],
+            'organization' => \App\Support\RoleHelpers::userIsSuperAdmin($viewer)
+                ? app(\App\Services\WorkspaceDashboardData::class)->organization($query, 'ticket', $counts) : null,
         ];
     }
 

@@ -942,6 +942,10 @@ watch(
 .portal-announcement[data-level=critical] { background:#fff0f2; border-color:#efc5cc; border-left-color:#b94656; color:#882b3e; }
 .announcement-icon,.announcement-close { display:grid; place-items:center; border-radius:.55rem; padding:.35rem; background:#ffffff94; }
 .announcement-close:hover { background:#fff; box-shadow:0 0 0 1px currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .portal-announcement { animation: notice-enter .26s ease-out both; }
+  @keyframes notice-enter { from { opacity:0; transform:translateY(-5px); } }
+}
 :global(.dark) .portal-announcement { background:#1d3449; color:#d6ecff; border-color:#446e93; }
 :global(.dark) .portal-announcement[data-level=success] { background:#1d3935; color:#d3f6e4; border-color:#477d66; }
 :global(.dark) .portal-announcement[data-level=warning] { background:#3d3224; color:#ffe8bb; border-color:#907044; }

@@ -7,127 +7,59 @@ use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 
 class UnitVisibility
 {
     public static function requiresRestriction(?User $user): bool
     {
-        if (! $user) {
-            return false;
-        }
-
-        $unit = trim((string) $user->unit);
-        if ($unit === '') {
-            return false;
-        }
-
-        if (RoleHelpers::userIsSuperAdmin($user)) {
-            return false;
-        }
-
-        return true;
+        return ! RoleHelpers::userIsSuperAdmin($user);
     }
 
     public static function scopeTickets(Builder $query, ?User $user): Builder
-{
-    if (! self::requiresRestriction($user)) {
-        return $query;
-    }
-
-    $userId = (int) ($user?->id ?? 0);
-    $unit = $user->unit;
-
-    return $query->where(function (Builder $builder) use ($unit, $userId) {
-        if ($userId <= 0) {
-            $builder->whereRaw('1=0');
-            return;
+    {
+        if (! self::requiresRestriction($user)) {
+            return $query;
         }
 
+        $id = (int) $user?->id;
 
-            // ✅ OVERRIDE: user terlibat langsung → boleh lihat TANPA syarat unit
-            $builder->where(function (Builder $r) use ($userId) {
-                $r->where("requester_id", $userId)
-                  ->orWhere("agent_id", $userId)
-                  ->orWhere("assigned_id", $userId)
-                  ->orWhereHas("assignedUsers", fn (Builder $sub) => $sub->where("users.id", $userId));
-            });
-
-        // The report must show every ticket from the viewer's unit. The
-        // previous query also required a direct assignment, which hid valid
-        // same-unit tickets from the report.
-        $builder->orWhereHas('requester', fn (Builder $sub) => $sub->where('unit', $unit));
-    });
-}
-
+        return $id > 0 ? $query->where(fn (Builder $items) => $items
+            ->where('requester_id', $id)
+            ->orWhere('agent_id', $id)
+            ->orWhere('assigned_id', $id)
+            ->orWhereHas('assignedUsers', fn (Builder $users) => $users->where('users.id', $id)))
+            : $query->whereRaw('1 = 0');
+    }
 
     public static function scopeTasks(Builder $query, ?User $user): Builder
-{
-    if (! self::requiresRestriction($user)) {
-        return $query;
-    }
-
-    $userId = (int) ($user?->id ?? 0);
-
-    if ($userId <= 0) {
-        return $query->whereRaw('1=0');
-    }
-
-    return $query->where(function (Builder $q) use ($userId) {
-        $q->where('assignee_id', $userId)
-          ->orWhere('created_by', $userId)
-          ->orWhere(function (Builder $inner) use ($userId) {
-              self::orWhereJsonAssignmentContains($inner, 'assigned_to', $userId);
-          });
-    });
-}
-
-    public static function scopeWorkflowTickets(Builder $query, ?User $user): Builder
     {
-        if (! $user || RoleHelpers::userIsSuperAdmin($user)) {
+        if (! self::requiresRestriction($user)) {
             return $query;
         }
 
-        $userId = (int) $user->id;
-
-        return $query->where(function (Builder $ticketQuery) use ($userId) {
-            $ticketQuery->where('requester_id', $userId)
-                ->orWhere('agent_id', $userId)
-                ->orWhere('assigned_id', $userId)
-                ->orWhereHas('assignedUsers', fn (Builder $assignedQuery) => $assignedQuery->where('users.id', $userId));
-        });
-    }
-
-    public static function scopeWorkflowTasks(Builder $query, ?User $user): Builder
-    {
-        if (! $user || RoleHelpers::userIsSuperAdmin($user)) {
-            return $query;
+        $id = (int) $user?->id;
+        if ($id <= 0) {
+            return $query->whereRaw('1 = 0');
         }
 
-        $userId = (int) $user->id;
+        return $query->where(function (Builder $items) use ($id) {
+            $items->where('assignee_id', $id)->orWhere('created_by', $id);
+            $column = $items->qualifyColumn('assigned_to');
+            $driver = $items->getConnection()->getDriverName();
 
-        return $query->where(function (Builder $taskQuery) use ($userId) {
-            $taskQuery->where('created_by', $userId)
-                ->orWhere('assignee_id', $userId)
-                ->orWhere(function (Builder $assignedQuery) use ($userId) {
-                    self::orWhereJsonAssignmentContains($assignedQuery, 'assigned_to', $userId);
-                });
+            if (in_array($driver, ['mysql', 'mariadb'], true)) {
+                $items->orWhereRaw("JSON_CONTAINS(IF(JSON_VALID({$column}), {$column}, '[]'), ?) OR JSON_CONTAINS(IF(JSON_VALID({$column}), {$column}, '[]'), ?)", [
+                    json_encode($id), json_encode((string) $id),
+                ]);
+            } elseif ($driver === 'sqlite') {
+                $items->orWhereRaw("EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid({$column}) THEN {$column} ELSE '[]' END) WHERE json_each.value IN (?, ?))", [$id, (string) $id]);
+            } else {
+                $items->orWhereJsonContains($column, $id)->orWhereJsonContains($column, (string) $id);
+            }
         });
     }
-
-    public static function scopeWorkflowSubjects(Builder $query, ?User $user, string $model): Builder
-    {
-        return match ($model) {
-            Ticket::class => self::scopeWorkflowTickets($query, $user),
-            Task::class => self::scopeWorkflowTasks($query, $user),
-            Project::class => ! $user || RoleHelpers::userIsSuperAdmin($user)
-                ? $query
-                : self::scopeProjectParticipants($query, (int) $user->id),
-        };
-    }
-
-
-
 
     public static function scopeProjects(Builder $query, ?User $user): Builder
     {
@@ -135,222 +67,64 @@ class UnitVisibility
             return $query;
         }
 
-        return self::scopeProjectParticipants($query, (int) ($user?->id ?? 0));
+        $id = (int) $user?->id;
+        if ($id <= 0) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        static $columns = null;
+        $columns ??= Schema::getColumnListing('projects');
+
+        return $query->where(fn (Builder $items) => $items
+            ->where('created_by', $id)
+            ->orWhere('requester_id', $id)
+            ->when(in_array('agent_id', $columns, true), fn (Builder $items) => $items->orWhere('agent_id', $id))
+            ->when(in_array('assigned_id', $columns, true), fn (Builder $items) => $items->orWhere('assigned_id', $id))
+            ->orWhereHas('pics', fn (Builder $pics) => $pics->where('user_id', $id)));
     }
 
-    private static function scopeProjectParticipants(Builder $query, int $userId): Builder
+    public static function scopeWorkflowTickets(Builder $query, ?User $user): Builder
     {
-        $projectsHasAgent = self::projectHasColumn('agent_id');
-        $projectsHasAssigned = self::projectHasColumn('assigned_id');
-
-        return $query->where(function (Builder $builder) use ($userId, $projectsHasAgent, $projectsHasAssigned) {
-            if ($userId <= 0) {
-                $builder->whereRaw('1=0');
-                return;
-            }
-
-            $builder->where(function (Builder $r) use ($userId, $projectsHasAgent, $projectsHasAssigned) {
-                $r->where('created_by', $userId)
-                  ->orWhere('requester_id', $userId)
-                  ->when($projectsHasAgent, fn (Builder $q) => $q->orWhere('agent_id', $userId))
-                  ->when($projectsHasAssigned, fn (Builder $q) => $q->orWhere('assigned_id', $userId))
-                  ->orWhereHas('pics', fn (Builder $sub) => $sub->where('user_id', $userId));
-            });
-        });
+        return self::scopeTickets($query, $user);
     }
+
+    public static function scopeWorkflowTasks(Builder $query, ?User $user): Builder
+    {
+        return self::scopeTasks($query, $user);
+    }
+
+    public static function scopeWorkflowSubjects(Builder $query, ?User $user, string $model): Builder
+    {
+        return match ($model) {
+            Ticket::class => self::scopeTickets($query, $user),
+            Task::class => self::scopeTasks($query, $user),
+            Project::class => self::scopeProjects($query, $user),
+        };
+    }
+
     public static function ensureTicketAccess(?User $user, Ticket $ticket): void
     {
-        if (! self::requiresRestriction($user)) {
-            return;
-        }
-
-        $ticket->loadMissing('requester', 'assignedUsers', 'agent', 'assignee');
-
-        if (
-            ($ticket->requester?->unit) === $user->unit
-            || self::userRelatesToTicket($user, $ticket)
-        ) {
-            return;
-        }
-
-        abort(403, __('Anda tidak memiliki akses ke unit ini.'));
+        self::ensureAccess($user, $ticket, Ticket::class);
     }
 
     public static function ensureTaskAccess(?User $user, Task $task): void
     {
-        if (! self::requiresRestriction($user)) {
-            return;
-        }
-
-        $task->loadMissing('requester', 'assignee');
-
-        $unitMatches = ($task->requester?->unit) === $user->unit;
-        if ($unitMatches || self::userRelatesToTask($user, $task)) {
-            return;
-        }
-
-        abort(403, __('Anda tidak memiliki akses ke unit ini.'));
+        self::ensureAccess($user, $task, Task::class);
     }
 
     public static function ensureProjectAccess(?User $user, Project $project): void
     {
+        self::ensureAccess($user, $project, Project::class);
+    }
+
+    private static function ensureAccess(?User $user, Model $item, string $model): void
+    {
         if (! self::requiresRestriction($user)) {
             return;
         }
 
-        $project->loadMissing([
-            'requester',
-            'user',
-            'pics.user',
-        ]);
-
-        $unitMatches = (
-            ($project->requester?->unit) === $user->unit
-            || ($project->user?->unit) === $user->unit
-        );
-
-        $userIsPic = $project->pics->contains(fn ($pic) => (int) $pic->user_id === (int) ($user->id ?? 0));
-        $userCreated = (int) ($project->created_by ?? 0) === (int) ($user->id ?? 0);
-        $userRequested = (int) ($project->requester_id ?? 0) === (int) ($user->id ?? 0);
-        $userAgent = (int) ($project->agent_id ?? 0) === (int) ($user->id ?? 0);
-        $userAssigned = (int) ($project->assigned_id ?? 0) === (int) ($user->id ?? 0);
-
-        if ($unitMatches || $userIsPic || $userCreated || $userRequested || $userAgent || $userAssigned) {
-            return;
-        }
-
-        abort(403, __('Anda tidak memiliki akses ke unit ini.'));
-    }
-
-    private static function userRelatesToTicket(?User $user, Ticket $ticket): bool
-    {
-        if (! $user) {
-            return false;
-        }
-
-        $userId = (int) ($user->id ?? 0);
-        if ($userId <= 0) {
-            return false;
-        }
-
-        if ((int) ($ticket->requester_id ?? 0) === $userId) {
-            return true;
-        }
-
-        if ((int) ($ticket->agent_id ?? 0) === $userId) {
-            return true;
-        }
-
-        if ((int) ($ticket->assigned_id ?? 0) === $userId) {
-            return true;
-        }
-
-        if ($ticket->relationLoaded('assignedUsers')) {
-            if ($ticket->assignedUsers->contains(fn ($assigned) => (int) $assigned->id === $userId)) {
-                return true;
-            }
-        } else {
-            if ($ticket->assignedUsers()->where('users.id', $userId)->exists()) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static function userRelatesToTask(?User $user, Task $task): bool
-    {
-        if (! $user) {
-            return false;
-        }
-
-        $userId = (int) ($user->id ?? 0);
-        if ($userId <= 0) {
-            return false;
-        }
-
-        if ((int) ($task->assignee_id ?? 0) === $userId) {
-            return true;
-        }
-
-        if ((int) ($task->created_by ?? 0) === $userId) {
-            return true;
-        }
-
-        if (self::taskAssignedCollectionContains($task, $userId)) {
-            return true;
-        }
-
-        return false;
-    }
-
-    private static function orWhereJsonAssignmentContains(Builder $builder, string $column, int $userId): void
-    {
-        if ($userId <= 0) {
-            return;
-        }
-
-        /** @var \Illuminate\Database\Connection $connection */
-        $connection = $builder->getConnection();
-        $driver = $connection->getDriverName();
-        $qualified = $builder->qualifyColumn($column);
-        $jsonValue = json_encode($userId);
-
-        if (in_array($driver, ['mysql', 'mariadb'], true)) {
-            $builder->orWhereRaw("JSON_VALID({$qualified}) AND JSON_CONTAINS({$qualified}, ?, '$')", [$jsonValue]);
-
-            return;
-        }
-
-        if ($driver === 'sqlite') {
-            $builder->orWhereRaw("json_valid({$qualified}) AND EXISTS (SELECT 1 FROM json_each({$qualified}) WHERE json_each.value = ?)", [$userId]);
-
-            return;
-        }
-
-        $builder->orWhere($column, 'like', '%"'.$userId.'"%');
-    }
-
-    private static function taskAssignedCollectionContains(Task $task, int $userId): bool
-    {
-        if ($userId <= 0) {
-            return false;
-        }
-
-        $raw = $task->assigned_to ?? null;
-        if (! $raw) {
-            return false;
-        }
-
-        $values = [];
-        if (is_string($raw)) {
-            $decoded = json_decode($raw, true);
-            if (is_array($decoded)) {
-                $values = $decoded;
-            }
-        }
-
-        if (is_array($raw)) {
-            $values = $raw;
-        }
-
-        foreach ($values as $value) {
-            if ((int) $value === $userId) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static function projectHasColumn(string $column): bool
-    {
-        static $cache = [];
-
-        if (! array_key_exists($column, $cache)) {
-            $cache[$column] = Schema::hasColumn('projects', $column);
-        }
-
-        return $cache[$column];
+        // Route-bound archived records still use the same participant checks.
+        abort_unless(self::scopeWorkflowSubjects($item->newModelQuery()->whereKey($item->getKey()), $user, $model)->exists(),
+            403, __('Only the requester, owner or assigned team can open this item. Use Unit Reports to view your unit or plant.'));
     }
 }

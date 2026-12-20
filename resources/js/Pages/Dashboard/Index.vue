@@ -1,7 +1,8 @@
 <template>
   <div class="workspace-dashboard" :class="'workspace-dashboard--' + workspace">
-    <MenuPageHeader :workspace="workspace" :icon="workspaceIcon" :date="dateLabel" :title="label(workspace + '.title')"
-      :description="label(workspace + '.description')" dashboard static-colors>
+    <MenuPageHeader :workspace="workspace" :icon="workspaceIcon" :date="dateLabel"
+      :title="organization ? $t('Organization dashboard') + ' · ' + $t(workspaceNames[workspace]) : label(workspace + '.title')"
+      :description="organization ? $t('All units and plants') : label(workspace + '.description')" dashboard static-colors>
       <div class="hero-completion">
         <div class="completion-ring" :style="{ '--completion': percent(summary.done, summary.total) + '%' }">
           <strong>{{ completionLabel }}</strong>
@@ -29,6 +30,13 @@
         <dd>{{ formatNumber(summary[stat.key]) }}</dd>
       </div>
     </dl>
+
+    <OrganizationReport v-if="organization" :data="organization">
+      <div class="flex flex-wrap gap-2">
+        <Link :href="resolveRoute(workspace + 's.report')" class="rounded-lg border border-indigo-200 px-3 py-2 text-sm font-semibold text-indigo-700 dark:border-indigo-700 dark:text-indigo-200">{{ $t('Open work report') }}</Link>
+        <Link :href="resolveRoute('dashboard.unit-reports', { workspace })" class="rounded-lg border border-indigo-200 px-3 py-2 text-sm font-semibold text-indigo-700 dark:border-indigo-700 dark:text-indigo-200">{{ $t('Unit & Plant Reports') }}</Link>
+      </div>
+    </OrganizationReport>
 
     <div class="dashboard-grid">
       <section v-if="activity" class="dashboard-card activity" aria-labelledby="activity-heading">
@@ -108,6 +116,7 @@
         <div v-else class="empty-panel">
           <span class="material-icons" aria-hidden="true">bar_chart</span>
           <p>{{ label('noActivity') }}</p>
+          <Link :href="resolveRoute(workspace + 's.report')" class="font-semibold underline">{{ $t('Open work report') }}</Link>
         </div>
       </section>
 
@@ -187,6 +196,7 @@
         <div v-else class="empty-panel">
           <span class="material-icons" aria-hidden="true">inbox</span>
           <p>{{ label(workspace + '.empty') }}</p>
+          <Link :href="resolveRoute(workspace + 's.create')" class="font-semibold underline">{{ $t('Create work item') }}</Link>
         </div>
       </section>
 
@@ -210,6 +220,7 @@
         <div v-else class="empty-panel">
           <span class="material-icons" aria-hidden="true">timer</span>
           <p>{{ label('ticket.noResolved') }}</p>
+          <Link :href="resolveRoute('dashboard.sla')" class="font-semibold underline">{{ $t('Open SLA report') }}</Link>
         </div>
       </section>
 
@@ -275,6 +286,7 @@
 </template>
 
 <script setup>
+import OrganizationReport from '@/Components/OrganizationReport.vue'
 import { Link, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import GeminiChatWidget from '../../Components/GeminiChatWidget.vue'
@@ -287,6 +299,7 @@ const props = defineProps({
   workspace: { type: String, required: true },
   dateLabel: { type: String, required: true },
   summary: { type: Object, required: true },
+  organization: { type: Object, default: null },
   statuses: { type: Array, required: true },
   deadlines: { type: Array, required: true },
   activity: { type: Array, default: null },
@@ -299,6 +312,7 @@ const props = defineProps({
 const { t } = useI18n()
 const label = (key, params) => t('dashboard.workspace.' + key, params)
 const workspaceIcons = { ticket: 'confirmation_number', task: 'task_alt', project: 'folder' }
+const workspaceNames = { ticket: 'Tickets', task: 'Tasks', project: 'Projects' }
 const workspaceIcon = computed(() => workspaceIcons[props.workspace])
 const page = usePage()
 const assistantEndpoint = computed(() => resolveRoute('ai.gemini.chat', { locale: page.props.locale || 'en' }, false))

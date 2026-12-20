@@ -236,12 +236,12 @@ class SettingsSchema
                 ],
                 'task_numbering_format' => [
                     'type' => 'string',
-                    'default' => 'TSK{YYYY}{####}',
+                    'default' => \App\Services\WorkItemDefaults::DEFAULT_TASK_NUMBER_FORMAT,
                     'rules' => ['required', 'string', 'max:50', 'regex:'.\App\Services\WorkItemDefaults::NUMBER_FORMAT],
                 ],
                 'project_numbering_format' => [
                     'type' => 'string',
-                    'default' => 'PRJ{YYYY}{####}',
+                    'default' => \App\Services\WorkItemDefaults::DEFAULT_PROJECT_NUMBER_FORMAT,
                     'rules' => ['required', 'string', 'max:50', 'regex:'.\App\Services\WorkItemDefaults::NUMBER_FORMAT],
                 ],
                 'auto_assign_enabled' => [

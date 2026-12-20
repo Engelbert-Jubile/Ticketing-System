@@ -381,19 +381,78 @@ class SettingsController extends Controller
     public function health(): JsonResponse
     {
         $checks = [];
-        $measurements = [];
+        $deadlineRun = null;
+        $queue = config('queue.default');
+        $storage = config('filesystems.default');
+        $disk = config("filesystems.disks.{$storage}", []);
         foreach ([
-            'database' => fn () => DB::select('select 1'),
-            'cache' => fn () => \Illuminate\Support\Facades\Cache::get('health:deadline-notifier:last-success'),
-            'storage' => fn () => is_writable(storage_path('app')) ?: throw new \RuntimeException('Storage is unavailable'),
-            'audit' => fn () => app(\App\Services\PortalAudit::class)->available() ?: throw new \RuntimeException('Audit schema is unavailable'),
+            'Database' => function () {
+                DB::select('select 1');
+
+                return ['Driver' => DB::getDriverName(), 'Server version' => DB::connection()->getPdo()->getAttribute(\PDO::ATTR_SERVER_VERSION)];
+            },
+            'Cache' => function () use (&$deadlineRun) {
+                $cache = \Illuminate\Support\Facades\Cache::store();
+                $key = 'health:probe:'.Str::uuid();
+                try {
+                    if (! $cache->put($key, 'ok', 15) || $cache->get($key) !== 'ok') {
+                        throw new \RuntimeException('Cache read/write probe failed.');
+                    }
+                    $deadlineRun = $cache->get('health:deadline-notifier:last-success');
+                } finally {
+                    $cache->forget($key);
+                }
+
+                return ['Driver' => config('cache.default'), 'Probe' => 'Read and write verified'];
+            },
+            'Storage' => function () use ($storage, $disk) {
+                $driver = $disk['driver'] ?? $storage;
+                if ($driver !== 'local') {
+                    return ['Driver' => $driver];
+                }
+                $root = $disk['root'] ?? storage_path('app');
+                if (! is_readable($root) || ! is_writable($root)) {
+                    throw new \RuntimeException('Storage is unavailable.');
+                }
+                $free = @disk_free_space($root);
+
+                return ['Driver' => $driver, 'Writable' => true, 'Free space (GiB)' => $free === false ? null : round($free / (1024 ** 3), 2)];
+            },
+            'Audit' => function () {
+                if (! app(\App\Services\PortalAudit::class)->available()) {
+                    throw new \RuntimeException('Audit schema is unavailable.');
+                }
+
+                return ['Latest event ID' => SettingsAuditLog::query()->max('id')];
+            },
+            'Queue' => function () use ($queue) {
+                $config = config("queue.connections.{$queue}", []);
+                if (($config['driver'] ?? null) !== 'database') {
+                    return ['Driver' => $config['driver'] ?? $queue];
+                }
+                $jobs = DB::connection($config['connection'] ?? null)->table($config['table'] ?? 'jobs');
+                $counts = $jobs->selectRaw('COUNT(CASE WHEN reserved_at IS NULL AND available_at <= ? THEN 1 END) as ready', [time()])
+                    ->selectRaw('COUNT(CASE WHEN reserved_at IS NOT NULL THEN 1 END) as reserved')
+                    ->selectRaw('COUNT(CASE WHEN reserved_at IS NULL AND available_at > ? THEN 1 END) as delayed', [time()])->first();
+                $failed = config('queue.failed');
+                $failedDb = DB::connection($failed['database'] ?? null);
+                $failedTable = $failed['table'] ?? 'failed_jobs';
+
+                return [
+                    'Driver' => $config['driver'], 'Ready jobs' => (int) $counts->ready,
+                    'Reserved jobs' => (int) $counts->reserved, 'Delayed jobs' => (int) $counts->delayed,
+                    'Failed jobs' => $failedDb->getSchemaBuilder()->hasTable($failedTable) ? $failedDb->table($failedTable)->count() : null,
+                ];
+            },
         ] as $key => $probe) {
             $start = hrtime(true);
             try {
-                $measurements[$key] = $probe();
-                $checks[$key] = ['status' => 'ok', 'duration_ms' => (int) ((hrtime(true) - $start) / 1_000_000)];
-            } catch (\Throwable) {
-                $checks[$key] = ['status' => 'error'];
+                $details = $probe();
+                $status = count($details) === 1 && in_array($key, ['Storage', 'Queue'], true) ? 'configured' : 'ok';
+                $checks[$key] = ['status' => $status, 'duration_ms' => round((hrtime(true) - $start) / 1_000_000, 2), 'details' => $details];
+            } catch (\Throwable $exception) {
+                report($exception);
+                $checks[$key] = ['status' => 'error', 'duration_ms' => round((hrtime(true) - $start) / 1_000_000, 2)];
             }
         }
         return response()->json([
@@ -403,7 +462,7 @@ class SettingsController extends Controller
             'framework_version' => app()->version(),
             'php_version' => PHP_VERSION,
             'queue_connection' => config('queue.default'),
-            'deadline_notifier_last_success' => $measurements['cache'] ?? null,
+            'deadline_notifier_last_success' => $deadlineRun,
             'cache_driver' => config('cache.default'),
             'storage_driver' => config('filesystems.default'),
             'timestamp' => now()->toIsoString(),
@@ -665,7 +724,7 @@ class SettingsController extends Controller
             ->where(fn ($query) => $query->where('first_name', 'like', '%'.$term.'%')->orWhere('last_name', 'like', '%'.$term.'%')->orWhere('email', 'like', '%'.$term.'%')->orWhere('username', 'like', '%'.$term.'%'))
             ->orderBy('first_name')->limit(30)->get()
             ->reject(fn (User $user) => RoleHelpers::userIsSuperAdmin($user))
-            ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'unit' => $user->unit])->values();
+            ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->display_name, 'email' => $user->email, 'unit' => $user->unit])->values();
 
         return response()->json(['data' => $users]);
     }

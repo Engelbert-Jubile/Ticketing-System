@@ -91,7 +91,7 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
                     <path d="M6.5 10h11A2.5 2.5 0 0 1 20 12.5v5A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-5A2.5 2.5 0 0 1 6.5 10Z" stroke="currentColor" stroke-width="1.5" />
                   </svg>
                 </span>
-                <input id="password" type="password" name="password" required autocomplete="current-password"
+                <input id="password" type="password" name="password" required autocomplete="current-password" aria-describedby="login-password-help"
                   class="welcome-field pl-10 pr-12" />
                 <button type="button"
                   class="welcome-password-toggle"
@@ -109,6 +109,17 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
                   </svg>
                 </button>
               </div>
+              <p id="login-password-help" class="text-xs text-slate-600 dark:text-slate-300">{{ __('Use your current password. If you cannot sign in, use the password reset link below.') }}</p>
+              @php($newPasswordRules = \App\Support\SecurityPolicy::passwordRule()->appliedRules())
+              <details class="text-xs text-slate-600 dark:text-slate-300">
+                <summary class="cursor-pointer font-semibold">{{ __('Requirements when setting a new password') }}</summary>
+                <ul class="mt-1 list-disc pl-4">
+                  <li>{{ __('At least :count characters', ['count' => $newPasswordRules['min']]) }}</li>
+                  @if($newPasswordRules['mixedCase']) <li>{{ __('Uppercase and lowercase letters') }}</li> @endif
+                  @if($newPasswordRules['numbers']) <li>{{ __('At least one number') }}</li> @endif
+                  @if($newPasswordRules['symbols']) <li>{{ __('At least one symbol') }}</li> @endif
+                </ul>
+              </details>
               @error('password') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
  
