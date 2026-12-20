@@ -357,7 +357,6 @@ class TicketController extends Controller
         $workDefaults = app(\App\Services\WorkItemDefaults::class);
         $defaults = [
             'status' => $workDefaults->status('ticket'),
-            'due_at' => $workDefaults->ticketDeadline(),
             'requester_id' => $viewer?->id,
         ];
 

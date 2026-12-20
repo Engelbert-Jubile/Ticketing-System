@@ -10,11 +10,15 @@ import '../css/auth-theme.css';
 import { createApp, h } from 'vue';
 import { createInertiaApp, router } from '@inertiajs/vue3';
 import { InertiaProgress } from '@inertiajs/progress';
+import axios from 'axios';
 import { ZiggyVue } from 'ziggy-js/dist/vue.m';
 import { Ziggy as generatedZiggy } from './ziggy';
 import AppLayout from './Layouts/AppLayout.vue';
 import SaveButton from './Components/SaveButton.vue';
 import { createI18n } from './i18n';
+import { trackAxiosActions } from './action-feedback';
+
+trackAxiosActions(axios);
 
 const pages = import.meta.glob('./Pages/**/*.vue');
 

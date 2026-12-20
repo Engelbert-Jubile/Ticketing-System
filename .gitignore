@@ -94,6 +94,7 @@ public/js/*
 resources/js/*
 !resources/js/attachmentPreview.js
 !resources/js/smooth-scroll.js
+!resources/js/action-feedback.js
 !resources/js/Components/
 resources/js/Components/*
 !resources/js/Components/WorkflowSelect.vue

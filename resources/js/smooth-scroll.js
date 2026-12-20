@@ -10,6 +10,10 @@ const lenis = new Lenis({
   prevent: element => element.matches('dialog, [role="dialog"], textarea, select, [contenteditable]:not([contenteditable="false"])'),
 });
 
+export function scrollToTop() {
+  lenis.scrollTo(0, { immediate: true, force: true });
+}
+
 const resetScroll = () => lenis.reset();
 document.addEventListener('inertia:navigate', resetScroll);
 document.addEventListener('livewire:navigating', resetScroll);

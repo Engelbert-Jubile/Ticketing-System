@@ -78,3 +78,70 @@
   opacity: 1;
 }
 
+[data-action-static], [data-action-feedback] {
+  position: relative;
+}
+
+[data-action-pending] {
+  box-sizing: border-box;
+  inline-size: var(--action-width);
+  block-size: var(--action-height);
+}
+
+:is([data-action-pending], [data-action-feedback][aria-busy="true"]) {
+  cursor: progress;
+  filter: brightness(0.96);
+  animation: action-feedback-label 130ms steps(1, end) forwards;
+}
+
+:is([data-action-pending], [data-action-feedback][aria-busy="true"]) > :not(.sr-only) {
+  animation: action-feedback-content 130ms steps(1, end) forwards;
+}
+
+:is([data-action-pending], [data-action-feedback][aria-busy="true"])::after {
+  content: '';
+  position: absolute;
+  inset-inline: 18%;
+  inset-block-start: 50%;
+  block-size: min(0.625rem, 40%);
+  translate: 0 -50%;
+  border-radius: 999px;
+  background: linear-gradient(100deg, currentColor 0%, transparent 50%, currentColor 100%);
+  background-size: 220% 100%;
+  opacity: 0.45;
+  pointer-events: none;
+  animation: action-feedback-appear 160ms ease 130ms both, action-feedback-shimmer 850ms linear 130ms infinite;
+}
+
+@keyframes action-feedback-label {
+  to { -webkit-text-fill-color: transparent; }
+}
+
+@keyframes action-feedback-content {
+  to { opacity: 0; }
+}
+
+@keyframes action-feedback-appear {
+  from { opacity: 0; }
+  to { opacity: 0.45; }
+}
+
+@keyframes action-feedback-shimmer {
+  from { background-position: 125% 0; }
+  to { background-position: -95% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-action-pending], [data-action-feedback][aria-busy="true"]) {
+    -webkit-text-fill-color: transparent;
+  }
+
+  :is([data-action-pending], [data-action-feedback][aria-busy="true"]) > :not(.sr-only) {
+    opacity: 0;
+  }
+
+  :is([data-action-pending], [data-action-feedback][aria-busy="true"])::after {
+    animation: none !important;
+  }
+}
+

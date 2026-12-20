@@ -2,18 +2,16 @@
   <button
     :type="type"
     class="app-save-button"
+    data-action-feedback
     :style="{ '--save-button-background': headerBackground }"
     :disabled="disabled || processing"
     :aria-busy="processing"
   >
-    <svg v-if="processing" class="save-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity="0.3" />
-      <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
-    </svg>
-    <svg v-else viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4ZM7 5h8v5H7V5Zm10 14H7v-6h10v6Z" />
     </svg>
-    <span class="app-save-button__label" aria-live="polite"><template v-if="processing">{{ $t('Menyimpan...') }}</template><slot v-else /></span>
+    <span class="app-save-button__label"><slot /></span>
+    <span class="sr-only" role="status">{{ processing ? busyLabel || $t('Menyimpan...') : '' }}</span>
   </button>
 </template>
 
@@ -23,6 +21,7 @@ import { inject } from 'vue';
 defineProps({
   processing: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
+  busyLabel: { type: String, default: '' },
   type: { type: String, default: 'submit' },
 });
 
@@ -55,7 +54,4 @@ const headerBackground = inject('saveButtonBackground', 'linear-gradient(120deg,
   color: #fff !important;
   -webkit-text-fill-color: #fff !important;
 }
-.save-spinner { animation: save-spin 0.8s linear infinite; }
-@keyframes save-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .save-spinner { animation: none; } }
 </style>

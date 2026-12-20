@@ -372,7 +372,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
             </div>
             @endif
 
-            <button type="submit" class="welcome-action welcome-action--primary w-full">
+            <button type="submit" data-action-feedback class="welcome-action welcome-action--primary w-full">
               {{ __('Register') }}
               <i class="ri-user-add-line" aria-hidden="true"></i>
             </button>
@@ -890,12 +890,6 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
             btn.disabled = true;
             btn.style.opacity = '.7';
             btn.setAttribute('aria-busy', 'true');
-            var label = btn.querySelector('span');
-            if (label) {
-              label.textContent = @json(__('Registering...'));
-            } else {
-              btn.textContent = @json(__('Registering...'));
-            }
           }
           if (overlay) {
             overlay.classList.add('show');

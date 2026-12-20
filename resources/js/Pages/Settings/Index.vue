@@ -757,8 +757,8 @@
         <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ confirmDialog.title }}</h3>
         <p class="mt-2 text-sm text-slate-500">{{ confirmDialog.message }}</p>
         <div class="mt-6 flex items-center justify-end gap-3">
-          <button type="button" class="btn-ghost" @click="closeConfirm">{{ $t("Cancel") }}</button>
-          <button type="button" class="btn-primary" @click="runConfirmDialog">{{ $t("Confirm") }}</button>
+          <button type="button" class="btn-ghost" :disabled="systemActionLoading" @click="closeConfirm">{{ $t("Cancel") }}</button>
+          <button type="button" class="btn-primary" data-action-feedback :aria-busy="systemActionLoading" :disabled="systemActionLoading" @click="runConfirmDialog">{{ $t("Confirm") }}</button>
         </div>
       </div>
     </div>
@@ -1424,12 +1424,10 @@ const closeConfirm = () => {
   confirmDialog.value = { open: false, title: '', message: '', confirm: null };
 };
 
-const runConfirmDialog = () => {
-  const fn = confirmDialog.value.confirm;
-  closeConfirm();
-  if (typeof fn === 'function') {
-    fn();
-  }
+const runConfirmDialog = async () => {
+  const dialog = confirmDialog.value;
+  await dialog.confirm?.();
+  if (confirmDialog.value === dialog) closeConfirm();
 };
 
 const confirmSystemAction = action => {
@@ -1454,7 +1452,6 @@ const confirmSystemAction = action => {
 };
 
 const runSystemAction = async (action, confirmed = false) => {
-  closeConfirm();
   systemActionLoading.value = true;
   try {
     const endpoint = action === 'clear'

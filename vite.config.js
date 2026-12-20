@@ -43,6 +43,7 @@ export default defineConfig({
         'resources/css/public.css',
         'resources/js/app.js',
         'resources/js/smooth-scroll.js',
+        'resources/js/action-feedback.js',
         'resources/js/dashboard.js',
         'resources/js/legacy-entry.js',
       ],

@@ -29,7 +29,7 @@
 </script>
 @php
   $publicStyles = null;
-  $smoothScroll = null;
+  $publicScripts = null;
   $vite = app(\Illuminate\Foundation\Vite::class);
 
   try {
@@ -40,7 +40,7 @@
 
   if ($publicStyles !== null) {
       try {
-          $smoothScroll = $vite('resources/js/smooth-scroll.js');
+          $publicScripts = $vite(['resources/js/smooth-scroll.js', 'resources/js/action-feedback.js']);
       } catch (\Illuminate\Foundation\ViteException $exception) {
           report($exception);
       }
@@ -48,7 +48,7 @@
 @endphp
 @if($publicStyles !== null)
   {{ $publicStyles }}
-  {{ $smoothScroll }}
+  {{ $publicScripts }}
 @else
   <style nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
     *, *::before, *::after { box-sizing: border-box; }

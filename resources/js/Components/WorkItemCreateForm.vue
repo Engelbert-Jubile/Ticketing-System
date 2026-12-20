@@ -115,8 +115,8 @@
         >
           {{ $t("Reset") }}
         </button>
-        <SaveButton type="submit" :processing="form.processing" :disabled="descriptionImageProcessing || descriptionOverLimit">
-          {{ $t('Simpan Ticket') }}
+        <SaveButton type="submit" :processing="form.processing" :busy-label="$t('Creating ticket…')" :disabled="descriptionImageProcessing || descriptionOverLimit">
+          {{ $t('Create Ticket') }}
         </SaveButton>
       </div>
     </form>
@@ -130,8 +130,9 @@ import { translateUi as uiText } from '../i18n'
 import { useFormDraft } from '@/composables/useFormDraft';
 import DraftNotice from '@/Components/DraftNotice.vue';
 import { useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import resolveRoute from '@/utils/resolveRoute';
+import { scrollToTop } from '@/smooth-scroll';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
 import FancySelect from '@/Components/FancySelect.vue';
 import WorkItemAssignment from './WorkItemAssignment.vue';
@@ -165,7 +166,7 @@ const form = useForm({
   template_id: props.defaults.template_id ?? null,
   priority: null,
   status: props.defaults.status ?? 'new',
-  due_at: minDate.value,
+  due_at: null,
   requester_id: props.defaults.requester_id ?? null,
   agent_id: null,
   assigned_id: props.defaults.assigned_user_ids?.[0] ?? null,
@@ -203,7 +204,6 @@ function resetForm() {
   draft.clear();
   form.reset();
   form.status = props.defaults.status ?? 'new';
-  form.due_at = minDate.value;
   form.agent_id = null;
   form.submission_token = createSubmissionToken();
   submitError.value = '';
@@ -277,7 +277,7 @@ function prepareSubmission() {
 }
 
 function submit() {
-  if (descriptionImageProcessing.value || descriptionOverLimit.value) return;
+  if (form.processing || descriptionImageProcessing.value || descriptionOverLimit.value) return;
   submitError.value = '';
   prepareSubmission();
   if (!validateForm()) {
@@ -294,17 +294,14 @@ function submit() {
       submitError.value = messages.length
         ? [uiText("Gagal membuat ticket: "), ...messages].join(' ')
         : uiText("Gagal membuat ticket. Periksa kembali input yang berwarna merah.");
-      try {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } catch (error) {
-      }
+      scrollToTop();
     },
-    onSuccess: () => {
+    onSuccess: async ({ props }) => {
+      if (!props.flash?.success) return;
+
       resetForm();
-      try {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } catch (error) {
-      }
+      await nextTick();
+      scrollToTop();
     },
   });
 }
