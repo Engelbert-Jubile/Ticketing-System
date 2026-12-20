@@ -37,6 +37,9 @@ final class SessionExpiry
 
     public static function response(Request $request, string $locale): Response
     {
+        self::forget();
+        $request->session()->flash('session_expired', true);
+
         $loginUrl = route('login', ['locale' => $locale]);
 
         if ($request->header('X-Inertia')) {

@@ -34,7 +34,7 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
             <p class="welcome-intro">{{ __('Manage tickets, tasks, and projects in one dashboard.') }}</p>
           </div>
 
-          @if (\App\Support\SessionExpiry::wasSignedIn(request()))
+          @if (session('session_expired'))
           <div class="welcome-notice welcome-notice--maintenance mb-5" role="status">
             <i class="ri-time-line" aria-hidden="true"></i>
             <p>{{ __(\App\Support\SessionExpiry::MESSAGE) }}</p>
