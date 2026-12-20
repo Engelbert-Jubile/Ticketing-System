@@ -3,6 +3,7 @@ $recaptcha = app(\App\Services\Security\RecaptchaVerifier::class);
 $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 $currentLocale = app()->getLocale();
 $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
+$credentialsFailed = session('login_credentials_failed');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
@@ -45,7 +46,7 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
           </div>
           @endif
 
-          <form id="login-form" method="POST" action="{{ route('login.store', ['locale' => $currentLocale]) }}" class="space-y-5"
+          <form id="login-form" method="POST" action="{{ route('login.store', ['locale' => $currentLocale]) }}" class="welcome-login-form space-y-5"
             @if ($recaptcha->isEnabled()) data-recaptcha-sitekey="{{ $recaptcha->siteKey() }}" @endif>
             @csrf
             @php
@@ -63,6 +64,13 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
             }
             @endphp
 
+            @if ($credentialsFailed)
+              <div id="login-credentials-error" class="welcome-login-error welcome-notice welcome-notice--error" role="alert">
+                <i class="ri-error-warning-line" aria-hidden="true"></i>
+                <p>{{ $errors->first('email') }}</p>
+              </div>
+            @endif
+
             <div class="space-y-1">
               <label for="email_local" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Email') }}</label>
               <div class="relative">
@@ -75,10 +83,13 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
                 <input id="email" type="hidden" name="email" data-domain="{{ $lockedDomain }}" value="{{ $oldEmailLocal ? $oldEmailLocal.$lockedDomain : '' }}" />
                 <input id="email_local" type="text" inputmode="email" autocapitalize="none" spellcheck="false" value="{{ $oldEmailLocal ?? '' }}" required autofocus autocomplete="username"
                   aria-label="{{ __('Email (without domain)') }}"
+                  @if ($credentialsFailed || $errors->has('email')) aria-invalid="true" aria-describedby="{{ $credentialsFailed ? 'login-credentials-error' : 'login-email-error' }}" @endif
                   class="welcome-field pl-10 pr-28" />
                 <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-300">{{ $lockedDomain ?? '@kftd.co.id' }}</span>
               </div>
-              @error('email') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+              @unless ($credentialsFailed)
+                @error('email') <p id="login-email-error" class="welcome-login-error text-sm text-red-600" role="alert">{{ $message }}</p> @enderror
+              @endunless
             </div>
 
             <div class="space-y-1">
@@ -90,7 +101,9 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
                     <path d="M6.5 10h11A2.5 2.5 0 0 1 20 12.5v5A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-5A2.5 2.5 0 0 1 6.5 10Z" stroke="currentColor" stroke-width="1.5" />
                   </svg>
                 </span>
-                <input id="password" type="password" name="password" required autocomplete="current-password" aria-describedby="login-password-help"
+                <input id="password" type="password" name="password" required autocomplete="current-password"
+                  aria-describedby="login-password-help{{ $credentialsFailed ? ' login-credentials-error' : '' }}{{ $errors->has('password') ? ' login-password-error' : '' }}"
+                  @if ($credentialsFailed || $errors->has('password')) aria-invalid="true" @endif
                   class="welcome-field pl-10 pr-12" />
                 <button type="button"
                   class="welcome-password-toggle"
@@ -109,10 +122,10 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
                 </button>
               </div>
               <p id="login-password-help" class="text-xs text-slate-600 dark:text-slate-300">{{ __('Use your current password. If you cannot sign in, use the password reset link below.') }}</p>
-              @error('password') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+              @error('password') <p id="login-password-error" class="welcome-login-error text-sm text-red-600" role="alert">{{ $message }}</p> @enderror
             </div>
 
-            @if(session('login_credentials_failed'))
+            @if ($credentialsFailed)
               @php($newPasswordRules = \App\Support\SecurityPolicy::passwordRule()->appliedRules())
               <section id="login-password-rules" class="welcome-password-rules" aria-labelledby="login-password-rules-title">
                 <div class="welcome-password-rules__reveal">
@@ -141,8 +154,8 @@ $welcomeUrl = route('welcome', ['locale' => $currentLocale]);
               <div class="flex justify-center">
                   <!-- reCAPTCHA v3: tidak menggunakan widget -->
               </div>
-              @error('g-recaptcha-response') <p class="text-center text-sm text-red-600">{{ $message }}</p> @enderror
-              <p id="login-verification-error" role="alert" class="text-sm text-red-600" hidden>{{ __('Security verification failed. Please try again.') }}</p>
+              @error('g-recaptcha-response') <p class="welcome-login-error text-center text-sm text-red-600" role="alert">{{ $message }}</p> @enderror
+              <p id="login-verification-error" role="alert" class="welcome-login-error text-sm text-red-600" hidden>{{ __('Security verification failed. Please try again.') }}</p>
             </div>
             @endif
 

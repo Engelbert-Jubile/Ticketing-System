@@ -74,6 +74,13 @@
     background: #fff7ec;
 }
 
+.welcome-notice--error {
+    border-color: #f2a8ac;
+    border-inline-start: 4px solid #c92a3c;
+    background: #fff1f2;
+    color: #8f1729;
+}
+
 .welcome-notice > i {
     font-size: 1.125rem;
     line-height: 1.35;
@@ -159,6 +166,14 @@ input.welcome-field::-ms-clear {
     outline-offset: -1px;
 }
 
+.welcome-login-form .welcome-field[aria-invalid="true"] {
+    border-color: #c92a3c;
+}
+
+.welcome-login-form .welcome-field[aria-invalid="true"]:focus {
+    outline-color: #c92a3c;
+}
+
 .welcome-password-toggle {
     position: absolute;
     inset-block: 0;
@@ -220,6 +235,18 @@ input.welcome-field::-ms-clear {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    .welcome-login-form:has(.welcome-login-error:not([hidden])) {
+        animation: welcome-login-shake 560ms ease-out 120ms;
+    }
+
+    .welcome-login-form .welcome-login-error:not([hidden]) {
+        animation: welcome-login-error-pop 440ms ease-out 120ms backwards;
+    }
+
+    .welcome-login-form .welcome-field[aria-invalid="true"] {
+        animation: welcome-login-error-ring 620ms ease-out 160ms;
+    }
+
     .welcome-password-rules {
         animation: welcome-password-rules-expand 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
@@ -227,6 +254,27 @@ input.welcome-field::-ms-clear {
     .welcome-password-rules__card {
         animation: welcome-password-rules-enter 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
+}
+
+@keyframes welcome-login-shake {
+    0%, 100% { transform: translateX(0); }
+    15% { transform: translateX(-0.75rem) rotate(-1deg); }
+    32% { transform: translateX(0.75rem) rotate(1deg); }
+    50% { transform: translateX(-0.5rem) rotate(-0.5deg); }
+    68% { transform: translateX(0.3125rem); }
+    84% { transform: translateX(-0.125rem); }
+}
+
+@keyframes welcome-login-error-pop {
+    0% { transform: scale(0.94); }
+    42% { transform: scale(1.025); }
+    72% { transform: scale(0.99); }
+    100% { transform: scale(1); }
+}
+
+@keyframes welcome-login-error-ring {
+    0% { box-shadow: 0 0 0 0 rgb(201 42 60 / 0.42); }
+    100% { box-shadow: 0 0 0 0.5rem rgb(201 42 60 / 0); }
 }
 
 @keyframes welcome-password-rules-expand {
