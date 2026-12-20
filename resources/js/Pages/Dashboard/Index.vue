@@ -27,7 +27,11 @@
         :style="{ '--entry-order': index }"
       >
         <dt><span class="material-icons" aria-hidden="true">{{ stat.icon }}</span>{{ label(stat.key) }}</dt>
-        <dd>{{ formatNumber(summary[stat.key]) }}</dd>
+        <dd v-if="countedStats.has(stat.key)">
+          <span class="sr-only">{{ formatNumber(summary[stat.key]) }}</span>
+          <span aria-hidden="true">{{ formatNumber(Math.round(summary[stat.key] * countProgress)) }}</span>
+        </dd>
+        <dd v-else>{{ formatNumber(summary[stat.key]) }}</dd>
       </div>
     </dl>
 
@@ -288,7 +292,7 @@
 <script setup>
 import OrganizationReport from '@/Components/OrganizationReport.vue'
 import { Link, usePage } from '@inertiajs/vue3'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import GeminiChatWidget from '../../Components/GeminiChatWidget.vue'
 import MenuPageHeader from '../../Components/MenuPageHeader.vue'
 import TicketRatingFeed from '../../Components/TicketRatingFeed.vue'
@@ -331,6 +335,32 @@ const stats = [
   { key: 'done', icon: 'check_circle_outline' },
   { key: 'overdue', icon: 'schedule' },
 ]
+const countedStats = new Set(['total', 'done'])
+const countProgress = ref(1)
+let countFrame
+
+function countDashboardStats() {
+  cancelAnimationFrame(countFrame)
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  if (reducedMotion.matches || !props.summary.total) {
+    countProgress.value = 1
+    return
+  }
+
+  const start = performance.now()
+  countProgress.value = 0
+  const update = now => {
+    const progress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, now - start) / 640)
+    countProgress.value = 1 - (1 - Math.floor(progress * 24) / 24) ** 3
+    if (progress < 1) countFrame = requestAnimationFrame(update)
+  }
+  countFrame = requestAnimationFrame(update)
+}
+
+onMounted(countDashboardStats)
+watch(() => props.workspace, countDashboardStats)
+onBeforeUnmount(() => cancelAnimationFrame(countFrame))
+
 const timelineBuckets = [
   { key: 'overdue', icon: 'schedule' },
   { key: 'soon', icon: 'event_available' },
@@ -522,6 +552,7 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
 .stat dt { flex-direction: row-reverse; justify-content: space-between; }
 .stat dt .material-icons { border-radius: .65rem; padding: .42rem; background: var(--header); color: var(--accent); font-size: 1.05rem; }
 .stat dd { margin: .45rem 0 0; font-size: clamp(1.7rem, 4vw, 2.25rem); font-weight: 750; letter-spacing: -.055em; line-height: 1; }
+.stat dd > [aria-hidden] { font-variant-numeric: tabular-nums; }
 .stat--overdue dt .material-icons { background: var(--warning-bg); color: var(--warning); }
 .stat--done dt .material-icons { background: color-mix(in srgb, var(--completed) 12%, var(--surface)); color: var(--completed); }
 
@@ -879,8 +910,9 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   .chart-months li { --bar-delay: calc(var(--panel-delay, 170ms) + 85ms + var(--entry-order) * 24ms); }
   .chart-bar::before {
     transform-origin: center bottom;
-    animation: dashboard-grow-up 540ms var(--motion-ease) var(--bar-delay) backwards;
+    animation: dashboard-grow-up 610ms var(--motion-ease) var(--bar-delay) backwards;
   }
+  .chart-bar.series--completed::before { animation-delay: calc(var(--bar-delay) + 55ms); }
   .status-donut::before {
     animation: dashboard-donut-in 560ms var(--motion-ease) calc(var(--panel-delay) + 85ms) backwards;
     transition: opacity 180ms ease-out;
@@ -913,7 +945,11 @@ const visiblePriorities = computed(() => ['high', 'medium', 'low', 'other']
   from { opacity: 0; transform: translateY(.65rem); }
   to { opacity: 1; transform: translateY(0); }
 }
-@keyframes dashboard-grow-up { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes dashboard-grow-up {
+  from { opacity: 0; transform: scaleY(0); }
+  20% { opacity: 1; }
+  to { transform: scaleY(1); }
+}
 @keyframes dashboard-grow-across { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes dashboard-hint-in {
   from { opacity: 0; transform: translateY(.2rem); }

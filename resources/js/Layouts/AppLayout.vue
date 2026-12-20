@@ -89,29 +89,38 @@
         </aside>
         <nav
           v-if="workspaceTabs.length"
-          class="mx-auto mb-4 flex w-fit max-w-full flex-wrap justify-center gap-1 rounded-xl border border-slate-200 bg-white/80 p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900/60"
+          ref="workspaceNav"
+          class="workspace-tabs relative mx-auto mb-4 flex w-fit max-w-full flex-wrap justify-center gap-1 rounded-xl border border-slate-200 bg-white/80 p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900/60"
+          :class="{ 'has-workspace-indicator': workspaceIndicator }"
           :aria-label="t(workspaces[workspaceOnPage].portal)"
         >
+          <span class="workspace-tab-indicator" :style="workspaceIndicator" aria-hidden="true"></span>
           <Link
             v-for="tab in workspaceTabs"
             :key="tab.key"
             :href="resolveRouteName(tab.route)"
             :aria-current="activeWorkspaceTab === tab.key ? 'page' : undefined"
+            :data-workspace-selected="highlightedWorkspaceTab === tab.key ? '' : undefined"
             class="ticket-workspace-link inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-600 sm:px-3 dark:focus-visible:outline-teal-300"
-            :class="{ 'text-slate-700 dark:text-slate-300': activeWorkspaceTab !== tab.key }"
+            :class="{ 'text-slate-700 dark:text-slate-300': highlightedWorkspaceTab !== tab.key }"
+            @start="visit => startWorkspaceTabVisit(tab.key, visit)"
+            @finish="finishWorkspaceTabVisit"
           >
             <span class="material-icons !text-[17px]" aria-hidden="true">{{ tab.icon }}</span>
             <span>{{ t(tab.label) }}</span>
             <span
               v-if="tab.key === 'in-progress' && workspaceBadge"
               class="ticket-workspace-badge rounded-full px-1.5 text-xs leading-5"
-              :class="activeWorkspaceTab === tab.key
+              :class="highlightedWorkspaceTab === tab.key
                 ? 'bg-black/40'
                 : 'bg-teal-100 text-teal-900 dark:bg-teal-400/15 dark:text-teal-200'"
             >{{ workspaceBadge }}</span>
           </Link>
         </nav>
-        <slot />
+        <div v-if="workspaceTabs.length" ref="workspaceContent">
+          <slot />
+        </div>
+        <slot v-else />
       </main>
     </div>
   </div>
@@ -313,6 +322,56 @@ const activeWorkspaceTab = computed(() => {
   })?.key ?? 'report'
 })
 const workspaceBadge = computed(() => badgeValue(sidebarMetrics.value[workspaceOnPage.value + '_in_progress_count']))
+const workspaceNav = ref(null)
+const workspaceContent = ref(null)
+const workspaceIndicator = ref(null)
+const pendingWorkspaceTab = ref(null)
+const highlightedWorkspaceTab = computed(() => pendingWorkspaceTab.value ?? activeWorkspaceTab.value)
+let workspaceTabVisit
+
+function startWorkspaceTabVisit(key, visit) {
+  workspaceTabVisit = visit
+  pendingWorkspaceTab.value = key
+}
+
+function finishWorkspaceTabVisit(visit) {
+  if (workspaceTabVisit !== visit) return
+  workspaceTabVisit = undefined
+  pendingWorkspaceTab.value = null
+}
+
+function positionWorkspaceIndicator() {
+  const active = workspaceNav.value?.querySelector('[data-workspace-selected]')
+  workspaceIndicator.value = active ? {
+    left: `${active.offsetLeft}px`,
+    top: `${active.offsetTop}px`,
+    width: `${active.offsetWidth}px`,
+    height: `${active.offsetHeight}px`,
+  } : null
+}
+
+watch(highlightedWorkspaceTab, positionWorkspaceIndicator, { flush: 'post' })
+watch([workspaceNav, workspaceTabs], ([nav], _, onCleanup) => {
+  positionWorkspaceIndicator()
+  if (!nav || typeof ResizeObserver === 'undefined') return
+
+  const observer = new ResizeObserver(positionWorkspaceIndicator)
+  observer.observe(nav)
+  nav.querySelectorAll('.ticket-workspace-link').forEach(link => observer.observe(link))
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
+
+watch(activeWorkspaceTab, (tab, previous) => {
+  const content = workspaceContent.value
+  if (!tab || !previous || !content?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+  content.getAnimations().forEach(animation => animation.cancel())
+  content.animate([
+    { opacity: 0.75, transform: 'translateY(.5rem)' },
+    { opacity: 1, transform: 'none' },
+  ], { duration: 280, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+}, { flush: 'post' })
+
 const isPortal = computed(() => page.component === 'Portal')
 const portalUrl = computed(() => page.props.portalUrl)
 const sidebarWorkspace = ref(null)
@@ -915,14 +974,30 @@ watch(
   overflow-x: clip;
 }
 
-.ticket-workspace-link:is([aria-current='page'], :hover, :focus-visible) {
+.workspace-tab-indicator {
+  position: absolute;
+  pointer-events: none;
+  border-radius: .5rem;
   background-color: var(--user-accent-color);
 }
 
-.ticket-workspace-link[aria-current='page'],
-.ticket-workspace-link[aria-current='page'] > span,
-.ticket-workspace-link:is(:hover, :focus-visible) > span:not(.ticket-workspace-badge) {
+.ticket-workspace-link { position: relative; }
+
+.workspace-tabs:not(.has-workspace-indicator) .ticket-workspace-link[data-workspace-selected] {
+  background-color: var(--user-accent-color);
+}
+
+.ticket-workspace-link[data-workspace-selected],
+.ticket-workspace-link[data-workspace-selected] > span {
   color: #fff;
+}
+
+.ticket-workspace-link:not([data-workspace-selected]):is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--user-accent-color) 14%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-tab-indicator { transition: left 320ms var(--ease-smooth), top 320ms var(--ease-smooth), width 320ms var(--ease-smooth), height 320ms var(--ease-smooth); }
 }
 
 .overlay {

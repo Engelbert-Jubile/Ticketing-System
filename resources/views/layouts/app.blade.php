@@ -211,8 +211,8 @@
 
     .topbar-search {
       position: relative;
-      width: 100%;
-      max-width: 520px
+      display: flex;
+      align-items: center;
     }
 
     .topbar-search input[type="search"] {
@@ -247,7 +247,7 @@
       align-items: center;
       justify-content: center;
       color: rgba(226, 232, 240, .86);
-      pointer-events: none;
+      cursor: text;
       height: 20px;
     }
 
@@ -458,9 +458,9 @@
       </div>
 
       <div class="topbar__search">
-        <form action="{{ route('search') }}" method="GET" class="topbar-search" role="search" style="position:relative;display:flex;align-items:center;max-width:520px;width:100%;">
-          <span class="material-icons topbar-search__icon" style="position:absolute;left:1.25rem;top:50%;transform:translateY(-50%);font-size:1.25rem;display:flex;align-items:center;justify-content:center;">search</span>
-          <input name="query" value="{{ request('query') }}" type="search" placeholder="Cari ticket, task, project..." aria-label="Cari ticket, task, project" autocomplete="off" style="width:100%;border-radius:999px;padding:.76rem 1.1rem .76rem 2.9rem;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:inherit;font-size:.95rem;line-height:1.35;transition:background-color .25s ease,border-color .25s ease,box-shadow .25s ease;">
+        <form action="{{ route('search') }}" method="GET" class="topbar-search header-search-motion" role="search">
+          <label for="blade-header-search" class="material-icons topbar-search__icon" aria-hidden="true">search</label>
+          <input id="blade-header-search" name="query" value="{{ request('query') }}" type="search" placeholder="Cari ticket, task, project..." aria-label="Cari ticket, task, project" autocomplete="off">
         </form>
       </div>
 

@@ -537,18 +537,34 @@ input.welcome-field::-ms-clear {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .welcome-panel {
-        transition: transform 360ms var(--ease-smooth);
+    .welcome-panel:has(.welcome-sign-in, #login-form, #register-form) {
+        view-transition-name: public-auth-panel;
+        animation: public-auth-enter 360ms cubic-bezier(.22, 1, .36, 1) both;
     }
 
-    @starting-style {
-        .welcome-panel {
-            transform: translateY(0.375rem);
-        }
+    .welcome-sign-in,
+    .welcome-auth-form:has(#login-form, #register-form) {
+        view-transition-name: public-auth-content;
     }
 
     :root:active-view-transition .welcome-panel {
-        transition: none;
+        animation: none;
+    }
+
+    ::view-transition-group(public-auth-panel),
+    ::view-transition-group(public-auth-content) {
+        animation-duration: 420ms;
+        animation-timing-function: cubic-bezier(.22, 1, .36, 1);
+    }
+
+    ::view-transition-old(public-auth-content) {
+        animation: public-auth-exit 190ms ease-in both;
+        mix-blend-mode: normal;
+    }
+
+    ::view-transition-new(public-auth-content) {
+        animation: public-auth-enter 360ms cubic-bezier(.22, 1, .36, 1) 45ms both;
+        mix-blend-mode: normal;
     }
 
     .welcome-action {
@@ -605,6 +621,16 @@ input.welcome-field::-ms-clear {
         margin-inline: 0;
         animation: welcome-login-progress 1.25s ease-in-out infinite;
     }
+}
+
+@keyframes public-auth-enter {
+    0% { opacity: 0; transform: translateY(.85rem) scale(.975); }
+    64% { opacity: 1; transform: translateY(-.15rem) scale(1.008); }
+    100% { opacity: 1; transform: none; }
+}
+
+@keyframes public-auth-exit {
+    to { opacity: 0; transform: translateY(-.45rem) scale(.985); }
 }
 
 @keyframes welcome-login-progress {

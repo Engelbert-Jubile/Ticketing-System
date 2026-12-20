@@ -107,6 +107,31 @@
   to { clip-path: circle(var(--theme-wipe-radius) at var(--theme-wipe-origin)); }
 }
 
+.header-search-motion {
+  width: 100%;
+  min-width: 0;
+  max-width: 15rem;
+}
+
+.header-search-motion:focus-within {
+  max-width: 34rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header-search-motion {
+    transition: max-width 340ms var(--ease-smooth);
+  }
+
+  .header-search-results {
+    animation: header-search-results-enter 180ms var(--ease-smooth) both;
+  }
+}
+
+@keyframes header-search-results-enter {
+  from { opacity: 0; transform: translateY(-.3rem); }
+  to { opacity: 1; transform: none; }
+}
+
 /* Reduce motion if user prefers */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -135,26 +160,64 @@
 :is([data-action-pending], [data-action-feedback][aria-busy="true"]) {
   cursor: progress;
   filter: brightness(0.96);
-  animation: action-feedback-label 130ms steps(1, end) forwards;
 }
 
-:is([data-action-pending], [data-action-feedback][aria-busy="true"]) > :not(.sr-only) {
-  animation: action-feedback-content 130ms steps(1, end) forwards;
+input[data-action-pending] {
+  opacity: 0.65;
 }
 
-:is([data-action-pending], [data-action-feedback][aria-busy="true"])::after {
+:is([data-action-pending], [data-action-feedback][aria-busy="true"]):not(input)::after {
   content: '';
   position: absolute;
-  inset-inline: 18%;
   inset-block-start: 50%;
-  block-size: min(0.625rem, 40%);
-  translate: 0 -50%;
   border-radius: 999px;
+  pointer-events: none;
+}
+
+[data-action-pending]:not(input, [data-action-morph])::after {
+  inset-inline: 18%;
+  block-size: min(.625rem, 40%);
+  translate: 0 -50%;
   background: linear-gradient(100deg, currentColor 0%, transparent 50%, currentColor 100%);
   background-size: 220% 100%;
-  opacity: 0.45;
-  pointer-events: none;
-  animation: action-feedback-appear 160ms ease 130ms both, action-feedback-shimmer 850ms linear 130ms infinite;
+  opacity: .45;
+}
+
+:is([data-action-morph], [data-action-feedback][aria-busy="true"]):not(input)::after {
+  inset-inline-start: 50%;
+  width: 1.05rem;
+  height: 1.05rem;
+  translate: -50% -50%;
+  border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-action-pending], [data-action-feedback][aria-busy="true"]):not(input) {
+    animation: action-feedback-label 130ms steps(1, end) forwards;
+  }
+
+  :is([data-action-morph], [data-action-feedback][aria-busy="true"]):not(input) {
+    animation: action-feedback-morph 260ms cubic-bezier(.2, .8, .28, 1) both,
+      action-feedback-label 95ms steps(1, end) forwards;
+  }
+
+  :is([data-action-pending], [data-action-feedback][aria-busy="true"]) > :not(.sr-only) {
+    animation: action-feedback-content 110ms ease-out forwards;
+  }
+
+  [data-action-pending]:not(input, [data-action-morph])::after {
+    animation: action-feedback-shimmer 850ms linear 130ms infinite;
+  }
+
+  :is([data-action-morph], [data-action-feedback][aria-busy="true"]):not(input)::after {
+    animation: action-feedback-appear 140ms ease-out 95ms both, action-feedback-spin 680ms linear infinite;
+  }
+}
+
+@keyframes action-feedback-morph {
+  from { clip-path: inset(0 round .6rem); }
+  to { clip-path: inset(0 max(0px, calc(50% - 1.2rem)) round 100vmax); }
 }
 
 @keyframes action-feedback-label {
@@ -166,8 +229,12 @@
 }
 
 @keyframes action-feedback-appear {
-  from { opacity: 0; }
-  to { opacity: 0.45; }
+  from { opacity: 0; scale: 0.6; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes action-feedback-spin {
+  to { rotate: 1turn; }
 }
 
 @keyframes action-feedback-shimmer {
@@ -176,16 +243,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is([data-action-pending], [data-action-feedback][aria-busy="true"]) {
+  :is([data-action-pending], [data-action-feedback][aria-busy="true"]):not(input) {
     -webkit-text-fill-color: transparent;
   }
 
   :is([data-action-pending], [data-action-feedback][aria-busy="true"]) > :not(.sr-only) {
     opacity: 0;
-  }
-
-  :is([data-action-pending], [data-action-feedback][aria-busy="true"])::after {
-    animation: none !important;
   }
 }
 

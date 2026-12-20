@@ -965,10 +965,6 @@ textarea {
     font-size: 1rem !important;
   }
 
-  .topbar-search {
-    max-width: 520px !important;
-  } /* beri ruang ke kanan */
-
   .topbar-dropdown {
     background-color: #ffffff !important; /* solid, tidak tembus */
     backdrop-filter: none !important;

@@ -1,5 +1,5 @@
 <template>
-  <form ref="searchBox" class="relative w-full max-w-[34rem]" role="search" :aria-label="placeholder"
+  <form ref="searchBox" class="header-search-motion relative" role="search" :aria-label="placeholder"
     @submit.prevent="submit" @focusout="onFocusOut">
     <div class="flex h-11 min-w-0 items-center gap-2 rounded-xl border border-white/50 bg-white/95 px-2.5 text-slate-900 shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-white/70 dark:border-white/20 dark:bg-slate-950/70 dark:text-slate-100">
       <button type="submit" :aria-label="t('Pencarian')"
@@ -19,7 +19,7 @@
       </button>
     </div>
 
-    <div v-if="expanded" class="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xl shadow-slate-950/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <div v-if="expanded" class="header-search-results absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xl shadow-slate-950/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
       <div id="header-search-options" role="listbox" :aria-label="placeholder" :aria-busy="loading"
         class="max-h-[min(22rem,45dvh)] overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:thin]">
         <Link v-for="(item, index) in items" :id="`header-search-option-${index}`" :key="`${item.type}-${item.id}`"

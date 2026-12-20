@@ -15,7 +15,7 @@ function rememberButton(button) {
   clearButtonTimer = setTimeout(() => { currentButton = null; });
 }
 
-function trackButton(button) {
+function trackButton(button, method) {
   if (!button || !button.isConnected || button.dataset.actionFeedback === 'off') return;
 
   let state = pendingButtons.get(button);
@@ -28,6 +28,9 @@ function trackButton(button) {
     button.toggleAttribute('data-action-static', getComputedStyle(button).position === 'static');
     button.style.setProperty('--action-width', `${width}px`);
     button.style.setProperty('--action-height', `${height}px`);
+    if (button.hasAttribute('data-action-feedback') || method.toLowerCase() === 'delete' || (button.form && button.type === 'submit')) {
+      button.setAttribute('data-action-morph', '');
+    }
     button.setAttribute('data-action-pending', '');
     if (state.ownsBusy) button.setAttribute('aria-busy', 'true');
   }
@@ -37,6 +40,7 @@ function trackButton(button) {
     if (--state.count > 0) return;
     pendingButtons.delete(button);
     button.removeAttribute('data-action-pending');
+    button.removeAttribute('data-action-morph');
     button.removeAttribute('data-action-static');
     button.style.removeProperty('--action-width');
     button.style.removeProperty('--action-height');
@@ -44,10 +48,10 @@ function trackButton(button) {
   };
 }
 
-function trackCurrentButton() {
+function trackCurrentButton(method) {
   const button = currentButton;
   currentButton = null;
-  return trackButton(button);
+  return trackButton(button, method);
 }
 
 function blockRepeat(event, button) {
@@ -78,7 +82,7 @@ document.addEventListener('submit', event => {
   const target = button?.getAttribute('formtarget') || form.target;
   if (!isMutation(method) || (target && target.toLowerCase() !== '_self')) return;
 
-  const finish = trackCurrentButton();
+  const finish = trackCurrentButton(method);
   if (finish) nativeActions.add(finish);
 });
 
@@ -90,7 +94,7 @@ window.addEventListener('pageshow', event => {
 
 document.addEventListener('inertia:start', ({ detail: { visit } }) => {
   if (!isMutation(visit.method)) return;
-  const finish = trackCurrentButton();
+  const finish = trackCurrentButton(visit.method);
   if (finish) inertiaActions.set(visit, finish);
 });
 
@@ -102,7 +106,7 @@ document.addEventListener('inertia:finish', ({ detail: { visit } }) => {
 export function trackAxiosActions(axios) {
   const actions = new WeakMap();
   axios.interceptors.request.use(config => {
-    const finish = trackCurrentButton();
+    const finish = trackCurrentButton(config.method);
     if (finish) actions.set(config, finish);
     return config;
   }, undefined, {
