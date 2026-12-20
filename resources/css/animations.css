@@ -63,6 +63,21 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .topbar__badge {
+    transform-origin: 30% 75%;
+    animation: notification-badge-pop 420ms ease-out;
+  }
+}
+
+@keyframes notification-badge-pop {
+  from { opacity: 0; transform: scale(0.55); }
+  45% { opacity: 1; transform: scale(1.18); }
+  72% { transform: scale(0.94); }
+  88% { transform: scale(1.02); }
+  to { transform: scale(1); }
+}
+
 /* Reduce motion if user prefers */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

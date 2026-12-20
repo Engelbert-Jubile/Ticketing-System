@@ -46,7 +46,7 @@
               @click="toggleNotifications"
             >
               <i class="material-icons" aria-hidden="true">notifications</i>
-              <span v-if="unreadBadge" class="topbar__badge" aria-hidden="true">{{ unreadBadge }}</span>
+              <span v-if="unreadBadge" :key="unreadBadge" class="topbar__badge" aria-hidden="true">{{ unreadBadge }}</span>
             </button>
 
             <transition name="fade">
