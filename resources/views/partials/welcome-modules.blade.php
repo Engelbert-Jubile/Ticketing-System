@@ -1,3 +1,4 @@
+<div class="welcome-panel-flow" aria-hidden="true"></div>
 <ul class="welcome-modules" role="list">
     <li class="welcome-module">
         <i class="ri-ticket-2-line" aria-hidden="true"></i>

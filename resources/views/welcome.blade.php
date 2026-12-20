@@ -54,7 +54,7 @@
             </aside>
         @endif
 
-        <div class="welcome-panel">
+        <div class="welcome-panel welcome-panel--flow">
             <div class="welcome-sign-in">
                 <div>
                     <h1 id="welcome-title">{{ __('Sign in to your account') }}</h1>
@@ -62,7 +62,7 @@
                 </div>
 
                 <div class="welcome-actions">
-                    <a class="welcome-action welcome-action--primary" href="{{ route('login', ['locale' => $locale]) }}">
+                    <a class="welcome-action welcome-action--primary" href="{{ route('login', ['locale' => $locale]) }}" data-welcome-panel-link>
                         <span>{{ __('Login') }}</span>
                         <i class="ri-arrow-right-line" aria-hidden="true"></i>
                     </a>
@@ -73,7 +73,7 @@
                         </button>
                         <p class="welcome-maintenance-note">{{ __('Login is unavailable during maintenance.') }}</p>
                     @else
-                        <a class="welcome-action" href="{{ route('register', ['locale' => $locale]) }}">
+                        <a class="welcome-action" href="{{ route('register', ['locale' => $locale]) }}" data-welcome-panel-link>
                             <span>{{ __('Register') }}</span>
                             <i class="ri-user-add-line" aria-hidden="true"></i>
                         </a>

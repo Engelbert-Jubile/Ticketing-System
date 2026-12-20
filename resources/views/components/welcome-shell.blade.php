@@ -2,7 +2,7 @@
 
 <header class="welcome-header">
     @if ($welcomeUrl)
-        <a class="welcome-brand" href="{{ $welcomeUrl }}">
+        <a class="welcome-brand" href="{{ $welcomeUrl }}" data-welcome-panel-link>
             <x-brand-logo :tagline="false" />
         </a>
     @else

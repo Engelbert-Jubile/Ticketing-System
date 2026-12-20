@@ -28,7 +28,7 @@ $credentialsFailed = session('login_credentials_failed');
 
 <body class="welcome-page antialiased">
   <x-welcome-shell :welcome-url="$welcomeUrl">
-    <div class="welcome-panel welcome-panel--auth">
+    <div class="welcome-panel welcome-panel--auth welcome-panel--flow welcome-panel--login">
       <div class="welcome-auth-form">
           <div class="welcome-auth-heading">
             <h1 id="welcome-title">{{ __('Sign in to your account') }}</h1>
@@ -172,9 +172,9 @@ $credentialsFailed = session('login_credentials_failed');
           <div class="welcome-auth-links">
             <p>
               {{ __('Don’t have an account?') }}
-              <a href="{{ route('register', ['locale' => $currentLocale]) }}" class="welcome-auth-link">{{ __('Register here') }}</a>
+              <a href="{{ route('register', ['locale' => $currentLocale]) }}" class="welcome-auth-link" data-welcome-panel-link>{{ __('Register here') }}</a>
             </p>
-            <a href="{{ $welcomeUrl }}" class="welcome-auth-link">
+            <a href="{{ $welcomeUrl }}" class="welcome-auth-link" data-welcome-panel-link>
               <i class="ri-arrow-left-line" aria-hidden="true"></i> {{ __('Back to welcome page') }}
             </a>
           </div>

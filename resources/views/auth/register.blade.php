@@ -114,7 +114,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
 
 <body class="welcome-page antialiased">
   <x-welcome-shell :welcome-url="$welcomeUrl">
-    <div class="welcome-panel welcome-panel--auth welcome-panel--register">
+    <div class="welcome-panel welcome-panel--auth welcome-panel--flow welcome-panel--register">
       <div class="welcome-auth-form">
           <div class="welcome-auth-heading">
             <h1 id="welcome-title">{{ __('Create a new account') }}</h1>
@@ -382,9 +382,9 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
           <div class="welcome-auth-links">
             <p>
               {{ __('Already have an account?') }}
-              <a href="{{ route('login', ['locale' => $currentLocale]) }}" class="welcome-auth-link">{{ __('Log in here') }}</a>
+              <a href="{{ route('login', ['locale' => $currentLocale]) }}" class="welcome-auth-link" data-welcome-panel-link>{{ __('Log in here') }}</a>
             </p>
-            <a href="{{ $welcomeUrl }}" class="welcome-auth-link">
+            <a href="{{ $welcomeUrl }}" class="welcome-auth-link" data-welcome-panel-link>
               <i class="ri-arrow-left-line" aria-hidden="true"></i> {{ __('Back to welcome page') }}
             </a>
           </div>

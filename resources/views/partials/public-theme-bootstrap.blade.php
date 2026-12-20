@@ -1,4 +1,46 @@
 @if (request()->routeIs('home', 'welcome', 'login', 'register'))
+  <script nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
+    (() => {
+      const root = document.documentElement;
+      const key = 'tickme:welcome-panel';
+      const currentKey = 'tickme:welcome-panel-current';
+      const defaultSide = @json(request()->routeIs('login') ? 'left' : 'right');
+      const entrySide = history.state?.welcomePanelSide;
+      let side = entrySide === 'left' || entrySide === 'right' ? entrySide : defaultSide;
+
+      try {
+        const current = JSON.parse(sessionStorage.getItem(currentKey));
+        if (!entrySide && current?.path === location.pathname) {
+          side = current.side === 'left' ? 'left' : 'right';
+        }
+        const pending = JSON.parse(sessionStorage.getItem(key));
+        sessionStorage.removeItem(key);
+        if (pending?.path === location.pathname && pending.until > Date.now()) {
+          side = pending.side === 'left' ? 'left' : 'right';
+          root.dataset.welcomeSwap = '';
+        }
+        sessionStorage.setItem(currentKey, JSON.stringify({ path: location.pathname, side }));
+      } catch (_) {}
+
+      root.dataset.welcomePanelSide = side;
+      try { history.replaceState({ ...history.state, welcomePanelSide: side }, ''); } catch (_) {}
+
+      document.addEventListener('click', event => {
+        const link = event.target.closest?.('a[data-welcome-panel-link]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (link.origin !== location.origin || link.pathname === location.pathname || (link.target && link.target !== '_self')) return;
+
+        try {
+          sessionStorage.setItem(key, JSON.stringify({
+            path: link.pathname,
+            side: side === 'left' ? 'right' : 'left',
+            until: Date.now() + 30000,
+          }));
+          root.dataset.welcomeSwap = '';
+        } catch (_) {}
+      });
+    })();
+  </script>
   <style nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
     @verbatim
     @media (prefers-reduced-motion: no-preference) {
