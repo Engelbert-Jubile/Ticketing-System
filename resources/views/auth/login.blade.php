@@ -81,7 +81,7 @@ $credentialsFailed = session('login_credentials_failed');
                   </svg>
                 </span>
                 <input id="email" type="hidden" name="email" data-domain="{{ $lockedDomain }}" value="{{ $oldEmailLocal ? $oldEmailLocal.$lockedDomain : '' }}" />
-                <input id="email_local" type="text" inputmode="email" autocapitalize="none" spellcheck="false" value="{{ $oldEmailLocal ?? '' }}" required autofocus autocomplete="username"
+                <input id="email_local" type="text" inputmode="email" autocapitalize="none" spellcheck="false" value="{{ $oldEmailLocal ?? '' }}" required autocomplete="username"
                   aria-label="{{ __('Email (without domain)') }}"
                   @if ($credentialsFailed || $errors->has('email')) aria-invalid="true" aria-describedby="{{ $credentialsFailed ? 'login-credentials-error' : 'login-email-error' }}" @endif
                   class="welcome-field pl-10 pr-28" />
@@ -192,6 +192,10 @@ $credentialsFailed = session('login_credentials_failed');
   </dialog>
 <script nonce="{{ $nonce }}">
 (function () {
+  if (document.activeElement === document.body) {
+    document.getElementById('email_local')?.focus({ preventScroll: true });
+  }
+
   // Forgot password -> WhatsApp (confirm + open new tab)
   var waLink = document.getElementById("forgot-wa");
   if (waLink && !waLink.dataset.waBound) {

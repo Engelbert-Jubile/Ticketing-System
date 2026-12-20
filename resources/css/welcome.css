@@ -536,34 +536,64 @@ input.welcome-field::-ms-clear {
     text-decoration: underline;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .welcome-panel:has(.welcome-sign-in, #login-form, #register-form) {
-        view-transition-name: public-auth-panel;
-        animation: public-auth-enter 360ms cubic-bezier(.22, 1, .36, 1) both;
-    }
+:root:has(.welcome-sign-in, #login-form, #register-form) {
+    scrollbar-gutter: stable;
+    background-color: #f4f6fa;
+}
 
+@media (prefers-reduced-motion: no-preference) {
     .welcome-sign-in,
     .welcome-auth-form:has(#login-form, #register-form) {
-        view-transition-name: public-auth-content;
+        transition: opacity 380ms var(--ease-smooth) 65ms, transform 380ms var(--ease-smooth) 65ms;
     }
 
-    :root:active-view-transition .welcome-panel {
-        animation: none;
+    .welcome-sign-in .welcome-actions {
+        transition: opacity 300ms ease-out 125ms;
     }
 
-    ::view-transition-group(public-auth-panel),
-    ::view-transition-group(public-auth-content) {
-        animation-duration: 420ms;
-        animation-timing-function: cubic-bezier(.22, 1, .36, 1);
+    @starting-style {
+        .welcome-sign-in,
+        .welcome-auth-form:has(#login-form, #register-form) {
+            opacity: 0;
+            transform: translate(.375rem, .25rem);
+        }
+
+        .welcome-sign-in .welcome-actions { opacity: 0; }
     }
 
-    ::view-transition-old(public-auth-content) {
-        animation: public-auth-exit 190ms ease-in both;
+    :root:active-view-transition :is(.welcome-sign-in, .welcome-auth-form, .welcome-sign-in .welcome-actions) {
+        transition: none;
+    }
+
+    :root:has(.welcome-sign-in, #login-form, #register-form) .welcome-header {
+        view-transition-name: public-auth-header;
+    }
+
+    :root:has(.welcome-sign-in, #login-form, #register-form)::view-transition {
+        background-color: inherit;
+    }
+
+    :root:has(.welcome-sign-in, #login-form, #register-form)::view-transition-old(root) {
+        z-index: 0;
+        animation: public-auth-fade-out 230ms ease-in-out both;
         mix-blend-mode: normal;
     }
 
-    ::view-transition-new(public-auth-content) {
-        animation: public-auth-enter 360ms cubic-bezier(.22, 1, .36, 1) 45ms both;
+    :root:has(.welcome-sign-in, #login-form, #register-form)::view-transition-new(root) {
+        z-index: 1;
+        animation: public-auth-content-in 390ms var(--ease-smooth) 80ms both;
+        mix-blend-mode: normal;
+    }
+
+    ::view-transition-group(public-auth-header) {
+        z-index: 2;
+        animation: none;
+    }
+
+    ::view-transition-old(public-auth-header) { display: none; }
+
+    ::view-transition-new(public-auth-header) {
+        animation: none;
         mix-blend-mode: normal;
     }
 
@@ -623,14 +653,12 @@ input.welcome-field::-ms-clear {
     }
 }
 
-@keyframes public-auth-enter {
-    from { opacity: 0; transform: translate(.85rem, .45rem) scale(.985); }
+@keyframes public-auth-content-in {
+    from { opacity: 0; transform: translate(.375rem, .25rem); }
     to { opacity: 1; transform: none; }
 }
 
-@keyframes public-auth-exit {
-    to { opacity: 0; transform: translate(-.65rem, -.2rem) scale(.99); }
-}
+@keyframes public-auth-fade-out { to { opacity: 0; } }
 
 @keyframes welcome-login-progress {
     from { transform: translateX(-100%); }
