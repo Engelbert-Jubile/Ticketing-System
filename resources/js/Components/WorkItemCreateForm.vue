@@ -102,7 +102,7 @@
       </section>
 
       <section>
-        <WorkItemAttachments ref="uploader" v-model="form.attachments" :error="form.errors.attachments">
+        <WorkItemAttachments ref="uploader" v-model="form.attachments" :error="form.errors.attachments" :disabled="form.processing">
           <template #heading><h2 class="text-sm font-semibold text-slate-600 dark:text-slate-300">{{ $t("Lampiran") }}</h2></template>
         </WorkItemAttachments>
       </section>

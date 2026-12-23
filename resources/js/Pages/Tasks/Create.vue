@@ -73,7 +73,7 @@
           </span>
           <span class="material-icons !text-lg text-slate-500 transition-transform group-open:rotate-180" aria-hidden="true">expand_more</span>
         </summary>
-        <WorkItemAttachments v-if="attachmentMounted" ref="uploader" v-model="form.attachments" :error="form.errors.attachments" class="pt-3" />
+        <WorkItemAttachments v-if="attachmentMounted" ref="uploader" v-model="form.attachments" :error="form.errors.attachments" :disabled="form.processing" class="pt-3" />
       </details>
 
       <footer class="flex flex-wrap items-center justify-end gap-2 rounded-b-2xl bg-slate-50 px-5 py-4 dark:bg-slate-800/40 sm:px-7">

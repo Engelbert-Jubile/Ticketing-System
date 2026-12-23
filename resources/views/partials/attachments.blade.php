@@ -20,10 +20,10 @@ $inputId = $inputId ?? 'attachments';
     name="file"
     class="filepond"
     multiple
-    accept="image/jpeg,image/jpg,image/png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,application/x-rar-compressed,text/plain"
+    accept="image/jpeg,image/jpg,image/png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,application/x-rar-compressed,application/vnd.rar,text/plain,text/csv"
   />
   <small class="text-muted d-block mt-2">
-    PDF, JPG/PNG, DOC/DOCX, XLS/XLSX, PPT/PPTX, ZIP/RAR, TXT • maks 10MB per file • seret &amp; lepas atau klik untuk memilih
+    PDF, JPG/PNG, DOC/DOCX, XLS/XLSX, PPT/PPTX, ZIP/RAR, TXT/CSV • maks 10MB per file • seret &amp; lepas atau klik untuk memilih
   </small>
 </div>
 
@@ -165,21 +165,6 @@ $inputId = $inputId ?? 'attachments';
         input._pond.destroy();
       }
 
-      const acceptedTypes = [
-        'image/jpeg',
-        'image/png',
-        'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/vnd.ms-excel',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'application/vnd.ms-powerpoint',
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        'application/zip',
-        'application/x-rar-compressed',
-        'text/plain'
-      ];
-
       const pond = FilePond.create(input, {
         name: 'file',
         credits: false,
@@ -190,7 +175,7 @@ $inputId = $inputId ?? 'attachments';
         allowFileSizeValidation: true,
         maxFiles: 10,
         maxFileSize: '10MB',
-        acceptedFileTypes: acceptedTypes,
+        acceptedFileTypes: input.accept.split(','),
         server: {
           process: {
             url: "{{ route('attachments.process') }}",

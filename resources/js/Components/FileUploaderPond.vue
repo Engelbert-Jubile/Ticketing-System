@@ -8,32 +8,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { route as ziggyRoute } from 'ziggy-js';
 import indonesianLabels from 'filepond/locale/id-id.js';
-import { uiLocale } from '../i18n';
+import { translateUi, uiLocale } from '../i18n';
+import { defaultAttachmentExtensions } from '../utils/attachmentFilters';
 
 const props = defineProps({
   processUrl: { type: String, default: '' },
   revertUrl: { type: String, default: '' },
   multiple: { type: Boolean, default: false },
-  acceptedFileTypes: {
-    type: Array,
-    default: () => [
-      'application/pdf',
-      'image/png',
-      'image/jpeg',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.ms-excel',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'application/zip',
-      'application/x-rar-compressed',
-      'text/plain',
-      'text/csv',
-    ],
-  },
-  allowedExtensions: {
-    type: Array,
-    default: () => [],
-  },
+  extensions: { type: Array, default: () => defaultAttachmentExtensions },
   meta: {
     type: Object,
     default: () => ({}),
@@ -81,12 +63,15 @@ const defaultRevert = normalizeEndpoint(resolveRoute('attachments.revert'), `${l
 
 const processEndpoint = computed(() => normalizeEndpoint(props.processUrl, defaultProcess));
 const revertEndpoint = computed(() => normalizeEndpoint(props.revertUrl, defaultRevert));
+const acceptedFileTypes = computed(() => props.extensions.map(extension => `.${extension}`));
 
 const emit = defineEmits(['uploaded', 'removed', 'error']);
 
 const inputRef = ref(null);
 let pondInstance = null;
 let labelOptions = {};
+let uploadForm;
+let guardSubmit;
 
 const disableInstance = state => {
   if (!pondInstance) {
@@ -98,14 +83,6 @@ const disableInstance = state => {
     allowDrop: !state,
     allowPaste: !state,
   });
-};
-
-const updateAcceptedTypes = types => {
-  if (!pondInstance) {
-    return;
-  }
-  const normalized = Array.isArray(types) ? types.filter(Boolean) : [];
-  pondInstance.setOptions({ acceptedFileTypes: normalized.length ? normalized : null });
 };
 
 const resetFiles = () => {
@@ -125,6 +102,7 @@ onMounted(async () => {
     import('filepond-plugin-file-validate-size'),
     import('filepond/dist/filepond.min.css'),
   ]);
+  if (!inputRef.value) return;
 
   const FilePondGlobal = pondModule.default ?? pondModule;
   const registerPlugin = FilePondGlobal.registerPlugin ?? pondModule.registerPlugin;
@@ -144,6 +122,7 @@ onMounted(async () => {
     'id-ID': Object.fromEntries(labels),
   };
 
+  uploadForm = inputRef.value.closest('form');
   pondInstance = create(inputRef.value, {
     ...labelOptions[uiLocale.value],
     name: 'file',
@@ -151,7 +130,8 @@ onMounted(async () => {
     maxFiles: props.multiple ? null : 1,
     maxFileSize: 10 * 1024 * 1024,
     fileSizeBase: 1024,
-    acceptedFileTypes: props.acceptedFileTypes,
+    acceptedFileTypes: acceptedFileTypes.value,
+    fileValidateTypeDetectType: file => Promise.resolve(file.name?.match(/\.[^.]+$/)?.[0].toLowerCase() ?? ''),
     allowBrowse: !props.disabled,
     allowDrop: !props.disabled,
     allowPaste: !props.disabled,
@@ -164,16 +144,6 @@ onMounted(async () => {
         },
         withCredentials: false,
         ondata: formData => {
-          if (Array.isArray(props.allowedExtensions) && props.allowedExtensions.length > 0) {
-            formData.set(
-              'allowed_extensions',
-              props.allowedExtensions
-                .map(value => String(value).trim().toLowerCase())
-                .filter(Boolean)
-                .join(',')
-            );
-          }
-
           Object.entries(props.meta ?? {}).forEach(([key, value]) => {
             if (value === undefined || value === null) {
               return;
@@ -214,29 +184,33 @@ onMounted(async () => {
   });
 
   pondInstance.on('removefile', (_, file) => {
-    const serverId = file.serverId || file.source;
+    const serverId = file?.serverId || file?.source;
     if (serverId) {
       emit('removed', serverId);
     }
   });
 
+  const { INIT, IDLE, LOADING, PROCESSING, PROCESSING_QUEUED } = pondModule.FileStatus;
+  const pendingStatuses = new Set([INIT, IDLE, LOADING, PROCESSING, PROCESSING_QUEUED]);
+  guardSubmit = event => {
+    if (!pondInstance.getFiles().some(file => pendingStatuses.has(file.status))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    emit('error', translateUi('Selesaikan atau hapus unggahan yang belum selesai sebelum menyimpan.'));
+  };
+  uploadForm?.addEventListener('submit', guardSubmit, true);
   disableInstance(props.disabled);
 });
 
 onBeforeUnmount(() => {
+  uploadForm?.removeEventListener('submit', guardSubmit, true);
   if (pondInstance) {
     pondInstance.destroy();
     pondInstance = null;
   }
 });
 
-watch(
-  () => props.acceptedFileTypes,
-  value => {
-    updateAcceptedTypes(value);
-  },
-  { deep: true }
-);
+watch(acceptedFileTypes, types => pondInstance?.setOptions({ acceptedFileTypes: types }));
 
 watch(
   () => props.disabled,

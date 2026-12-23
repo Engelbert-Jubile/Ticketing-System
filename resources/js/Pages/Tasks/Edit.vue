@@ -254,31 +254,7 @@
             </div>
           </div>
         </div>
-        <div class="mt-4 space-y-2">
-          <div>
-            <label class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ $t("Jenis File") }}</label>
-            <FancySelect v-model="selectedAttachmentFilter" :options="attachmentFilterChoices" />
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ attachmentFilterHint }}</p>
-          </div>
-          <div>
-            <FileUploaderPond
-              ref="uploaderRef"
-              multiple
-              :accepted-file-types="attachmentMimeTypes"
-              :allowed-extensions="attachmentAllowedExtensions"
-              :disabled="uploaderDisabled"
-              @uploaded="handleUploaded"
-              @removed="handleRemoved"
-              @error="handleUploadError"
-            />
-            <div class="mt-2 flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>{{ attachmentIds.length ? attachmentIds.length + ' file siap diunggah' : $t("Belum ada file siap diunggah") }}</span>
-            </div>
-          </div>
-        </div>
-        <p v-if="uploaderDisabled" class="field-error text-amber-600">{{ $t("Pilih jenis file terlebih dahulu sebelum mengunggah.") }}</p>
-        <p v-if="form.errors.attachments" class="field-error">{{ form.errors.attachments }}</p>
-        <p v-if="uploadError" class="field-error">{{ uploadError }}</p>
+        <WorkItemAttachments ref="uploaderRef" v-model="form.attachments" :error="form.errors.attachments" :disabled="form.processing" class="mt-4" />
       </section>
 
       <div class="flex flex-wrap items-center justify-end gap-3">
@@ -304,11 +280,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'v
 import { Link, router, useForm } from '@inertiajs/vue3';
 import resolveRoute from '@/utils/resolveRoute';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
-import FileUploaderPond from '@/Components/FileUploaderPond.vue';
+import WorkItemAttachments from '@/Components/WorkItemAttachments.vue';
 import RichTextQuill from '@/Components/RichTextQuill.vue';
 import FancySelect from '@/Components/FancySelect.vue';
 import AssignmentUnitFilter from '@/Components/AssignmentUnitFilter.vue';
-import { localizedAttachmentFilterOptions } from '@/utils/attachmentFilters';
 
 const props = defineProps({
   task: { type: Object, required: true },
@@ -372,21 +347,8 @@ const statusDefaultLabel = computed(() => props.meta?.statusDefault ?? uiText("N
 const canSelectRequester = computed(() => Boolean(props.meta?.canSelectRequester));
 const requesterLabel = computed(() => props.meta?.requesterLabel ?? '');
 
-const uploadError = ref('');
 const descriptionImageProcessing = ref(false);
-const attachmentIds = ref([]);
 const deletingId = ref(null);
-const attachmentFilterChoices = localizedAttachmentFilterOptions;
-const selectedAttachmentFilter = ref('');
-const activeAttachmentFilter = computed(
-  () => attachmentFilterChoices.value.find(option => option.value === selectedAttachmentFilter.value) ?? null
-);
-const attachmentMimeTypes = computed(() => activeAttachmentFilter.value?.mimeTypes ?? []);
-const attachmentAllowedExtensions = computed(() => activeAttachmentFilter.value?.extensions ?? []);
-const uploaderDisabled = computed(() => !activeAttachmentFilter.value);
-const attachmentFilterHint = computed(() => (
-  activeAttachmentFilter.value ? uiText("Hanya :type", { type: activeAttachmentFilter.value.label }) : uiText("Pilih jenis file untuk mengaktifkan unggahan.")
-));
 const uploaderRef = ref(null);
 const picDropdownOpen = ref(false);
 const requesterDropdownOpen = ref(false);
@@ -605,38 +567,6 @@ function syncAssignedArray() {
   form.assigned_to = [...form.assignees];
 }
 
-function handleUploaded(payload) {
-  uploadError.value = '';
-  const id = payload?.id;
-  if (!id) return;
-  if (!attachmentIds.value.includes(id)) {
-    attachmentIds.value.push(id);
-  }
-  form.attachments = [...attachmentIds.value];
-}
-
-function handleRemoved(id) {
-  attachmentIds.value = attachmentIds.value.filter(value => value !== id);
-  form.attachments = [...attachmentIds.value];
-}
-
-function handleUploadError(error) {
-  if (typeof error === 'string') {
-    uploadError.value = error;
-  } else if (error?.response?.data?.message) {
-    uploadError.value = error.response.data.message;
-  } else {
-    uploadError.value = uiText("Gagal mengunggah file.");
-  }
-}
-
-watch(selectedAttachmentFilter, () => {
-  attachmentIds.value = [];
-  form.attachments = [];
-  uploaderRef.value?.reset();
-  uploadError.value = '';
-});
-
 function removeExisting(attachment) {
   if (!attachment?.delete_url) return;
   if (!confirm(uiText("Hapus lampiran ini?"))) {
@@ -656,7 +586,6 @@ function removeExisting(attachment) {
 
 function submit() {
   if (descriptionImageProcessing.value) return;
-  uploadError.value = '';
   form.clearErrors('title', 'status');
   ensureCoreFields();
   syncAssignedArray();
@@ -673,7 +602,7 @@ function submit() {
   }).put(submitUrl.value, {
     preserveScroll: true,
     onSuccess: () => {
-      attachmentIds.value = [];
+      uploaderRef.value?.reset();
     },
   });
 }

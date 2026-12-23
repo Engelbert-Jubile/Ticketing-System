@@ -304,36 +304,9 @@
       <section class="space-y-3">
         <div>
           <h2 class="text-sm font-semibold text-slate-600 dark:text-slate-300">{{ $t("Lampiran Baru") }}</h2>
-          <p class="text-xs text-slate-400">{{ $t("Pilih jenis file terlebih dahulu. Batas ukuran 10MB.") }}</p>
         </div>
 
-        <div class="space-y-2">
-          <div class="w-full">
-            <label class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ $t("Jenis File") }}</label>
-            <div class="mt-1 w-full">
-              <FancySelect v-model="selectedAttachmentFilter" :options="attachmentFilterChoices" accent="emerald" />
-            </div>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ attachmentFilterHint }}</p>
-          </div>
-          <FileUploaderPond
-            ref="uploaderRef"
-            multiple
-            :accepted-file-types="attachmentMimeTypes"
-            :allowed-extensions="attachmentAllowedExtensions"
-            :disabled="uploaderDisabled"
-            @uploaded="handleUploaded"
-            @removed="handleRemoved"
-            @error="handleUploadError"
-          />
-          <div class="flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>{{ attachmentIds.length ? attachmentIds.length + ' file siap diunggah' : $t("Belum ada file siap diunggah") }}</span>
-            <span v-if="attachmentIds.length" class="text-blue-600 dark:text-blue-400">{{ attachmentIds.length }} {{ $t("file baru") }}</span>
-          </div>
-        </div>
-
-        <p v-if="uploaderDisabled" class="mt-1 text-xs text-amber-600">{{ $t("Pilih jenis file terlebih dahulu sebelum mengunggah.") }}</p>
-        <p v-if="form.errors.attachments" class="text-xs text-red-500">{{ form.errors.attachments }}</p>
-        <p v-if="uploadError" class="text-xs text-red-500">{{ uploadError }}</p>
+        <WorkItemAttachments ref="uploaderRef" v-model="form.attachments" :error="form.errors.attachments" :disabled="form.processing" />
 
         <div v-if="ticket.attachments?.length" class="rounded-2xl border border-slate-200/70 p-4 dark:border-slate-700/60">
           <div class="mb-2 flex items-center justify-between">
@@ -389,10 +362,9 @@ import { Link, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import route from '@/utils/resolveRoute';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
-import FileUploaderPond from '@/Components/FileUploaderPond.vue';
+import WorkItemAttachments from '@/Components/WorkItemAttachments.vue';
 import FancySelect from '@/Components/FancySelect.vue';
 import AssignmentUnitFilter from '@/Components/AssignmentUnitFilter.vue';
-import { localizedAttachmentFilterOptions } from '@/utils/attachmentFilters';
 
 const props = defineProps({
   ticket: { type: Object, required: true },
@@ -433,21 +405,8 @@ const formatDate = value => value ? new Intl.DateTimeFormat(uiLocale.value, { da
 const formatDeadline = value => value
   ? new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value))
   : '—';
-const attachmentIds = ref([]);
-const uploadError = ref('');
 const evidenceReady = ref(false);
 const evidenceImageProcessing = ref(false);
-const attachmentFilterChoices = localizedAttachmentFilterOptions;
-const selectedAttachmentFilter = ref('');
-const activeAttachmentFilter = computed(
-  () => attachmentFilterChoices.value.find(option => option.value === selectedAttachmentFilter.value) ?? null
-);
-const attachmentMimeTypes = computed(() => activeAttachmentFilter.value?.mimeTypes ?? []);
-const attachmentAllowedExtensions = computed(() => activeAttachmentFilter.value?.extensions ?? []);
-const uploaderDisabled = computed(() => !activeAttachmentFilter.value);
-const attachmentFilterHint = computed(() => (
-  activeAttachmentFilter.value ? uiText("Hanya :type", { type: activeAttachmentFilter.value.label }) : uiText("Pilih jenis file untuk mengaktifkan unggahan.")
-));
 const uploaderRef = ref(null);
 const backLink = computed(() => props.meta?.from || route('tickets.report'));
 
@@ -604,13 +563,6 @@ watch(picPrimary, value => {
   }
   form.assigned_id = normalized ?? null;
 }, { immediate: true });
-
-watch(selectedAttachmentFilter, () => {
-  attachmentIds.value = [];
-  form.attachments = [];
-  uploadError.value = '';
-  uploaderRef.value?.reset();
-});
 
 function togglePicSelection(rawId) {
   const id = normalizeSelectionId(rawId);
@@ -773,31 +725,6 @@ const dateConfig = computed(() => ({
   dateFormat: 'Y-m-d',
 }));
 
-function handleUploaded(payload) {
-  uploadError.value = '';
-  const id = payload?.id ?? null;
-  if (!id) return;
-  if (!attachmentIds.value.includes(id)) {
-    attachmentIds.value.push(id);
-  }
-  form.attachments = [...attachmentIds.value];
-}
-
-function handleRemoved(id) {
-  attachmentIds.value = attachmentIds.value.filter(value => value !== id);
-  form.attachments = [...attachmentIds.value];
-}
-
-function handleUploadError(error) {
-  if (typeof error === 'string') {
-    uploadError.value = error;
-  } else if (error?.response?.data?.message) {
-    uploadError.value = error.response.data.message;
-  } else {
-    uploadError.value = uiText("Gagal mengunggah file.");
-  }
-}
-
 const normalizeNumber = value => {
   if (value === null || typeof value === 'undefined' || value === '') return null;
   const numeric = Number(value);
@@ -824,12 +751,10 @@ function prepareSubmission() {
   }
 
   form.assigned_user_ids = normalizedAssignees;
-  form.attachments = [...attachmentIds.value];
 }
 
 function submit() {
   if (form.processing || (needsEvidence.value && (!evidenceReady.value || evidenceImageProcessing.value))) return;
-  uploadError.value = '';
   form.clearErrors();
   prepareSubmission();
   const fallbackStatus = props.ticket.status ?? 'new';
@@ -852,10 +777,7 @@ function submit() {
     .put(updateUrl, {
       preserveScroll: true,
       onSuccess: () => {
-        attachmentIds.value = [];
-        selectedAttachmentFilter.value = '';
         uploaderRef.value?.reset();
-        uploadError.value = '';
       },
     });
 }

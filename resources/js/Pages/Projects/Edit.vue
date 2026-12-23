@@ -600,39 +600,7 @@
 
           <transition name="fade">
             <div v-show="showUploader" class="attachment-uploader space-y-3">
-              <div class="space-y-2">
-                <div>
-                  <label class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ $t("Jenis File") }}</label>
-                  <FancySelect v-model="selectedAttachmentFilter" :options="attachmentFilterSelectOptions" class="mt-1" />
-                  <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ attachmentFilterHint }}</p>
-                </div>
-                <div>
-                  <FileUploaderPond
-                    ref="uploaderRef"
-                    multiple
-                    :accepted-file-types="attachmentMimeTypes"
-                    :allowed-extensions="attachmentAllowedExtensions"
-                    :disabled="uploaderDisabled"
-                    @uploaded="handleUploaded"
-                    @removed="handleRemoved"
-                    @error="handleUploadError"
-                  />
-                  <div class="mt-2 flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                    <span>{{ attachmentIds.length ? attachmentIds.length + ' file siap dikirim' : $t("Belum ada file siap dikirim") }}</span>
-                    <button
-                      v-if="attachmentIds.length"
-                      type="button"
-                      class="text-indigo-600 hover:underline dark:text-indigo-400"
-                      @click="clearNewAttachments"
-                    >
-                      {{ $t("Bersihkan Lampiran") }}
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <p v-if="uploaderDisabled" class="field-hint text-amber-600">{{ $t("Pilih jenis file untuk mengaktifkan unggahan.") }}</p>
-              <p v-if="uploadError" class="field-error">{{ uploadError }}</p>
-              <p v-if="form.errors.attachments" class="field-error">{{ form.errors.attachments }}</p>
+              <WorkItemAttachments ref="uploaderRef" v-model="form.attachments" :error="form.errors.attachments" :disabled="!showUploader || form.processing" />
             </div>
           </transition>
 
@@ -729,10 +697,9 @@ import ProjectActionFields from '@/Components/ProjectActionFields.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue';
-import FileUploaderPond from '@/Components/FileUploaderPond.vue';
+import WorkItemAttachments from '@/Components/WorkItemAttachments.vue';
 import FancySelect from '@/Components/FancySelect.vue';
 import AssignmentUnitFilter from '@/Components/AssignmentUnitFilter.vue';
-import { localizedAttachmentFilterOptions } from '@/utils/attachmentFilters';
 
 const props = defineProps({
   project: { type: Object, required: true },
@@ -1326,27 +1293,10 @@ const dateTimeConfig = {
   time_24hr: true,
 };
 
-const attachmentIds = ref([]);
-const uploadError = ref('');
 const descriptionImageProcessing = ref(false);
 const descriptionOverLimit = ref(false);
 const showUploader = ref(true);
 const existingAttachments = ref(props.project.attachments ? [...props.project.attachments] : []);
-const attachmentFilterChoices = localizedAttachmentFilterOptions;
-const attachmentFilterSelectOptions = computed(() => [
-  { value: '', label: uiText("Pilih extensi file") },
-  ...attachmentFilterChoices.value,
-]);
-const selectedAttachmentFilter = ref('');
-const activeAttachmentFilter = computed(
-  () => attachmentFilterChoices.value.find(option => option.value === selectedAttachmentFilter.value) ?? null
-);
-const attachmentMimeTypes = computed(() => activeAttachmentFilter.value?.mimeTypes ?? []);
-const attachmentAllowedExtensions = computed(() => activeAttachmentFilter.value?.extensions ?? []);
-const uploaderDisabled = computed(() => !showUploader.value || !activeAttachmentFilter.value);
-const attachmentFilterHint = computed(() => (
-  activeAttachmentFilter.value ? uiText("Hanya :type", { type: activeAttachmentFilter.value.label }) : uiText("Pilih jenis file untuk mengaktifkan unggahan.")
-));
 const uploaderRef = ref(null);
 
 function ensurePrimary(role) {
@@ -1420,42 +1370,9 @@ function removeDeliverable(index) {
   form.project_deliverables.splice(index, 1);
 }
 
-function handleUploaded(payload) {
-  uploadError.value = '';
-  const id = payload?.id ?? null;
-  if (!id) return;
-  if (!attachmentIds.value.includes(id)) {
-    attachmentIds.value.push(id);
-  }
-  form.attachments = [...attachmentIds.value];
-}
-
-function handleRemoved(id) {
-  attachmentIds.value = attachmentIds.value.filter(entry => entry !== id);
-  form.attachments = [...attachmentIds.value];
-}
-
-function handleUploadError(error) {
-  uploadError.value = typeof error === 'string' ? error : uiText("Upload gagal, coba lagi.");
-}
-
-function clearNewAttachments() {
-  if (!attachmentIds.value.length) {
-    return;
-  }
-  attachmentIds.value = [];
-  form.attachments = [];
-  uploaderRef.value?.reset();
-  uploadError.value = '';
-}
-
-watch(selectedAttachmentFilter, () => {
-  clearNewAttachments();
-});
-
 watch(showUploader, value => {
   if (!value) {
-    clearNewAttachments();
+    uploaderRef.value?.reset();
   }
 });
 
@@ -1508,7 +1425,7 @@ function prepareSubmission(data) {
       completed_at: toIsoDateTime(deliverable.completed_at),
       verified_at: toIsoDateTime(deliverable.verified_at),
     })),
-    attachments: [...attachmentIds.value],
+    attachments: [...form.attachments],
   };
 }
 
@@ -1581,9 +1498,6 @@ function resetFormState() {
   form.reset();
   currentStep.value = 0;
   mountedSteps.value = { [steps[0].key]: true };
-  attachmentIds.value = [];
-  uploadError.value = '';
-  selectedAttachmentFilter.value = '';
   showUploader.value = true;
   uploaderRef.value?.reset();
   picDropdownOpen.value = false;
@@ -1599,8 +1513,7 @@ function submitForm() {
       if (isCreate.value) {
         resetFormState();
       } else {
-        attachmentIds.value = [];
-        uploadError.value = '';
+        uploaderRef.value?.reset();
       }
     },
     onError: focusFirstError,

@@ -10,7 +10,6 @@
     <p class="text-xs text-slate-500">{{ $t('Unggah file bukti atau tempel tangkapan layar di keterangan.') }}</p>
     <p v-if="errors.confirmation_note" role="alert" class="text-sm text-rose-600">{{ errors.confirmation_note }}</p>
     <FileUploaderPond multiple :disabled="disabled"
-      :allowed-extensions="['pdf', 'png', 'jpg', 'jpeg', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'rar', 'txt', 'csv']"
       @uploaded="uploaded" @removed="removed" @error="uploadError = true" />
     <p v-if="errors.evidence || uploadError" role="alert" class="text-sm text-rose-600">
       {{ errors.evidence || $t('Lampiran bukti gagal disimpan.') }}

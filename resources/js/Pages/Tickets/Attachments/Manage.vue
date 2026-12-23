@@ -56,7 +56,7 @@
         </div>
         <span v-if="attachmentIds.length" class="text-xs text-blue-500">{{ attachmentIds.length }} {{ $t("file siap diunggah") }}</span>
       </div>
-      <FileUploaderPond multiple @uploaded="handleUploaded" @removed="handleRemoved" @error="handleUploadError" />
+      <FileUploaderPond ref="uploader" multiple :disabled="form.processing" @uploaded="handleUploaded" @removed="handleRemoved" @error="handleUploadError" />
       <p v-if="form.errors.attachments" class="text-xs text-red-500">{{ form.errors.attachments }}</p>
       <p v-if="uploadError" class="text-xs text-red-500">{{ uploadError }}</p>
 
@@ -89,6 +89,7 @@ const props = defineProps({
 });
 
 const form = useForm({ attachments: [] });
+const uploader = ref(null);
 const attachmentIds = ref([]);
 const uploadError = ref('');
 const deletingId = ref(null);
@@ -122,6 +123,7 @@ function resetUploads() {
   attachmentIds.value = [];
   form.attachments = [];
   uploadError.value = '';
+  uploader.value?.reset();
 }
 
 function submit() {

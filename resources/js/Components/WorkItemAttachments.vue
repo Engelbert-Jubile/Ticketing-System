@@ -2,39 +2,36 @@
   <div class="space-y-3">
     <div>
       <slot name="heading" />
-      <p class="text-xs text-slate-500 dark:text-slate-400">{{ $t('Pilih ekstensi terlebih dahulu. Batas ukuran 10MB.') }}</p>
+      <p class="text-xs text-slate-500 dark:text-slate-400">{{ $t('Unggah beberapa file sekaligus. Maksimal 10 MB per file.') }}</p>
     </div>
     <div>
       <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ $t('Jenis File') }}</p>
-      <FancySelect v-model="fileType" :options="localizedAttachmentFilterOptions" :aria-label="$t('Jenis File')" accent="emerald" clear-on-reselect />
-      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        {{ activeFilter ? $t('Hanya :type', { type: activeFilter.label }) : $t('Pilih jenis file untuk mengaktifkan unggahan.') }}
-      </p>
+      <FancySelect v-model="fileType" :options="localizedAttachmentFilterOptions" :aria-label="$t('Jenis File')" accent="emerald" :disabled="disabled" />
     </div>
-    <FileUploaderPond ref="uploader" multiple :accepted-file-types="activeFilter?.mimeTypes ?? []"
-      :allowed-extensions="activeFilter?.extensions ?? []" :disabled="!activeFilter"
+    <FileUploaderPond ref="uploader" multiple :extensions="activeFilter.extensions" :disabled="disabled"
       @uploaded="fileUploaded" @removed="fileRemoved" @error="uploadFailed" />
     <div v-if="attachments.length" class="flex flex-wrap justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
       <span>{{ $t(':count lampiran siap disimpan', { count: attachments.length }) }}</span>
-      <button type="button" class="font-medium text-teal-700 hover:underline dark:text-teal-300" @click="clearFiles">{{ $t('Bersihkan Lampiran') }}</button>
+      <button type="button" :disabled="disabled" class="font-medium text-teal-700 hover:underline disabled:opacity-50 dark:text-teal-300" @click="clearFiles">{{ $t('Bersihkan Lampiran') }}</button>
     </div>
     <p v-if="error || uploadError" role="alert" class="text-xs text-rose-700 dark:text-rose-300">{{ error || uploadError }}</p>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { translateUi as t } from '../i18n'
 import FancySelect from './FancySelect.vue'
 import FileUploaderPond from './FileUploaderPond.vue'
-import { localizedAttachmentFilterOptions } from '../utils/attachmentFilters'
+import { allAttachmentTypes, localizedAttachmentFilterOptions } from '../utils/attachmentFilters'
 
-defineProps({ error: String })
+defineProps({ error: String, disabled: Boolean })
 const attachments = defineModel({ type: Array, required: true })
 const uploader = ref(null)
-const fileType = ref('')
+const fileType = ref(allAttachmentTypes)
 const uploadError = ref('')
-const activeFilter = computed(() => localizedAttachmentFilterOptions.value.find(option => option.value === fileType.value))
+const activeFilter = computed(() => localizedAttachmentFilterOptions.value.find(option => option.value === fileType.value)
+  ?? localizedAttachmentFilterOptions.value[0])
 
 function fileUploaded(payload) {
   uploadError.value = ''
@@ -56,10 +53,9 @@ function clearFiles() {
 }
 
 function reset() {
-  if (fileType.value) fileType.value = ''
-  else clearFiles()
+  fileType.value = allAttachmentTypes
+  clearFiles()
 }
 
-watch(fileType, clearFiles)
 defineExpose({ reset })
 </script>
