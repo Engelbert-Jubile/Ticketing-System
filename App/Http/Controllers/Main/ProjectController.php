@@ -990,7 +990,7 @@ class ProjectController extends Controller
                     'status_id' => $deliverableData['status_id'] ?? $projectStatusId,
                     'completed_at' => $this->parseDate($deliverableData['completed_at'] ?? null, true),
                     'verified_at' => $this->parseDate($deliverableData['verified_at'] ?? null, true),
-                    'verified_by' => $deliverableData['verified_by'] ?? null,
+                    'verified_by' => $deliverableData['verified_by'] ?? 'identified',
                     'verifier_user_id' => $deliverableData['verifier_user_id'] ?? null,
                     'due_date' => $this->parseDate($deliverableData['due_date'] ?? null),
                     'acceptance_criteria' => $deliverableData['acceptance_criteria'] ?? null,
