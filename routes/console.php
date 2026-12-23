@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\Ticket;
 use App\Services\ReminderService;
+use App\Services\TicketLifecycle;
+use App\Support\WorkflowStatus;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -15,8 +18,18 @@ foreach (array_keys(ReminderService::TICKET_SLOTS) as $slot) {
 Schedule::command('deadlines:notify')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('tickets:close-expired')->everyMinute()->withoutOverlapping();
 
-Artisan::command('tickets:close-expired', function (\App\Services\TicketLifecycle $lifecycle) {
-    $this->info('Tickets closed: '.$lifecycle->closeExpired());
+Artisan::command('tickets:close-expired {--ticket= : Only close an expired confirmation for this ticket number}', function (TicketLifecycle $lifecycle) {
+    $ticketNo = $this->option('ticket');
+    if ($this->input->hasParameterOption('--ticket') && blank($ticketNo)) {
+        $this->error('Provide a ticket number with --ticket.');
+
+        return 1;
+    }
+
+    $scope = $ticketNo === null ? null : WorkflowStatus::filterStatus(Ticket::query()->where('ticket_no', $ticketNo), WorkflowStatus::CONFIRMATION);
+    $this->info('Tickets closed: '.$lifecycle->closeExpired($scope));
+
+    return 0;
 })->purpose('Complete tickets after the deadline or confirmation window');
 
 Artisan::command('inspire', function () {

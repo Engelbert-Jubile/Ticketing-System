@@ -156,34 +156,36 @@ class TicketLifecycle
         ];
     }
 
-    public function closeExpired(?Builder $scope = null, bool $onlyUnworked = false): int
+    public function closeExpired(?Builder $scope = null, bool $onlyUnworkedOrConfirmation = false): int
     {
         $now = now()->startOfSecond();
+        $confirmationCutoff = $now->copy()->subHours(24);
         $closed = 0;
-        ($scope ?? Ticket::query())->select('id')
-            ->when($onlyUnworked, fn (Builder $query) => $query->whereNull('worked_on_at'))
+        $scope ??= Ticket::query();
+        (clone $scope)->select('id')
             ->where(fn ($query) => $query
                 ->whereNotIn('status', ['done', 'completed', 'complete', 'closed', 'cancelled', 'cancel', 'canc'])
                 ->orWhereNull('status'))
-            ->where(fn ($query) => $query
-                ->where('confirmation_at', '<=', $now->copy()->subHours(24))
-                ->orWhere('due_at', '<=', $now)
-                ->orWhere(fn ($legacy) => $legacy->whereNull('due_at')->where('due_date', '<=', $now->toDateString())))
-            ->chunkById(200, function ($tickets) use ($now, $onlyUnworked, &$closed): void {
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $confirmation) => WorkflowStatus::filterStatus($confirmation, WorkflowStatus::CONFIRMATION)
+                    ->where('confirmation_at', '<=', $confirmationCutoff))
+                ->orWhere(fn (Builder $overdue) => $overdue
+                    ->when($onlyUnworkedOrConfirmation, fn (Builder $query) => $query->whereNull('worked_on_at'))
+                    ->where(fn (Builder $deadline) => $deadline->where('due_at', '<=', $now)
+                        ->orWhere(fn (Builder $legacy) => $legacy->whereNull('due_at')->where('due_date', '<=', $now->toDateString())))))
+            ->chunkById(200, function ($tickets) use ($scope, $now, $onlyUnworkedOrConfirmation, &$closed): void {
                 foreach ($tickets as $candidate) {
-                    $transition = DB::transaction(function () use ($candidate, $now, $onlyUnworked): ?array {
-                        $ticket = Ticket::lockForUpdate()->find($candidate->id);
+                    $transition = DB::transaction(function () use ($scope, $candidate, $now, $onlyUnworkedOrConfirmation): ?array {
+                        $ticket = (clone $scope)->lockForUpdate()->find($candidate->id);
                         if (! $ticket || in_array($ticket->status, [WorkflowStatus::DONE, WorkflowStatus::CANCELLED], true)) {
                             return null;
                         }
                         $unworked = $ticket->hasNotStartedWork();
                         $closedWithoutWork = $unworked && $ticket->deadline()?->lt($now);
-                        if ($onlyUnworked && ! $closedWithoutWork) {
-                            return null;
-                        }
                         $closeAt = match (true) {
-                            $unworked => $closedWithoutWork ? $now : null,
                             $ticket->status === WorkflowStatus::CONFIRMATION => $ticket->confirmation_at?->copy()->addHours(24),
+                            $closedWithoutWork => $now,
+                            $unworked || $onlyUnworkedOrConfirmation => null,
                             default => $ticket->deadline()?->endOfDay()->setMicrosecond(0),
                         };
                         if (! $closeAt || $closeAt->gt($now)) {

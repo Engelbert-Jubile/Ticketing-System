@@ -852,15 +852,14 @@ class TicketController extends Controller
         $actor = $request->user();
 
         /** @var Builder $ticketsQuery */
-        $ticketsQuery = Ticket::query()
-            ->select(['id', 'ticket_no', 'title', 'description', 'status', 'updated_at', 'requester_id', 'agent_id', 'assigned_id'])
-            ->with('assignedUsers:id')
-            ->whereIn('status', $statusScope);
-
-        /** @var Builder $ticketsQuery */
-        $ticketsQuery = UnitVisibility::scopeTickets($ticketsQuery, $actor);
+        $ticketsQuery = UnitVisibility::scopeTickets(Ticket::query(), $actor);
+        $confirmationScope = WorkflowStatus::filterStatus(clone $ticketsQuery, WorkflowStatus::CONFIRMATION);
+        $this->lifecycle->closeExpired($confirmationScope, onlyUnworkedOrConfirmation: true);
 
         $tickets = $ticketsQuery
+            ->select(['id', 'ticket_no', 'title', 'description', 'status', 'updated_at', 'requester_id', 'agent_id', 'assigned_id'])
+            ->with('assignedUsers:id')
+            ->whereIn('status', $statusScope)
             ->latest('updated_at')
             ->limit(200)
             ->get()
@@ -997,7 +996,7 @@ class TicketController extends Controller
     {
         if (! $filters['deleted']) {
             $filters['normalized_status'] = null;
-            $this->lifecycle->closeExpired($this->buildTicketReportQuery($filters, false, $viewer)->reorder(), onlyUnworked: true);
+            $this->lifecycle->closeExpired($this->buildTicketReportQuery($filters, false, $viewer)->reorder(), onlyUnworkedOrConfirmation: true);
         }
     }
 
@@ -1237,8 +1236,9 @@ class TicketController extends Controller
 
     private function closeExpiredForDetail(Ticket $ticket): void
     {
-        if (! $ticket->trashed() && ! $ticket->closed_without_work && $ticket->isLockedForEditing()) {
-            $this->lifecycle->closeExpired(Ticket::query()->whereKey($ticket->id), onlyUnworked: true);
+        if (! $ticket->trashed() && ! $ticket->closed_without_work
+            && ($ticket->status === WorkflowStatus::CONFIRMATION || $ticket->isLockedForEditing())) {
+            $this->lifecycle->closeExpired(Ticket::query()->whereKey($ticket->id), onlyUnworkedOrConfirmation: true);
             $ticket->refresh();
         }
     }

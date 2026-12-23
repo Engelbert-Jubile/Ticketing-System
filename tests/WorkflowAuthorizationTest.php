@@ -1514,6 +1514,48 @@ test('automatic ticket completion sends a system notification once', function ()
         ->assertJsonPath('notifications.items.0.title', 'Ticket completed');
 });
 
+test('ticket pages close expired confirmations even without the scheduler', function (string $routeName) {
+    (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
+    (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
+    (require database_path('migrations/2026_11_30_000001_add_ticket_deadline_and_confirmation_history.php'))->up();
+
+    $requester = workflowUserWithRole('user');
+    $this->travelTo(now()->startOfSecond());
+    $ticket = Ticket::create([
+        'ticket_no' => 'TCK-CONFIRM-EXPIRED',
+        'title' => 'Awaiting requester confirmation',
+        'status' => 'confirmation',
+        'requester_id' => $requester->id,
+        'due_at' => now()->subHour(),
+    ]);
+    $closeAt = $ticket->confirmation_at->copy()->addHours(24);
+    $params = ['locale' => 'en'];
+    if ($routeName === 'tickets.report.detail.view') {
+        $params['ticket'] = $ticket->ticket_no;
+    }
+
+    $this->travelTo($closeAt->copy()->subSecond());
+    $this->actingAs($requester)->get(route($routeName, $params), workflowInertiaHeaders())->assertOk();
+    expect($ticket->fresh()->status)->toBe('confirmation');
+
+    $this->travelTo($closeAt);
+    $this->get(route($routeName, $params), workflowInertiaHeaders())->assertOk();
+    $ticket->refresh();
+    expect($ticket->status)->toBe('done')->and($ticket->completed_at->eq($closeAt))->toBeTrue();
+})->with(['tickets.on-progress', 'tickets.report', 'tickets.report.detail.view']);
+
+test('targeted ticket expiration closes only the requested confirmation', function () {
+    $ticket = Ticket::create(['ticket_no' => 'TCK-CONFIRM-TARGET', 'title' => 'Target', 'status' => 'confirmation']);
+    $other = Ticket::create(['ticket_no' => 'TCK-CONFIRM-OTHER', 'title' => 'Other', 'status' => 'confirmation']);
+
+    $this->travel(23)->hours();
+    $this->artisan('tickets:close-expired', ['--ticket' => $ticket->ticket_no])->expectsOutput('Tickets closed: 0')->assertSuccessful();
+    $this->travel(1)->hour();
+    $this->artisan('tickets:close-expired', ['--ticket' => $ticket->ticket_no])->expectsOutput('Tickets closed: 1')->assertSuccessful();
+
+    expect($ticket->fresh()->status)->toBe('done')->and($other->fresh()->status)->toBe('confirmation');
+});
+
 test('admin manages stages safely while users remain forbidden', function () {
     $admin = workflowUserWithRole('admin');
     $user = workflowUserWithRole('user');
