@@ -5,7 +5,7 @@
 
   <div class="welcome-page">
     <header class="welcome-header">
-      <a class="welcome-brand" :href="resolveRoute('welcome')">
+      <a class="welcome-brand" :href="resolveRoute('home')">
         <BrandLogo />
       </a>
       <p>{{ page.props.branding.tagline }}</p>

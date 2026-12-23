@@ -483,6 +483,8 @@ input.welcome-field::-ms-clear {
         --welcome-modules-column: 2;
         --welcome-flow-offset: calc(100% - var(--welcome-module-width));
         --welcome-flow-radius: var(--welcome-flow-right-radius);
+        --welcome-flow-from-offset: 0%;
+        --welcome-flow-from-radius: var(--welcome-flow-left-radius);
         --welcome-form-snapshot: welcome-form-left;
         --welcome-modules-snapshot: welcome-modules-right;
         position: relative;
@@ -516,6 +518,8 @@ input.welcome-field::-ms-clear {
         --welcome-modules-column: 1;
         --welcome-flow-offset: 0%;
         --welcome-flow-radius: var(--welcome-flow-left-radius);
+        --welcome-flow-from-offset: calc(100% - var(--welcome-module-width));
+        --welcome-flow-from-radius: var(--welcome-flow-right-radius);
         --welcome-form-snapshot: welcome-form-right;
         --welcome-modules-snapshot: welcome-modules-left;
         grid-template-columns: var(--welcome-module-width) minmax(0, 1fr);
@@ -721,22 +725,24 @@ input.welcome-field::-ms-clear {
         transition: inset-inline-start var(--welcome-flow-duration) var(--welcome-flow-ease), border-radius var(--welcome-flow-duration) var(--welcome-flow-ease);
     }
 
-    :root[data-welcome-swap] .welcome-panel :is(.welcome-sign-in, .welcome-auth-form, .welcome-modules) {
+    :root[data-welcome-entry] .welcome-panel-flow {
+        --flow-start: var(--welcome-flow-from-radius);
+        --flow-end: var(--welcome-flow-radius);
+        animation: welcome-flow-enter var(--welcome-flow-duration) var(--welcome-flow-ease) backwards,
+            welcome-flow-across var(--welcome-flow-duration) var(--welcome-flow-ease) backwards;
+    }
+
+    :root:is([data-welcome-swap], [data-welcome-entry]) .welcome-panel--flow :is(.welcome-sign-in, .welcome-auth-form, .welcome-modules) {
         transition: opacity 270ms ease-out 460ms, transform 270ms var(--ease-smooth) 460ms;
     }
 
     @starting-style {
-        :root[data-welcome-swap][data-welcome-panel-side='right'] .welcome-panel-flow {
-            inset-inline-start: 0;
-            border-radius: var(--welcome-flow-left-radius);
+        :root[data-welcome-swap] .welcome-panel-flow {
+            inset-inline-start: var(--welcome-flow-from-offset);
+            border-radius: var(--welcome-flow-from-radius);
         }
 
-        :root[data-welcome-swap][data-welcome-panel-side='left'] .welcome-panel-flow {
-            inset-inline-start: calc(100% - var(--welcome-module-width));
-            border-radius: var(--welcome-flow-right-radius);
-        }
-
-        :root[data-welcome-swap] .welcome-panel :is(.welcome-sign-in, .welcome-auth-form, .welcome-modules) {
+        :root:is([data-welcome-swap], [data-welcome-entry]) .welcome-panel--flow :is(.welcome-sign-in, .welcome-auth-form, .welcome-modules) {
             opacity: 0;
             transform: translateY(.35rem);
         }
@@ -799,6 +805,10 @@ input.welcome-field::-ms-clear {
         animation: public-auth-content-in 270ms var(--ease-smooth) 460ms both;
         mix-blend-mode: normal;
     }
+}
+
+@keyframes welcome-flow-enter {
+    from { inset-inline-start: var(--welcome-flow-from-offset); }
 }
 
 @keyframes welcome-flow-across {

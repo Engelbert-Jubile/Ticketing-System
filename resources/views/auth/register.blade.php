@@ -3,7 +3,7 @@ $recaptcha = app(\App\Services\Security\RecaptchaVerifier::class);
 $unitGroups = $unitGroups ?? \App\Support\UserUnitOptions::groups();
 $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 $currentLocale = app()->getLocale();
-$welcomeUrl = route('welcome', ['locale' => $currentLocale]);
+$welcomeUrl = route('home', ['locale' => request()->route('locale') ?? $currentLocale]);
 $selectedUnit = old('unit');
 $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
     ? \Illuminate\Support\Str::upper($selectedUnit)

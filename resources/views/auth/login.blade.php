@@ -2,7 +2,7 @@
 $recaptcha = app(\App\Services\Security\RecaptchaVerifier::class);
 $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 $currentLocale = app()->getLocale();
-$welcomeUrl = route('welcome', ['locale' => $currentLocale]);
+$welcomeUrl = route('home', ['locale' => request()->route('locale') ?? $currentLocale]);
 $credentialsFailed = session('login_credentials_failed');
 @endphp
 <!DOCTYPE html>

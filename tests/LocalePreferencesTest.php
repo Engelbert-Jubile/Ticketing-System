@@ -47,8 +47,10 @@ test('public pages follow the global language including form and script labels',
     localeDefault($locale);
     $this->withoutVite();
     $english = $locale === 'en';
+    $this->get('/'.$locale.'/welcome?from=bookmark')->assertRedirect('/'.$locale.'?from=bookmark');
     foreach (['welcome', 'login', 'register'] as $page) {
-        $response = $this->get('/'.$locale.'/'.$page)->assertOk()
+        $path = '/'.$locale.($page === 'welcome' ? '' : '/'.$page);
+        $response = $this->get($path)->assertOk()
             ->assertSee('lang="'.$locale.'"', false);
         $response->assertSee($page === 'register'
             ? ($english ? 'Create a new account' : 'Daftar Akun Baru')
@@ -61,7 +63,7 @@ test('public pages follow the global language including form and script labels',
         }
         if ($page !== 'welcome') {
             $response->assertSee($english ? 'Show password' : 'Tampilkan password')
-                ->assertSee(route('welcome', ['locale' => $locale]), false);
+                ->assertSee('href="'.route('home', ['locale' => $locale]).'"', false);
         }
         if ($page === 'login') {
             $response->assertSee($english ? 'Signing in, please wait...' : 'Sedang masuk, mohon tunggu...')

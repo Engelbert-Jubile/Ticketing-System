@@ -74,8 +74,8 @@ Route::get('/', function (Request $request) use ($publicWelcomeProps) {
         : view('welcome', $publicWelcomeProps());
 })->name('home');
 
-Route::get('/welcome', function () use ($publicWelcomeProps) {
-    return view('welcome', $publicWelcomeProps());
+Route::get('/welcome', function (Request $request) {
+    return redirect()->route('home', ['locale' => $request->route('locale')] + $request->query());
 })->name('welcome');
 
 Route::get('/maintenance', function (Request $request) {
@@ -83,7 +83,7 @@ Route::get('/maintenance', function (Request $request) {
 
     return $maintenance['enabled']
         ? response()->view('errors.maintenance', compact('maintenance'), 503, ['Retry-After' => '60'])
-        : redirect()->route($request->user() ? 'portal' : 'welcome', ['locale' => $request->route('locale')]);
+        : redirect()->route($request->user() ? 'portal' : 'home', ['locale' => $request->route('locale')]);
 })->name('maintenance.status');
 
 Route::post('/dashboard/settings/impersonate/stop', [SettingsController::class, 'stopImpersonate'])

@@ -1,4 +1,4 @@
-@if (request()->routeIs('home', 'welcome', 'login', 'register'))
+@if (request()->routeIs('home', 'login', 'register'))
   <script nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
     (() => {
       const root = document.documentElement;
@@ -7,22 +7,34 @@
       const defaultSide = @json(request()->routeIs('login') ? 'left' : 'right');
       const entrySide = history.state?.welcomePanelSide;
       let side = entrySide === 'left' || entrySide === 'right' ? entrySide : defaultSide;
+      let firstEntry = !entrySide;
 
       try {
         const current = JSON.parse(sessionStorage.getItem(currentKey));
-        if (!entrySide && current?.path === location.pathname) {
-          side = current.side === 'left' ? 'left' : 'right';
+        if (current?.path === location.pathname) {
+          firstEntry = false;
+          if (!entrySide) side = current.side === 'left' ? 'left' : 'right';
         }
         const pending = JSON.parse(sessionStorage.getItem(key));
         sessionStorage.removeItem(key);
         if (pending?.path === location.pathname && pending.until > Date.now()) {
           side = pending.side === 'left' ? 'left' : 'right';
           root.dataset.welcomeSwap = '';
+          firstEntry = false;
         }
         sessionStorage.setItem(currentKey, JSON.stringify({ path: location.pathname, side }));
       } catch (_) {}
 
       root.dataset.welcomePanelSide = side;
+      if (firstEntry) {
+        root.dataset.welcomeEntry = '';
+        window.addEventListener('pagereveal', event => {
+          if (event.viewTransition) delete root.dataset.welcomeEntry;
+        });
+        window.addEventListener('pageshow', event => {
+          if (event.persisted) delete root.dataset.welcomeEntry;
+        });
+      }
       try { history.replaceState({ ...history.state, welcomePanelSide: side }, ''); } catch (_) {}
 
       document.addEventListener('click', event => {
