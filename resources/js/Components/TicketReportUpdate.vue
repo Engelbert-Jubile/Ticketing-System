@@ -18,13 +18,11 @@
           <p class="text-sm text-slate-600 dark:text-slate-300">
             {{ $t('Nilai saat ini') }} <strong class="ml-1 text-slate-900 dark:text-slate-100">{{ currentValue }}</strong>
           </p>
-          <label v-if="options.length" class="block text-sm font-semibold">
-            {{ $t(fields[selection.field].label) }}
-            <select v-model="value" required autofocus :disabled="form.processing" class="ticket-update-input">
-              <option value="" disabled>{{ $t('Pilih opsi') }}</option>
-              <option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option>
-            </select>
-          </label>
+          <div v-if="options.length" class="space-y-1.5">
+            <p class="text-sm font-semibold">{{ $t(fields[selection.field].label) }}</p>
+            <FancySelect v-model="value" :options="options" :aria-label="$t(fields[selection.field].label)"
+              :disabled="form.processing" autofocus inline-panel />
+          </div>
 
           <TicketConfirmationFields v-if="selection.field === 'status' && value" v-model:note="note" v-model:evidence="form.evidence"
             :confirmation="isConfirmation" :errors="form.errors" :disabled="form.processing"
@@ -61,6 +59,7 @@
 <script setup>
 import { useForm } from '@inertiajs/vue3'
 import { computed, nextTick, ref } from 'vue'
+import FancySelect from './FancySelect.vue'
 import TicketConfirmationFields from './TicketConfirmationFields.vue'
 
 const props = defineProps({

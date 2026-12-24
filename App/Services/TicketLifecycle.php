@@ -49,6 +49,10 @@ class TicketLifecycle
             throw ValidationException::withMessages(['status' => __('Tiket sudah selesai.')]);
         }
 
+        if (! WorkflowStatus::canTransition($ticket->status, $status)) {
+            throw ValidationException::withMessages(['status' => __('Transisi status tidak valid.')]);
+        }
+
         if (! $rejecting && ! $ticket->canUserSetStatus($actor, $status)) {
             throw ValidationException::withMessages(['status' => __('Anda tidak memiliki izin untuk mengubah status tiket ini.')]);
         }

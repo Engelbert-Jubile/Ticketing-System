@@ -8,6 +8,7 @@
       :aria-expanded="open"
       :aria-controls="listboxId"
       :aria-activedescendant="open && activeIndex >= 0 ? optionId(activeIndex) : undefined"
+      :autofocus="autofocus"
       class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-400 focus:outline-none focus:ring-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
       :class="[open ? openButtonClass : '', accentButtonFocus]"
       :disabled="disabled"
@@ -34,8 +35,8 @@
         v-if="open"
         :id="listboxId"
         role="listbox"
-        class="absolute left-0 right-0 z-[9999] w-full overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-2 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
-        :class="[panelClass, openUp ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-2 origin-top']"
+        class="w-full overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900"
+        :class="[panelClass, inlinePanel ? 'mt-2 origin-top shadow-sm' : floatingPanelClass]"
         :style="{ maxHeight: panelMaxHeight + 'px' }"
       >
         <button
@@ -48,7 +49,9 @@
           :class="optionClasses(option, index)"
           :aria-selected="String(option.value) === String(modelValue)"
           :disabled="option.disabled"
+          tabindex="-1"
           @mouseenter="autoHighlight && (activeIndex = index)"
+          @mousedown.prevent
           @click="select(option)"
         >
           <span class="truncate">{{ option.label }}</span>
@@ -72,6 +75,8 @@ const props = defineProps({
   ariaLabel: { type: String, default: () => uiText("Pilih opsi") },
   clearOnReselect: { type: Boolean, default: false },
   autoHighlight: { type: Boolean, default: true },
+  autofocus: Boolean,
+  inlinePanel: Boolean,
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -126,6 +131,10 @@ const openButtonClass = computed(() => `${accentConfig.value.border} ${accentCon
 const accentButtonFocus = computed(() => accentConfig.value.focus);
 const iconOpenClass = computed(() => accentConfig.value.icon);
 const panelClass = computed(() => `${accentConfig.value.border} ${accentConfig.value.borderDark}`);
+const floatingPanelClass = computed(() => [
+  'absolute inset-x-0 z-[9999] shadow-2xl',
+  openUp.value ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-2 origin-top',
+]);
 
 const selectedLabel = computed(() => {
   const current = props.options.find(option => String(option.value) === String(props.modelValue));
@@ -189,7 +198,9 @@ function moveActive(step) {
 
 function handleKeydown(event) {
   if (event.key === 'Escape') {
+    if (!open.value) return;
     event.preventDefault();
+    event.stopPropagation();
     close();
     return;
   }
@@ -221,7 +232,7 @@ function handleKeydown(event) {
 }
 
 function updatePlacement() {
-  if (!open.value || !wrapperRef.value) return;
+  if (props.inlinePanel || !open.value || !wrapperRef.value) return;
   const rect = wrapperRef.value.getBoundingClientRect();
   const desiredHeight = Math.min(240, props.options.length * 42 + 16);
   const below = window.innerHeight - rect.bottom;

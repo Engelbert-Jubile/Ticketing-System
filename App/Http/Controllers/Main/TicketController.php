@@ -192,32 +192,20 @@ class TicketController extends Controller
 
     private function allowedTicketStatuses(?User $viewer, ?Ticket $ticket = null): array
     {
-        if (! $viewer || $ticket?->status === WorkflowStatus::DONE) {
+        if (! $viewer) {
             return [];
-        }
-
-        if ($this->userHasStatusOverride($viewer)) {
-            return WorkflowStatus::all();
         }
 
         if (! $ticket) {
-            return [];
+            return $this->userHasStatusOverride($viewer) ? WorkflowStatus::all() : [];
         }
 
-        $ticket->loadMissing('assignedUsers', 'requester', 'agent', 'assignee');
+        $ticket->loadMissing('assignedUsers');
 
-        $isAgent = $ticket->isAgent($viewer);
-        $isRequester = $ticket->isRequester($viewer);
-
-        $allowed = [];
-        if ($isAgent) {
-            $allowed = array_merge($allowed, WorkflowStatus::agentAllowed());
-        }
-        if ($isRequester) {
-            $allowed = array_merge($allowed, WorkflowStatus::requesterAllowed());
-        }
-
-        return array_values(array_unique(array_map([WorkflowStatus::class, 'normalize'], $allowed)));
+        return array_values(array_filter(
+            WorkflowStatus::allowedTransitions($ticket->status),
+            fn (string $status) => $ticket->canUserSetStatus($viewer, $status),
+        ));
     }
 
     private function formatUserOptions($users): array
@@ -1140,7 +1128,7 @@ class TicketController extends Controller
             'due_display' => $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
             'due_date' => $ticket->deadline()?->toDateString(),
             'editable' => [
-                'statuses' => $canEdit ? array_values(array_diff($this->allowedTicketStatuses($viewer, $ticket), [$status])) : [],
+                'statuses' => $canEdit ? $this->allowedTicketStatuses($viewer, $ticket) : [],
                 'priority' => $canEdit && $status !== WorkflowStatus::DONE && $this->lifecycle->canEditPriority($ticket, $viewer),
                 'deadline' => $canEdit && $this->lifecycle->canEditDeadline($ticket, $viewer),
             ],
@@ -1428,13 +1416,14 @@ class TicketController extends Controller
         $statusLabel = WorkflowStatus::label($status);
         $normalizedOrigin = $this->normalizeInternalUrl($origin);
 
+        $allowedStatuses = $actor ? $this->allowedTicketStatuses($actor, $ticket) : [];
         $statusActions = collect([
             WorkflowStatus::IN_PROGRESS,
             WorkflowStatus::CONFIRMATION,
             WorkflowStatus::REVISION,
             WorkflowStatus::DONE,
             WorkflowStatus::NEW,
-        ])->filter(fn (string $candidate) => $actor && $ticket->canUserSetStatus($actor, $candidate))
+        ])->intersect($allowedStatuses)
             ->map(fn (string $candidate) => [
                 'value' => $candidate,
                 'label' => WorkflowStatus::label($candidate),
