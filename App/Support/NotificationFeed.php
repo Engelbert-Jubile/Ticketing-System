@@ -99,7 +99,7 @@ final class NotificationFeed
                 'open_label' => __('notifications.open.'.($showReport ? $type.'_report' : $type)),
                 'url' => match (true) {
                     $showReport => route($type.'s.report', ['locale' => $locale], false),
-                    $notification->type === 'ticket.mention' && $id => route('tickets.edit', ['locale' => $locale, 'ticket' => $id, 'collaboration' => 1], false),
+                    $notification->type === 'ticket.mention' && $id => route('tickets.report', ['locale' => $locale, 'collaboration' => $id], false),
                     $type === 'ticket' && $id => route('tickets.show', ['locale' => $locale, 'ticket' => $id], false),
                     $type === 'task' && $slug => route('tasks.show', ['locale' => $locale, 'taskSlug' => $slug], false),
                     $type === 'project' && $slug => route('projects.show', ['locale' => $locale, 'project' => $slug], false),

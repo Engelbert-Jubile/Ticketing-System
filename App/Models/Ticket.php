@@ -257,6 +257,11 @@ class Ticket extends Model
         return $this->hasMany(TicketDeadlineChange::class);
     }
 
+    public function priorityChanges(): HasMany
+    {
+        return $this->hasMany(TicketPriorityChange::class);
+    }
+
     public function attachments(): MorphMany
     {
         return $this->morphMany(Attachment::class, 'attachable');
@@ -365,7 +370,7 @@ class Ticket extends Model
 
     public function canUserSetStatus(User $user, string $status): bool
     {
-        if (! $this->canBeEditedBy($user)) {
+        if ($this->status === WorkflowStatus::DONE || ! $this->canBeEditedBy($user)) {
             return false;
         }
 

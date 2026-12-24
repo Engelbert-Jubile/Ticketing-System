@@ -1,6 +1,6 @@
 <template>
-  <div class="mx-auto max-w-5xl space-y-6 px-4 py-6 lg:px-6">
-
+  <div class="ticket-detail mx-auto max-w-5xl space-y-6 px-4 py-6 lg:px-6">
+    <Head :title="ticket.title" />
     <MenuPageHeader icon="confirmation_number" :title="ticket.title" :description="`${$t('Ticket No:')} ${ticket.ticket_no ?? '—'}`">
       <template #summary>
         <a href="#ticket-review" class="mt-2 inline-flex items-center gap-1.5 text-sm font-medium !text-white hover:underline">
@@ -10,19 +10,10 @@
       </template>
       <div class="flex flex-col items-start gap-3 md:items-end">
         <div class="flex flex-wrap gap-2">
-          <Link v-if="ticket.links?.edit" :href="ticket.links.edit" class="menu-page-action">
-            <span class="material-icons text-base" aria-hidden="true">edit</span>
-            {{ $t('Edit Tiket') }}
-          </Link>
-          <Link v-else-if="ticket.deletion" :href="ticket.links.index" class="menu-page-action">
+          <Link :href="meta.backUrl || ticket.links.index" class="menu-page-action">
             <span class="material-icons text-base" aria-hidden="true">arrow_back</span>
-            {{ $t('Tiket Dihapus') }}
+            {{ $t(ticket.deletion ? 'Tiket Dihapus' : 'Kembali ke Laporan Tiket') }}
           </Link>
-          <button type="button" class="menu-page-action" aria-controls="ticket-collaboration"
-            :aria-expanded="collaboration?.isOpen ?? false" @click="collaboration?.toggleDrawer($event)">
-            <span class="material-icons text-base" aria-hidden="true">forum</span>
-            {{ $t('Aktivitas dan kolaborasi') }}
-          </button>
           <a v-if="ticket.links?.pdf" :href="ticket.links.pdf" target="_blank" rel="noopener" class="menu-page-action">
             <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>
             {{ $t('Unduh PDF') }}
@@ -30,7 +21,7 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <StatusPill :status="ticket.status" :label="ticket.status_label" size="sm" />
-          <StatusPill :status="ticket.priority" :label="ticket.priority ?? $t(&quot;Priority&quot;)" variant="priority" size="sm" />
+          <StatusPill v-if="ticket.priority" :status="ticket.priority" :label="$t(formatStatusLabel(ticket.priority))" variant="priority" size="sm" />
         </div>
       </div>
     </MenuPageHeader>
@@ -47,9 +38,6 @@
         <div>
           <dt class="font-semibold text-slate-500 dark:text-slate-400">{{ $t("Deadline") }}</dt>
           <dd>{{ formatDate(ticket.timeline?.due_at, true) }}</dd>
-          <dd v-if="meta.canEditDeadline">
-            <a :href="`${ticket.links.edit}#ticket-deadline`" class="text-xs text-blue-600 hover:underline dark:text-blue-400">{{ $t('Ubah deadline') }}</a>
-          </dd>
         </div>
         <div>
           <dt class="font-semibold text-slate-500 dark:text-slate-400">{{ $t("Mulai dikerjakan") }}</dt>
@@ -100,6 +88,10 @@
             <dt class="font-medium text-slate-500 dark:text-slate-400">{{ $t("Requester") }}</dt>
             <dd>{{ ticket.requester?.name ?? '—' }}</dd>
           </div>
+          <div v-if="ticket.agent">
+            <dt class="font-medium text-slate-500 dark:text-slate-400">{{ $t('Agent') }}</dt>
+            <dd>{{ ticket.agent.name }} <span class="break-all text-xs text-slate-400">{{ ticket.agent.email }}</span></dd>
+          </div>
           <div>
             <dt class="font-medium text-slate-500 dark:text-slate-400">{{ $t("Assigned Users") }}</dt>
             <dd>
@@ -149,22 +141,20 @@
         </li>
       </ul>
     </article>
-    <TicketProgressHistory :confirmations="ticket.confirmations" :deadline-changes="ticket.deadline_changes" />
+    <TicketProgressHistory :status-changes="ticket.status_changes" :deadline-changes="ticket.deadline_changes"
+      :priority-changes="ticket.priority_changes" :time-zone="meta.timeZone" />
 
     <TicketFeedback :key="ticket.id" :ticket-id="ticket.id" />
-    <TicketCollaboration ref="collaboration" :key="'collaboration-' + ticket.id" :ticket-id="ticket.id" :ticket-number="ticket.ticket_no"
-      :edit-url="ticket.links?.edit ? meta.collaborationUrl : undefined" />
   </div>
 </template>
 
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue'
-import { Link } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { Head, Link } from '@inertiajs/vue3'
 import { translateUi as uiText, uiLocale } from '../../i18n'
+import { formatStatusLabel } from '../../utils/statusTheme'
 
 import StatusPill from '@/Components/StatusPill.vue';
-import TicketCollaboration from '@/Components/TicketCollaboration.vue';
 import TicketFeedback from '@/Components/TicketFeedback.vue';
 import TicketProgressHistory from '@/Components/TicketProgressHistory.vue';
 
@@ -173,7 +163,6 @@ const props = defineProps({
   ticket: { type: Object, required: true },
   meta: { type: Object, default: () => ({}) },
 });
-const collaboration = ref(null);
 
 function formatDate(value, withTime = false) {
   if (!value) return '—';
@@ -182,7 +171,7 @@ function formatDate(value, withTime = false) {
   const options = withTime
     ? { dateStyle: 'medium', timeStyle: 'short' }
     : { dateStyle: 'medium' };
-  return new Intl.DateTimeFormat(uiLocale.value, options).format(date);
+  return new Intl.DateTimeFormat(uiLocale.value, { ...options, timeZone: props.meta.timeZone }).format(date);
 }
 
 function formatSla(value) {
@@ -197,3 +186,15 @@ function formatSize(size) {
   return `${mb.toFixed(1)} MB`;
 }
 </script>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .ticket-detail {
+    animation: ticket-detail-in 220ms ease-out both;
+  }
+  @keyframes ticket-detail-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+</style>

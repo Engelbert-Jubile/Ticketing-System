@@ -7,6 +7,7 @@ use App\Models\TicketFeedback;
 use App\Models\User;
 use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
+use App\Support\WorkflowStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -43,7 +44,8 @@ class TicketCollaborationController extends Controller
                 return $message;
             });
         $participants = $this->participants($ticket);
-        $recipients = $ticket->trashed() ? collect() : $this->otherParticipants($ticket, $viewer, $participants);
+        $readOnly = $ticket->trashed() || $ticket->status === WorkflowStatus::DONE;
+        $recipients = $readOnly ? collect() : $this->otherParticipants($ticket, $viewer, $participants);
         $canReadInternal = fn (User $user) => $internal && $this->canReceiveInternal($ticket, $user);
 
         return response()->json([
@@ -58,7 +60,8 @@ class TicketCollaborationController extends Controller
             'mention_all' => ['public' => $recipients->isNotEmpty(), 'internal' => $recipients->contains($canReadInternal)],
             'mention_handles' => $participants->pluck('username')->filter(fn ($username) => filled($username))->values(),
             'can_internal' => $internal,
-            'read_only' => $ticket->trashed(),
+            'read_only' => $readOnly,
+            'status' => $ticket->status,
             ...($section === 'chat' ? [] : $this->feedbackState($ticket, $viewer)),
         ]);
     }
@@ -71,6 +74,7 @@ class TicketCollaborationController extends Controller
         DB::transaction(function () use ($data, $request, $ticket, $actor, $locale) {
             $ticket = Ticket::lockForUpdate()->findOrFail($ticket->id);
             UnitVisibility::ensureTicketAccess($actor, $ticket);
+            abort_if($ticket->status === WorkflowStatus::DONE, 403, __('Tiket sudah selesai.'));
             abort_if($data['internal'] && ! $ticket->canReadInternalMessages($actor), 403);
             $attributes = $data + ['ticket_id' => $ticket->id, 'user_id' => $actor->id, 'created_at' => now(), 'updated_at' => now()];
             $id = DB::table('ticket_messages')->insertGetId($attributes);
@@ -91,7 +95,7 @@ class TicketCollaborationController extends Controller
                 $user->notifications()->create(['id' => (string) Str::uuid(), 'type' => 'ticket.mention', 'data' => [
                     'title' => 'Anda disebut di ticket '.$ticket->ticket_no,
                     'message' => 'Ada pesan baru yang membutuhkan perhatian Anda.',
-                    'url' => route('tickets.edit', ['locale' => $locale, 'ticket' => $ticket->id, 'collaboration' => 1]), 'icon' => 'alternate_email',
+                    'url' => route('tickets.report', ['locale' => $locale, 'collaboration' => $ticket->id]), 'icon' => 'alternate_email',
                     'subject_type' => 'ticket',
                     'subject_id' => $ticket->id,
                     'subject_reference' => $ticket->ticket_no,
@@ -153,6 +157,9 @@ class TicketCollaborationController extends Controller
         $data = $request->validate(['id' => ['nullable', 'integer'], 'title' => ['required_without:id', 'string', 'max:255'], 'done' => ['sometimes', 'boolean']]);
         DB::transaction(function () use ($data, $request, $ticket) {
             $ticket = Ticket::lockForUpdate()->findOrFail($ticket->id);
+            UnitVisibility::ensureTicketAccess($request->user(), $ticket);
+            abort_unless($ticket->canReadInternalMessages($request->user()), 403);
+            abort_if($ticket->status === WorkflowStatus::DONE, 403, __('Tiket sudah selesai.'));
             $items = DB::table('ticket_checklist_items')->where('ticket_id', $ticket->id);
             if (! empty($data['id'])) {
                 $item = $items->where('id', $data['id']);

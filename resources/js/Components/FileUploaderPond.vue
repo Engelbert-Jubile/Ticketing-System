@@ -15,6 +15,8 @@ const props = defineProps({
   processUrl: { type: String, default: '' },
   revertUrl: { type: String, default: '' },
   multiple: { type: Boolean, default: false },
+  maxFiles: { type: Number, default: null },
+  requireSuccessfulUploads: Boolean,
   extensions: { type: Array, default: () => defaultAttachmentExtensions },
   meta: {
     type: Object,
@@ -127,7 +129,7 @@ onMounted(async () => {
     ...labelOptions[uiLocale.value],
     name: 'file',
     allowMultiple: props.multiple,
-    maxFiles: props.multiple ? null : 1,
+    maxFiles: props.multiple ? props.maxFiles : 1,
     maxFileSize: 10 * 1024 * 1024,
     fileSizeBase: 1024,
     acceptedFileTypes: acceptedFileTypes.value,
@@ -185,15 +187,20 @@ onMounted(async () => {
 
   pondInstance.on('removefile', (_, file) => {
     const serverId = file?.serverId || file?.source;
-    if (serverId) {
+    if (typeof serverId === 'string') {
       emit('removed', serverId);
+    } else if (props.requireSuccessfulUploads) {
+      emit('removed', null);
     }
   });
 
-  const { INIT, IDLE, LOADING, PROCESSING, PROCESSING_QUEUED } = pondModule.FileStatus;
+  const { INIT, IDLE, LOADING, PROCESSING, PROCESSING_QUEUED, PROCESSING_COMPLETE } = pondModule.FileStatus;
   const pendingStatuses = new Set([INIT, IDLE, LOADING, PROCESSING, PROCESSING_QUEUED]);
   guardSubmit = event => {
-    if (!pondInstance.getFiles().some(file => pendingStatuses.has(file.status))) return;
+    const hasUnfinishedFile = pondInstance.getFiles().some(file => props.requireSuccessfulUploads
+      ? file.status !== PROCESSING_COMPLETE
+      : pendingStatuses.has(file.status));
+    if (!hasUnfinishedFile) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     emit('error', translateUi('Selesaikan atau hapus unggahan yang belum selesai sebelum menyimpan.'));

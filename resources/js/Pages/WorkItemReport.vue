@@ -3,6 +3,11 @@
     <Head :title="heading" />
     <MenuPageHeader :workspace="kind" :icon="archived ? 'delete_outline' : 'bar_chart'" :title="heading">
       <div class="flex flex-wrap items-center gap-2">
+        <button v-if="kind === 'ticket'" type="button" class="menu-page-action" aria-controls="ticket-collaboration"
+          :aria-expanded="collaboration?.isOpen ?? false" @click="collaboration?.toggleDrawer($event)">
+          <span class="material-icons" aria-hidden="true">forum</span>
+          {{ $t('Aktivitas dan kolaborasi') }}
+        </button>
         <Link v-if="reportLinks?.toggleArchive" :href="reportLinks.toggleArchive"
           class="menu-page-action">
           <span class="material-icons" aria-hidden="true">{{ archived ? 'arrow_back' : 'delete_outline' }}</span>
@@ -60,16 +65,42 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-            <tr v-for="item in items.data" :key="item.id">
+            <tr v-for="item in items.data" :key="item.id" :class="{ 'report-row-active': collaboration?.isOpen && discussion?.id === item.id }"
+              class="transition-colors">
               <td class="whitespace-nowrap px-4 py-3 text-xs">
                 <span class="font-mono">{{ item[kind + '_no'] || '—' }}</span>
                 <span v-if="kind === 'ticket' && legacyTicketNumber.test(item.ticket_no)"
                   class="mt-1 block text-slate-500 dark:text-slate-400">{{ $t('Legacy ticket number') }}</span>
               </td>
               <td class="min-w-40 px-4 py-3 font-semibold"><Link class="hover:underline" :href="item.links.show">{{ item.title }}</Link></td>
-              <td class="whitespace-nowrap px-4 py-3"><StatusPill :status="item.status" :label="item.status_label" size="sm" /></td>
-              <td v-if="kind !== 'project'" class="px-4 py-3 capitalize">{{ item.priority ? $t(formatStatusLabel(item.priority)) : '—' }}</td>
-              <td class="whitespace-nowrap px-4 py-3">{{ item.due_display || '—' }}</td>
+              <td class="whitespace-nowrap px-4 py-3">
+                <button v-if="kind === 'ticket' && item.editable?.statuses.length" type="button"
+                  class="report-field" :aria-label="$t('Ubah status') + ' · ' + item.ticket_no" aria-haspopup="dialog"
+                  @click="updateDialog?.open(item, 'status')">
+                  <StatusPill :status="item.status" :label="item.status_label" size="sm" />
+                  <span class="material-icons" aria-hidden="true">expand_more</span>
+                </button>
+                <StatusPill v-else :status="item.status" :label="item.status_label" size="sm" />
+              </td>
+              <td v-if="kind !== 'project'" class="whitespace-nowrap px-4 py-3">
+                <button v-if="kind === 'ticket' && item.editable?.priority" type="button"
+                  class="report-field" :aria-label="$t('Ubah prioritas') + ' · ' + item.ticket_no" aria-haspopup="dialog"
+                  @click="updateDialog?.open(item, 'priority')">
+                  <StatusPill :status="item.priority" :label="item.priority ? $t(formatStatusLabel(item.priority)) : '—'" variant="priority" size="sm" />
+                  <span class="material-icons" aria-hidden="true">expand_more</span>
+                </button>
+                <StatusPill v-else-if="kind === 'ticket' && item.priority" :status="item.priority" :label="$t(formatStatusLabel(item.priority))" variant="priority" size="sm" />
+                <span v-else class="capitalize">{{ item.priority ? $t(formatStatusLabel(item.priority)) : '—' }}</span>
+              </td>
+              <td class="whitespace-nowrap px-4 py-3">
+                <button v-if="kind === 'ticket' && item.editable?.deadline" type="button"
+                  class="report-field" :aria-label="$t('Ubah deadline') + ' · ' + item.ticket_no" aria-haspopup="dialog"
+                  @click="updateDialog?.open(item, 'due_at')">
+                  {{ item.due_display || '—' }}
+                  <span class="material-icons" aria-hidden="true">expand_more</span>
+                </button>
+                <template v-else>{{ item.due_display || '—' }}</template>
+              </td>
               <template v-if="kind === 'ticket'">
                 <td class="whitespace-nowrap px-4 py-3">{{ item.completed_display || '—' }}</td>
                 <td class="whitespace-nowrap px-4 py-3">
@@ -95,7 +126,13 @@
                 <span v-else>—</span>
               </td>
               <td v-if="!archived" class="space-x-1.5 whitespace-nowrap px-4 py-3">
-                <Link v-if="item.links.edit" :href="item.links.edit"
+                <button v-if="kind === 'ticket'" type="button" class="report-button report-button--discussion"
+                  aria-controls="ticket-collaboration" :aria-expanded="Boolean(collaboration?.isOpen && discussion?.id === item.id)"
+                  :title="$t('Aktivitas dan kolaborasi')" :aria-label="$t('Aktivitas dan kolaborasi') + ' · ' + item.ticket_no"
+                  @click="openDiscussion(item, $event)">
+                  <span class="material-icons" aria-hidden="true">forum</span>
+                </button>
+                <Link v-else-if="item.links.edit" :href="item.links.edit"
                   class="report-button report-button--edit font-medium text-indigo-700 hover:underline dark:text-indigo-300">
                   <span class="material-icons" aria-hidden="true">edit</span>
                   {{ $t('Edit') }}
@@ -119,6 +156,13 @@
       </div>
       <ReportPagination :pagination="items" :label="heading" target="work-item-report-list" />
     </div>
+
+    <template v-if="kind === 'ticket'">
+      <TicketReportUpdate ref="updateDialog" :status-options="statusOptions" :priority-options="priorityOptions" :min-deadline="minDeadline" />
+      <TicketCollaboration ref="collaboration" :ticket-id="discussion?.id"
+        :tickets="discussionChoices" :archived="archived" :open-on-load="Boolean(collaborationTicket)"
+        @select-ticket="selectDiscussion" />
+    </template>
 
     <Teleport v-if="kind === 'ticket'" to="body">
       <dialog ref="deleteDialog" aria-labelledby="ticket-delete-title" aria-describedby="ticket-delete-subject" @cancel.prevent="closeDelete"
@@ -175,6 +219,8 @@ import { useI18n } from '../i18n'
 import AppLayout from '../Layouts/AppLayout.vue'
 import ReportPagination from '../Components/ReportPagination.vue'
 import StatusPill from '../Components/StatusPill.vue'
+import TicketCollaboration from '../Components/TicketCollaboration.vue'
+import TicketReportUpdate from '../Components/TicketReportUpdate.vue'
 import { formatStatusLabel } from '../utils/statusTheme'
 import resolveRoute from '../utils/resolveRoute'
 
@@ -187,6 +233,9 @@ const props = defineProps({
   filters: { type: Object, default: () => ({}) },
   archived: { type: Boolean, default: false },
   reportLinks: { type: Object, default: null },
+  priorityOptions: { type: Array, default: () => [] },
+  minDeadline: String,
+  collaborationTicket: Object,
 })
 const { t } = useI18n()
 const heading = computed(() => t(props.archived ? 'Tiket Dihapus' : { ticket: 'Laporan Tiket', task: 'Laporan Task', project: 'Laporan Project' }[props.kind]))
@@ -202,10 +251,36 @@ const report = computed(() => props.kind + 's.report')
 const downloadUrl = computed(() => props.reportLinks?.download ?? resolveRoute(report.value + '.download', props.filters))
 const tableScroll = ref(null)
 watch(() => props.items.current_page, () => tableScroll.value?.scrollTo({ top: 0 }), { flush: 'post' })
+const updateDialog = ref(null)
+const collaboration = ref(null)
+const chosenDiscussion = ref(null)
+const discussion = computed(() => {
+  const selected = chosenDiscussion.value ?? props.collaborationTicket
+  const rows = props.items.data
+  if (selected) return rows.find(item => item.id === selected.id) ?? selected
+  return rows.find(item => !['done', 'cancelled'].includes(item.status)) ?? rows[0]
+})
+const discussionChoices = computed(() => {
+  const rows = props.items.data
+  return discussion.value && !rows.some(item => item.id === discussion.value.id) ? [discussion.value, ...rows] : rows
+})
+watch(() => props.archived, () => { chosenDiscussion.value = null })
+watch(() => props.collaborationTicket?.id, id => {
+  if (id) chosenDiscussion.value = props.collaborationTicket
+}, { immediate: true })
 const deleteDialog = ref(null)
 const selectedTicket = ref(null)
 const deleteForm = useForm({ deletion_reason: '', from: '' })
 const canDelete = computed(() => Boolean(deleteForm.deletion_reason.trim()) && !deleteForm.processing)
+
+function selectDiscussion(id) {
+  chosenDiscussion.value = discussionChoices.value.find(ticket => ticket.id === id) ?? null
+}
+
+function openDiscussion(item, event) {
+  chosenDiscussion.value = item
+  collaboration.value?.openDrawer(event)
+}
 
 function apply() {
   router.get(props.reportLinks?.index ?? resolveRoute(report.value), { ...form }, { preserveState: true, preserveScroll: true })
@@ -266,8 +341,24 @@ function deleteTicket() {
 }
 
 
-.work-item-report :is(.report-button--edit, .report-button--delete) {
+.work-item-report :is(.report-button--edit, .report-button--delete, .report-button--discussion) {
   @apply min-h-8 gap-1 rounded-lg border px-2 text-xs font-semibold;
+}
+
+.report-button--discussion {
+  @apply border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-200 dark:hover:bg-teal-900;
+}
+
+.report-row-active {
+  @apply bg-teal-50 dark:bg-teal-950/50;
+}
+
+.report-field {
+  @apply -my-1 -ml-2 inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-left font-medium transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:hover:bg-indigo-950;
+}
+
+.report-field .material-icons {
+  @apply text-base text-indigo-600 dark:text-indigo-300;
 }
 
 .work-item-report .report-button--edit {

@@ -558,34 +558,29 @@ class TicketController extends Controller
         $detail = [
             ...$this->transformTicketDetail($ticket, $request->user()),
             ...$this->lifecycle->history($ticket),
+            'priority_changes' => $this->lifecycle->priorityHistory($ticket),
         ];
 
         return Inertia::render('Tickets/Show', [
             'ticket' => $detail,
             'meta' => [
                 'backUrl' => $backUrl,
-                'canEditDeadline' => ! $ticket->trashed() && $this->lifecycle->canEditDeadline($ticket, $request->user()),
-                'collaborationUrl' => routeLocale('tickets.edit', ['ticket' => $ticket->id, 'collaboration' => 1, 'from' => $backUrl]),
+                'timeZone' => config('app.timezone'),
             ],
         ]);
     }
 
-    public function edit(Request $request, string $locale, Ticket $ticket): Response
+    public function edit(Request $request, string $locale, Ticket $ticket): RedirectResponse|Response
     {
-        $openCollaboration = $request->boolean('collaboration');
-        abort_if($ticket->trashed() && ! $openCollaboration, 404);
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
-        $showUrl = $this->ticketReportDetailUrl($ticket);
-        if ($openCollaboration && ! $ticket->canBeEditedBy($request->user())) {
-            return Inertia::render('Tickets/Edit', [
-                'ticket' => $ticket->only('id', 'ticket_no', 'title'),
-                'meta' => [
-                    'collaborationOnly' => true,
-                    'openCollaboration' => true,
-                    'showUrl' => $showUrl,
-                ],
+        if ($request->boolean('collaboration')) {
+            return redirect()->route($ticket->trashed() ? 'tickets.report.deleted' : 'tickets.report', [
+                'locale' => $locale,
+                'collaboration' => $ticket->id,
             ]);
         }
+        abort_if($ticket->trashed(), 404);
+        $showUrl = $this->ticketReportDetailUrl($ticket);
         $ticket->ensureEditable($request->user());
         $ticket->load([
             'attachments',
@@ -654,7 +649,6 @@ class TicketController extends Controller
             'priorityOptions' => $priorityOptions,
             'userOptions' => $userOptions,
             'meta' => [
-                'openCollaboration' => $openCollaboration,
                 'showUrl' => $showUrl,
                 'canSelectRequester' => $canSelectRequester,
                 'requesterLabel' => $this->userDisplayName($ticket->requester) ?? $this->userDisplayName($viewer),
@@ -664,7 +658,6 @@ class TicketController extends Controller
                 'lockStatus' => empty($allowedStatuses),
                 'lockCoreFields' => $lockCoreFields,
                 'canEditDeadline' => $this->lifecycle->canEditDeadline($ticket, $viewer),
-                'requiresDeadlineReason' => ! $ticket->isRequester($viewer),
                 'minTicketDate' => now()->toDateString(),
                 'allowedStatuses' => $allowedStatuses,
                 'unitOptions' => $unitOptions,
@@ -733,7 +726,7 @@ class TicketController extends Controller
             'assigned_user_ids.*' => ['integer', 'exists:users,id'],
             'due_at' => ['sometimes', 'required', 'date'],
             'deadline_reason' => ['nullable', 'string', 'max:1000'],
-            ...TicketLifecycle::confirmationRules(),
+            ...TicketLifecycle::statusUpdateRules(),
             'attachments' => ['nullable', 'array'],
             'attachments.*' => ['string'],
         ]);
@@ -741,20 +734,24 @@ class TicketController extends Controller
         $attachIds = $data['attachments'] ?? $request->input('attachment_ids');
         [$ticket, $previousStatus, $previousAssigned, $deadlineChange] = DB::transaction(function () use ($ticket, $data, $actor, $attachIds) {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
+            UnitVisibility::ensureTicketAccess($actor, $current);
             $current->ensureEditable($actor);
             $current->load('assignedUsers');
             $previousStatus = $current->status;
             $previousAssigned = $this->collectTicketAssignedIds($current);
-            $fields = \Illuminate\Support\Arr::only($data, ['title', 'reason', 'letter_no', 'priority', 'requester_id', 'agent_id', 'assigned_id']);
+            $fields = \Illuminate\Support\Arr::only($data, ['title', 'reason', 'letter_no', 'requester_id', 'agent_id', 'assigned_id']);
             if (! $this->userCanSelectRequester($actor)) {
                 unset($fields['requester_id']);
                 if ($current->isRequester($actor) || $current->isAgent($actor)) {
-                    unset($fields['title'], $fields['priority']);
+                    unset($fields['title']);
                 }
             }
             $deadlineChange = isset($data['due_at'])
                 ? $this->lifecycle->changeDeadline($current, $actor, $this->parseDeadline($data['due_at']), $data['deadline_reason'] ?? null)
                 : null;
+            if (isset($data['priority'])) {
+                $this->lifecycle->changePriority($current, $actor, $data['priority']);
+            }
             if (isset($data['status'])) {
                 $this->lifecycle->changeStatus($current, $actor, $data['status'], $data);
             }
@@ -772,7 +769,7 @@ class TicketController extends Controller
 
         $notifier = app(WorkItemNotifier::class);
         $notifier->notifyStatusChanged($ticket, $previousStatus, $actor);
-        if ($deadlineChange?->reason !== null) {
+        if ($deadlineChange && ! $ticket->isRequester($actor)) {
             $notifier->notifyTicketDeadlineChanged($ticket, $deadlineChange->reason, $actor);
         }
         $assignedDiff = array_values(array_diff($this->collectTicketAssignedIds($ticket), $previousAssigned));
@@ -824,9 +821,10 @@ class TicketController extends Controller
     {
         UnitVisibility::ensureTicketAccess($request->user(), $ticket);
         abort_unless(in_array($status, WorkflowStatus::all(), true), 422, __('Status tidak valid.'));
-        $input = $request->validate(TicketLifecycle::confirmationRules());
+        $input = $request->validate(TicketLifecycle::statusUpdateRules());
         [$ticket, $previousStatus] = DB::transaction(function () use ($ticket, $status, $request, $input): array {
             $current = Ticket::lockForUpdate()->findOrFail($ticket->id);
+            UnitVisibility::ensureTicketAccess($request->user(), $current);
             $previous = $current->status;
             $this->lifecycle->changeStatus($current, $request->user(), $status, $input);
             $current->save();
@@ -897,6 +895,19 @@ class TicketController extends Controller
             ->all();
 
         $summary = $this->ticketReportSummary($filters, $actor);
+        $collaborationTicket = null;
+        if ($request->integer('collaboration') > 0) {
+            $selectedTicket = UnitVisibility::scopeTickets(Ticket::withTrashed(), $actor)
+                ->when($archived, fn (Builder $query) => $query->onlyTrashed())
+                ->find($request->integer('collaboration'), ['id', 'ticket_no', 'title', 'status', 'deleted_at']);
+            if ($selectedTicket?->trashed() && ! $archived) {
+                return redirect()->route('tickets.report.deleted', [
+                    'locale' => $request->route('locale'),
+                    'collaboration' => $selectedTicket->id,
+                ]);
+            }
+            $collaborationTicket = $selectedTicket?->only('id', 'ticket_no', 'title', 'status');
+        }
 
         return Inertia::render('WorkItemReport', [
             'kind' => 'ticket',
@@ -913,6 +924,12 @@ class TicketController extends Controller
                 'to' => $filters['to'],
             ],
             'statusOptions' => $statusOptions,
+            'priorityOptions' => collect($this->priorities())->map(fn (string $priority) => [
+                'value' => $priority,
+                'label' => $this->reportValueLabel($priority),
+            ])->all(),
+            'minDeadline' => now()->toDateString(),
+            'collaborationTicket' => $collaborationTicket,
             'summary' => $summary,
             'items' => $tickets,
         ]);
@@ -1083,6 +1100,7 @@ class TicketController extends Controller
         $tz = config('app.timezone');
         [, $completedAt] = SlaClock::dates($ticket, 'ticket');
         $sla = $ticket->sla;
+        $canEdit = $viewer && $ticket->canBeEditedBy($viewer);
 
         $requesterName = $this->userDisplayName($ticket->requester);
         $agentName = $this->userDisplayName($ticket->agent);
@@ -1120,6 +1138,12 @@ class TicketController extends Controller
             'reason' => $ticket->reason,
             'letter_no' => $ticket->letter_no,
             'due_display' => $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
+            'due_date' => $ticket->deadline()?->toDateString(),
+            'editable' => [
+                'statuses' => $canEdit ? array_values(array_diff($this->allowedTicketStatuses($viewer, $ticket), [$status])) : [],
+                'priority' => $canEdit && $status !== WorkflowStatus::DONE && $this->lifecycle->canEditPriority($ticket, $viewer),
+                'deadline' => $canEdit && $this->lifecycle->canEditDeadline($ticket, $viewer),
+            ],
             'completed_display' => $this->formatDate($completedAt, 'd M Y H:i', $tz),
             'worked_on_display' => $this->workedOnDisplay($ticket, $tz),
             'feedback_rating' => $ticket->feedback_rating !== null ? (int) $ticket->feedback_rating : null,
@@ -1137,10 +1161,7 @@ class TicketController extends Controller
             'attachments' => $attachments,
             'links' => [
                 'show' => $this->ticketReportDetailUrl($ticket, $origin),
-                'edit' => $viewer && $ticket->canBeEditedBy($viewer) ? routeLocale('tickets.edit', [
-                    'ticket' => $ticket->id,
-                    'from' => $origin,
-                ]) : null,
+                'update' => $canEdit ? routeLocale('tickets.update', ['ticket' => $ticket->id], false) : null,
                 'delete' => $ticket->trashed() ? null : routeLocale('tickets.destroy', [
                     'ticket' => $ticket->id,
                 ]),
@@ -1532,10 +1553,6 @@ class TicketController extends Controller
             ])->values()->all(),
             'links' => [
                 'index' => routeLocale($ticket->trashed() ? 'tickets.report.deleted' : 'tickets.report', absolute: false),
-                'edit' => $viewer && $ticket->canBeEditedBy($viewer) ? routeLocale('tickets.edit', [
-                    'ticket' => $ticket->id,
-                    'from' => $this->normalizeInternalUrl($this->ticketReportDetailUrl($ticket)),
-                ]) : null,
                 'detail' => $this->ticketReportDetailUrl($ticket),
                 'pdf' => route('tickets.report.detail', ['locale' => app()->getLocale(), 'ticket' => $ticket->id]),
             ],

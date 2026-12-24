@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TicketConfirmation extends Model
 {
-    protected $fillable = ['note', 'note_html', 'status', 'user_id'];
+    protected $fillable = ['note', 'note_html', 'status', 'previous_status', 'user_id', 'created_at'];
 
     public function actor(): BelongsTo
     {

@@ -1,12 +1,5 @@
 <template>
   <Teleport to="body">
-    <button ref="trigger" type="button" aria-controls="ticket-collaboration" :aria-expanded="isOpen"
-      class="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2.5 rounded-full bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-teal-950/25 transition hover:bg-teal-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600 sm:bottom-7 sm:right-7"
-      @click="toggleDrawer">
-      <span class="material-icons text-xl" aria-hidden="true">forum</span>
-      {{ $t('Aktivitas dan kolaborasi') }}
-    </button>
-
     <Transition name="ticket-drawer">
       <aside v-show="isOpen" ref="drawer" id="ticket-collaboration" aria-labelledby="ticket-collaboration-title" :inert="!isOpen"
         class="ticket-drawer fixed bottom-0 right-0 z-[35] flex min-h-0 w-full flex-col overflow-hidden border-l border-slate-200 bg-white text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:w-[28rem]"
@@ -15,23 +8,24 @@
           <div class="flex items-center gap-2">
             <span class="material-icons shrink-0 rounded-lg bg-teal-700 p-1.5 text-base text-white" aria-hidden="true">forum</span>
             <h2 id="ticket-collaboration-title" class="min-w-0 flex-1 text-sm font-semibold leading-tight">{{ $t('Aktivitas dan kolaborasi') }}</h2>
-            <button type="button" :aria-label="$t('Segarkan percakapan')" :title="$t('Segarkan percakapan')" :disabled="loading"
+            <button type="button" :aria-label="$t('Segarkan percakapan')" :title="$t('Segarkan percakapan')" :disabled="loading || !ticketId"
               class="material-icons shrink-0 rounded-lg p-1.5 text-lg hover:bg-teal-100 disabled:opacity-50 dark:hover:bg-teal-900"
               @click="load({ scrollToLatest: true })">refresh</button>
             <button ref="closeButton" type="button" :aria-label="$t('Tutup')"
               class="material-icons shrink-0 rounded-lg p-1.5 text-lg hover:bg-teal-100 dark:hover:bg-teal-900" @click="closeDrawer">close</button>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-teal-800 dark:text-teal-200">
-            <span>{{ ticketNumber || '#' + ticketId }}</span>
-            <Link v-if="editUrl" :href="editUrl"
-              class="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-white px-2 py-1 font-semibold transition-colors hover:bg-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-teal-800 dark:bg-teal-950 dark:hover:bg-teal-900">
-              <span class="material-icons text-sm" aria-hidden="true">edit</span>
-              {{ $t('Edit Tiket') }}
-            </Link>
-          </div>
+          <label v-if="tickets.length" class="block text-xs font-semibold text-teal-900 dark:text-teal-100">
+            {{ $t('Tiket yang dibahas') }}
+            <select :value="ticketId" class="mt-1 block w-full truncate rounded-xl border-teal-200 bg-white text-sm dark:border-teal-800 dark:bg-slate-900"
+              @change="$emit('select-ticket', Number($event.target.value))">
+              <optgroup v-for="group in ticketGroups" :key="group.label" :label="$t(group.label)">
+                <option v-for="ticket in group.tickets" :key="ticket.id" :value="ticket.id">{{ ticket.ticket_no || '#' + ticket.id }} · {{ ticket.title }}</option>
+              </optgroup>
+            </select>
+          </label>
         </header>
 
-        <div class="flex shrink-0 gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-700">
+        <div v-if="ticketId" class="flex shrink-0 gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-700">
           <button v-for="item in panes" :key="item.value" type="button"
             class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-2 py-2 text-sm font-medium transition"
             :class="pane === item.value ? 'bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-100' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
@@ -41,7 +35,8 @@
           </button>
         </div>
 
-        <p v-if="loadError" role="alert" class="mx-4 mt-3 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-200">
+        <p v-if="!ticketId" class="p-5 text-sm text-slate-500 dark:text-slate-300">{{ $t('Tidak ada tiket dalam hasil laporan ini.') }}</p>
+        <p v-else-if="loadError" role="alert" class="mx-4 mt-3 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-200">
           {{ $t('Aktivitas belum dapat dimuat.') }}
           <button type="button" class="font-medium underline" @click="load()">{{ $t('Coba lagi') }}</button>
         </p>
@@ -84,7 +79,7 @@
             </div>
           </div>
 
-          <form v-if="!state.read_only" class="shrink-0 border-t border-slate-200 p-3 dark:border-slate-700" @submit.prevent="send">
+          <form v-if="!readOnly" class="shrink-0 border-t border-slate-200 p-3 dark:border-slate-700" @submit.prevent="send">
             <div class="relative rounded-2xl border border-slate-300 bg-white focus-within:border-teal-600 focus-within:ring-1 focus-within:ring-teal-600 dark:border-slate-600 dark:bg-slate-800">
               <ul v-if="mention" id="ticket-mention-list" role="listbox" :aria-label="$t('Peserta tiket')"
                 class="absolute inset-x-0 bottom-full z-10 mb-2 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 text-sm shadow-xl dark:border-slate-700 dark:bg-slate-800">
@@ -134,19 +129,21 @@
             <li v-for="item in state.checklist" :key="item.id">
               <label class="flex items-start gap-3 p-3 text-sm">
                 <input type="checkbox" class="mt-0.5 rounded text-teal-700 focus:ring-teal-600" :checked="Boolean(item.done)"
-                  :disabled="state.read_only || !state.can_internal || busy" @change="toggleItem(item, $event)" />
+                  :disabled="readOnly || !state.can_internal || busy" @change="toggleItem(item, $event)" />
                 <span class="min-w-0 break-words" :class="{ 'line-through text-slate-500': item.done }">{{ item.title }}</span>
               </label>
             </li>
           </ul>
-          <form v-if="state.can_internal && !state.read_only" class="mt-4 flex gap-2" @submit.prevent="addItem">
+          <form v-if="state.can_internal && !readOnly" class="mt-4 flex gap-2" @submit.prevent="addItem">
             <input v-model="checkTitle" required maxlength="255" :aria-label="$t('Checklist baru')" :placeholder="$t('Tambahkan langkah penyelesaian')"
               class="min-w-0 flex-1 rounded-xl border-slate-300 text-sm focus:border-teal-600 focus:ring-teal-600 dark:border-slate-600 dark:bg-slate-800" />
             <button type="submit" :disabled="busy || !checkTitle.trim()" class="rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50">{{ $t('Tambah') }}</button>
           </form>
         </section>
         <p v-if="saveError" role="alert" class="px-4 pb-3 text-sm text-rose-700 dark:text-rose-300">{{ saveError }}</p>
-        <p v-if="state?.read_only" role="status" class="border-t border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">{{ $t('Tiket Telah Dihapus') }}</p>
+        <p v-if="ticketId && readOnly" role="status" class="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          {{ $t(archived ? 'Tiket Telah Dihapus' : 'Tiket selesai. Riwayat kolaborasi hanya dapat dibaca.') }}
+        </p>
       </aside>
     </Transition>
   </Teleport>
@@ -154,17 +151,18 @@
 
 <script setup>
 import axios from 'axios'
-import { Link, usePage } from '@inertiajs/vue3'
+import { usePage } from '@inertiajs/vue3'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { translateUi, uiLocale } from '../i18n'
 import resolveRoute from '../utils/resolveRoute'
 
 const props = defineProps({
-  ticketId: { type: Number, required: true },
-  ticketNumber: String,
-  editUrl: String,
+  ticketId: Number,
+  tickets: { type: Array, required: true },
+  archived: Boolean,
   openOnLoad: Boolean,
 })
+defineEmits(['select-ticket'])
 
 const page = usePage()
 const panes = [
@@ -174,7 +172,6 @@ const panes = [
 const allMention = 'all'
 const refreshInterval = 4000
 const pane = ref('messages')
-const trigger = ref(null)
 const drawer = ref(null)
 const closeButton = ref(null)
 const thread = ref(null)
@@ -195,8 +192,18 @@ const activeSuggestion = ref(0)
 let pendingLoad
 let refreshTimer
 let opener
-const requests = new AbortController()
+let requests = new AbortController()
 
+const ticketGroups = computed(() => {
+  if (props.archived) return [{ label: 'Tiket Dihapus', tickets: props.tickets }]
+  return [
+    { label: 'Tiket aktif', tickets: props.tickets.filter(ticket => !['done', 'cancelled'].includes(ticket.status)) },
+    { label: 'Cancelled', tickets: props.tickets.filter(ticket => ticket.status === 'cancelled') },
+    { label: 'Tiket selesai', tickets: props.tickets.filter(ticket => ticket.status === 'done') },
+  ].filter(group => group.tickets.length)
+})
+const readOnly = computed(() => props.archived || state.value?.read_only
+  || props.tickets.some(ticket => ticket.id === props.ticketId && ticket.status === 'done'))
 const dateTime = computed(() => new Intl.DateTimeFormat(uiLocale.value, { dateStyle: 'medium', timeStyle: 'short' }))
 const isOwn = message => Number(message.user_id) === Number(page.props.auth?.user?.id)
 const author = message => [message.first_name, message.last_name].filter(Boolean).join(' ') || '—'
@@ -222,8 +229,8 @@ const suggestions = computed(() => {
 })
 
 async function openDrawer(event) {
+  if (event?.currentTarget) opener = event.currentTarget
   if (isOpen.value) return
-  opener = event?.currentTarget
   isOpen.value = true
   await nextTick()
   if (!isOpen.value) return
@@ -234,7 +241,7 @@ async function openDrawer(event) {
 function closeDrawer(event, restoreFocus = true) {
   if (event?.defaultPrevented) return
   if (restoreFocus) {
-    const focusTarget = opener?.isConnected ? opener : trigger.value
+    const focusTarget = opener?.isConnected ? opener : document.querySelector('button[aria-controls="ticket-collaboration"]')
     focusTarget?.focus({ preventScroll: true })
   }
   isOpen.value = false
@@ -258,28 +265,32 @@ function toggleDrawer(event) {
   }
 }
 
-defineExpose({ isOpen, toggleDrawer })
+defineExpose({ isOpen, toggleDrawer, openDrawer })
 
 function load(options = {}) {
+  if (!props.ticketId) return
   if (pendingLoad) return pendingLoad
+  const { signal } = requests
   loading.value = true
-  pendingLoad = fetchActivity(options).finally(() => {
+  pendingLoad = fetchActivity(options, signal).finally(() => {
+    if (signal.aborted) return
     loading.value = false
     pendingLoad = null
   })
   return pendingLoad
 }
 
-async function fetchActivity({ before, after, quiet, scrollToLatest }) {
+async function fetchActivity({ before, after, quiet, scrollToLatest }, signal) {
   try {
     const { data } = await axios.get(url('tickets.collaboration'), {
       params: { section: 'chat', before, after },
       headers: quiet ? { 'X-Background-Poll': '1' } : undefined,
-      signal: requests.signal,
+      signal,
     })
+    if (signal.aborted) return
     if (after !== undefined && state.value?.can_internal !== data.can_internal) {
       if (!data.can_internal) messages.value = messages.value.filter(message => !message.internal)
-      return await fetchActivity({ quiet, scrollToLatest })
+      return await fetchActivity({ quiet, scrollToLatest }, signal)
     }
     const scroller = thread.value
     const previousHeight = scroller?.scrollHeight ?? 0
@@ -302,14 +313,14 @@ async function fetchActivity({ before, after, quiet, scrollToLatest }) {
     }
     loadError.value = false
     await nextTick()
-    if (!thread.value || pane.value !== 'messages' || !isOpen.value) return
+    if (signal.aborted || !thread.value || pane.value !== 'messages' || !isOpen.value) return
     if (before) {
       thread.value.scrollTop = previousTop + thread.value.scrollHeight - previousHeight
     } else if (scrollToLatest || nearBottom) {
       thread.value.scrollTop = thread.value.scrollHeight
     }
   } catch (error) {
-    if (axios.isCancel(error)) return
+    if (signal.aborted || axios.isCancel(error)) return
     if ([401, 403, 404].includes(error.response?.status)) {
       state.value = null
       messages.value = []
@@ -319,20 +330,22 @@ async function fetchActivity({ before, after, quiet, scrollToLatest }) {
 }
 
 async function save(route, data, after, scrollToLatest = false) {
-  if (busy.value) return
+  if (busy.value || readOnly.value) return
+  const { signal } = requests
   busy.value = true
   saveError.value = ''
   try {
-    await axios.post(url(route), data, { signal: requests.signal })
+    await axios.post(url(route), data, { signal })
+    if (signal.aborted) return
     after?.()
     await pendingLoad
-    await load({ scrollToLatest })
+    if (!signal.aborted) await load({ scrollToLatest })
   } catch (error) {
-    if (axios.isCancel(error)) return
+    if (signal.aborted || axios.isCancel(error)) return
     saveError.value = Object.values(error.response?.data?.errors ?? {}).flat().join(' ')
       || translateUi('Perubahan gagal disimpan. Coba kembali.')
   } finally {
-    busy.value = false
+    if (!signal.aborted) busy.value = false
   }
 }
 
@@ -429,6 +442,24 @@ function syncNewMessages() {
 
 watch(suggestions, users => {
   if (activeSuggestion.value >= users.length) activeSuggestion.value = 0
+})
+watch(() => props.ticketId, () => {
+  requests.abort()
+  requests = new AbortController()
+  pendingLoad = null
+  state.value = null
+  messages.value = []
+  hasOlder.value = false
+  loading.value = false
+  loadError.value = false
+  busy.value = false
+  saveError.value = ''
+  body.value = ''
+  checkTitle.value = ''
+  internal.value = false
+  mention.value = null
+  pane.value = 'messages'
+  if (isOpen.value) load({ scrollToLatest: true })
 })
 watch(() => props.openOnLoad, open => { if (open) openDrawer() })
 onMounted(() => {

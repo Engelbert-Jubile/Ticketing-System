@@ -704,7 +704,7 @@ class WorkflowController extends Controller
             $subject = $instance->subject;
             if ($subject instanceof Ticket) {
                 $subject = Ticket::lockForUpdate()->find($subject->id);
-                if ($subject?->isLockedForEditing()) {
+                if ($subject && ($subject->status === WorkflowStatus::DONE || $subject->isLockedForEditing())) {
                     return;
                 }
             }

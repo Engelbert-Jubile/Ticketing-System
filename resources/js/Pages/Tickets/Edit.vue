@@ -1,7 +1,7 @@
 <template>
   <div class="mx-auto max-w-5xl space-y-5 px-4 pb-6 pt-2 lg:px-6">
     <MenuPageHeader icon="edit_note" :title="$t('Edit Ticket')"
-      :description="meta.collaborationOnly ? ticket.title : $t('Perbarui informasi ticket dan tambahkan lampiran baru bila diperlukan.')">
+      :description="$t('Perbarui informasi ticket dan tambahkan lampiran baru bila diperlukan.')">
       <Link
         :href="meta.showUrl"
         class="menu-page-action"
@@ -11,7 +11,7 @@
       </Link>
     </MenuPageHeader>
 
-    <form v-if="!meta.collaborationOnly" class="space-y-6 rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70" @submit.prevent="submit">
+    <form class="space-y-6 rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70" @submit.prevent="submit">
       <section class="grid gap-4 md:grid-cols-2">
         <h2 class="text-base font-semibold md:col-span-2">{{ $t("Detail tiket") }}</h2>
         <div>
@@ -105,11 +105,10 @@
             <p class="text-sm font-semibold">{{ $t("Mulai dikerjakan") }}</p>
             <p class="mt-1 text-sm">{{ formatDate(ticket.worked_on_at) }}</p>
           </div>
-          <div v-if="deadlineChanged && meta.requiresDeadlineReason" class="sm:col-span-3">
+          <div v-if="deadlineChanged" class="sm:col-span-3">
             <label for="ticket-deadline-reason" class="block text-sm font-semibold">{{ $t('Alasan perubahan deadline') }}</label>
             <textarea id="ticket-deadline-reason" v-model="form.deadline_reason" required maxlength="1000" rows="2"
               class="mt-1 w-full rounded-lg border-slate-300 bg-white text-sm dark:border-slate-600 dark:bg-slate-900" />
-            <p class="mt-1 text-xs text-slate-500">{{ $t('Alasan ini akan disampaikan kepada requester.') }}</p>
             <p v-if="form.errors.deadline_reason" role="alert" class="mt-1 text-xs text-red-500">{{ form.errors.deadline_reason }}</p>
           </div>
         </div>
@@ -347,15 +346,12 @@
         </SaveButton>
       </div>
     </form>
-    <TicketCollaboration :key="ticket.id" :ticket-id="ticket.id" :ticket-number="ticket.ticket_no"
-      :open-on-load="meta.openCollaboration" />
   </div>
 </template>
 
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue';
 import TicketConfirmationFields from "../../Components/TicketConfirmationFields.vue";
-import TicketCollaboration from '@/Components/TicketCollaboration.vue';
 import { translateUi as uiText, uiLocale } from '../../i18n'
 
 import { Link, useForm } from '@inertiajs/vue3';
@@ -768,9 +764,10 @@ function submit() {
   form
     .transform(data => ({
       ...data,
+      priority: coreFieldsLocked.value ? undefined : data.priority,
       status: currentStatus !== fallbackStatus ? currentStatus : undefined,
       due_at: deadlineChanged.value ? form.due_at : undefined,
-      deadline_reason: deadlineChanged.value && props.meta.requiresDeadlineReason ? data.deadline_reason : undefined,
+      deadline_reason: deadlineChanged.value ? data.deadline_reason : undefined,
       confirmation_note: needsEvidence.value ? data.confirmation_note : undefined,
       evidence: needsEvidence.value ? data.evidence : undefined,
     }))

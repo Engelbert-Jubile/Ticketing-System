@@ -6,6 +6,7 @@ use App\Models\Ticket;
 use App\Models\TicketDeadlineChange;
 use App\Models\TmpUpload;
 use App\Models\User;
+use App\Support\RoleHelpers;
 use App\Support\WorkflowStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -28,6 +29,14 @@ class TicketLifecycle
         ];
     }
 
+    public static function statusUpdateRules(): array
+    {
+        return [
+            ...self::confirmationRules(),
+            'status_note' => ['nullable', 'string', 'max:5000'],
+        ];
+    }
+
     public function changeStatus(Ticket $ticket, User $actor, string $status, array $input = [], bool $rejecting = false): void
     {
         $ticket->ensureEditable($actor);
@@ -44,15 +53,8 @@ class TicketLifecycle
             throw ValidationException::withMessages(['status' => __('Anda tidak memiliki izin untuk mengubah status tiket ini.')]);
         }
 
-        if ($status === WorkflowStatus::CONFIRMATION) {
-            $this->recordConfirmation($ticket, $actor, $input);
-        } elseif ($status === WorkflowStatus::REVISION) {
-            $ticket->confirmations()->create([
-                'status' => WorkflowStatus::REVISION,
-                'user_id' => $actor->id,
-                'note' => trim($input['rejection_reason'] ?? ''),
-            ]);
-        } elseif ($status === WorkflowStatus::DONE && $ticket->getRawOriginal('review_required') !== null && $ticket->isRequester($actor)) {
+        $this->recordStatusUpdate($ticket, $actor, $status, $input);
+        if ($status === WorkflowStatus::DONE && $ticket->getRawOriginal('review_required') !== null && $ticket->isRequester($actor)) {
             $ticket->review_required = true;
         }
 
@@ -97,7 +99,7 @@ class TicketLifecycle
             throw ValidationException::withMessages(['due_at' => __('Deadline harus berada di masa mendatang.')]);
         }
 
-        $reason = $ticket->isRequester($actor) ? null : trim($reason ?? '');
+        $reason = trim($reason ?? '');
         if ($reason === '') {
             throw ValidationException::withMessages(['deadline_reason' => __('Alasan perubahan deadline wajib diisi.')]);
         }
@@ -113,38 +115,64 @@ class TicketLifecycle
         ]);
     }
 
+    public function canEditPriority(Ticket $ticket, User $actor): bool
+    {
+        return $ticket->canBeEditedBy($actor)
+            && (RoleHelpers::userIsSuperAdmin($actor)
+                || $ticket->isRequester($actor) || $ticket->isAgent($actor));
+    }
+
+    public function changePriority(Ticket $ticket, User $actor, string $priority): void
+    {
+        if ($ticket->priority === $priority) {
+            return;
+        }
+
+        abort_unless($this->canEditPriority($ticket, $actor), 403);
+        $ticket->priorityChanges()->create([
+            'user_id' => $actor->id,
+            'previous_priority' => $ticket->priority,
+            'priority' => $priority,
+        ]);
+        $ticket->priority = $priority;
+    }
+
     public function history(Ticket $ticket, bool $forPdf = false): array
     {
         $ticket->loadMissing(['confirmations.actor', 'confirmations.evidence', 'deadlineChanges.actor']);
-        $confirmations = $ticket->confirmations->sortBy([['created_at', 'asc'], ['id', 'asc']])->values();
+        $statusUpdates = $ticket->confirmations->sortBy([['created_at', 'asc'], ['id', 'asc']])->values();
         $deadlineChanges = $ticket->deadlineChanges->sortByDesc('id')->values();
         $locale = app()->getLocale();
         $rounds = [WorkflowStatus::CONFIRMATION => 0, WorkflowStatus::REVISION => 0];
 
-        return [
-            'confirmations' => $confirmations->map(function ($entry) use ($ticket, $forPdf, $locale, &$rounds) {
-                $status = $entry->status === WorkflowStatus::REVISION ? WorkflowStatus::REVISION : WorkflowStatus::CONFIRMATION;
-                $noteHtml = $entry->note_html;
-                if ($noteHtml) {
-                    $noteHtml = $forPdf ? $this->images->forPdf($noteHtml, $ticket) : $this->images->forWeb($noteHtml, $ticket);
-                }
+        $statusChanges = $statusUpdates->map(function ($entry) use ($ticket, $forPdf, $locale, &$rounds) {
+            $status = WorkflowStatus::normalize($entry->status ?? WorkflowStatus::CONFIRMATION);
+            $noteHtml = $entry->note_html;
+            if ($noteHtml) {
+                $noteHtml = $forPdf ? $this->images->forPdf($noteHtml, $ticket) : $this->images->forWeb($noteHtml, $ticket);
+            }
 
-                return [
-                    'id' => $entry->id,
-                    'status' => $status,
-                    'number' => ++$rounds[$status],
-                    'actor' => $entry->actor?->display_name,
-                    'note' => $entry->note,
-                    'note_html' => $noteHtml,
-                    'created_at' => $entry->created_at?->toIso8601String(),
-                    'evidence' => $entry->evidence->map(fn ($file) => [
-                        'id' => $file->id,
-                        'name' => $file->original_name,
-                        'view_url' => route('attachments.view', ['locale' => $locale, 'attachment' => $file]),
-                        'download_url' => route('attachments.download', ['locale' => $locale, 'attachment' => $file]),
-                    ])->all(),
-                ];
-            })->all(),
+            return [
+                'id' => $entry->id,
+                'status' => $status,
+                'previous_status' => $entry->previous_status,
+                'number' => isset($rounds[$status]) ? ++$rounds[$status] : null,
+                'actor' => $entry->actor?->display_name,
+                'note' => $entry->note,
+                'note_html' => $noteHtml,
+                'created_at' => $entry->created_at?->toIso8601String(),
+                'evidence' => $entry->evidence->map(fn ($file) => [
+                    'id' => $file->id,
+                    'name' => $file->original_name,
+                    'view_url' => route('attachments.view', ['locale' => $locale, 'attachment' => $file]),
+                    'download_url' => route('attachments.download', ['locale' => $locale, 'attachment' => $file]),
+                ])->all(),
+            ];
+        });
+
+        return [
+            'confirmations' => $statusChanges->whereNotNull('number')->values()->all(),
+            'status_changes' => $statusChanges->all(),
             'deadline_changes' => $deadlineChanges->map(fn ($entry) => [
                 'id' => $entry->id,
                 'actor' => $entry->actor?->display_name,
@@ -154,6 +182,17 @@ class TicketLifecycle
                 'created_at' => $entry->created_at?->toIso8601String(),
             ])->all(),
         ];
+    }
+
+    public function priorityHistory(Ticket $ticket): array
+    {
+        return $ticket->priorityChanges()->with('actor')->latest('id')->get()->map(fn ($entry) => [
+            'id' => $entry->id,
+            'actor' => $entry->actor?->display_name,
+            'previous_priority' => $entry->previous_priority,
+            'priority' => $entry->priority,
+            'created_at' => $entry->created_at?->toIso8601String(),
+        ])->all();
     }
 
     public function closeExpired(?Builder $scope = null, bool $onlyUnworkedOrConfirmation = false): int
@@ -199,6 +238,12 @@ class TicketLifecycle
                         }
                         $ticket->completed_at = $closeAt;
                         $ticket->status = WorkflowStatus::DONE;
+                        $ticket->confirmations()->create([
+                            'status' => WorkflowStatus::DONE,
+                            'previous_status' => $previousStatus,
+                            'note' => '',
+                            'created_at' => $closeAt,
+                        ]);
                         $ticket->save();
 
                         return [$ticket, $previousStatus];
@@ -215,7 +260,7 @@ class TicketLifecycle
         return $closed;
     }
 
-    private function recordConfirmation(Ticket $ticket, User $actor, array $input): void
+    private function recordStatusUpdate(Ticket $ticket, User $actor, string $status, array $input): void
     {
         $ids = array_values(array_unique($input['evidence'] ?? []));
 
@@ -226,13 +271,17 @@ class TicketLifecycle
             throw ValidationException::withMessages(['evidence' => __('Unggah ulang lampiran bukti yang tidak tersedia.')]);
         }
 
-        $note = $this->images->saveConfirmationNote($input['confirmation_note'] ?? '', $ticket);
-        if ($ids === [] && ! $note['has_images']) {
+        $isConfirmation = $status === WorkflowStatus::CONFIRMATION;
+        $note = $isConfirmation
+            ? $this->images->saveConfirmationNote($input['confirmation_note'] ?? '', $ticket)
+            : ['text' => trim($input['status_note'] ?? $input['rejection_reason'] ?? ''), 'html' => null];
+        if ($isConfirmation && $ids === [] && ! $note['has_images']) {
             throw ValidationException::withMessages(['evidence' => __('Unggah file bukti atau tempel tangkapan layar di keterangan.')]);
         }
 
         $confirmation = $ticket->confirmations()->create([
-            'status' => WorkflowStatus::CONFIRMATION,
+            'status' => $status,
+            'previous_status' => $ticket->status,
             'user_id' => $actor->id,
             'note' => $note['text'],
             'note_html' => $note['html'],

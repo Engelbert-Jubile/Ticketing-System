@@ -111,6 +111,7 @@ resources/js/Components/*
 !resources/js/Components/AnimatedNumber.vue
 !resources/js/Components/TicketConfirmationFields.vue
 !resources/js/Components/TicketProgressHistory.vue
+!resources/js/Components/TicketReportUpdate.vue
 !resources/js/Components/AttachmentPreview.vue
 !resources/js/Components/BrandLogo.vue
 !resources/js/Components/SaveButton.vue
@@ -203,6 +204,8 @@ docs/workflow-language-update*.md
 /tests/Feature/WorkspaceDashboardTest*.php
 /tests/Feature/PortalReportsTest*.php
 /tests/Feature/TicketDeadlineClosureTest*.php
+!/tests/Feature/TicketDeadlineClosureTest.php
 /tests/Feature/SecurityHeadersTest*.php
 /tests/Feature/KnowledgeLibraryTest*.php
 /tests/Feature/Auth/SessionExpiryTest*.php
+/tests/Feature/TicketDeadlineClosureTest*.php
