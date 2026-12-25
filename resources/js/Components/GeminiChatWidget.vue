@@ -1,5 +1,5 @@
 <template>
-  <div class="gemini-floating" @keydown.esc.stop="close">
+  <div class="gemini-floating workspace-header-theme" :data-workspace="workspace" @keydown.esc.stop="close">
     <Transition name="chat-panel">
       <section v-if="isOpen" :id="panelId" class="chat-panel" :aria-labelledby="titleId">
         <header class="chat-header">
@@ -74,6 +74,7 @@ import { useI18n } from '../i18n'
 
 const props = defineProps({
   endpoint: { type: String, required: true },
+  workspace: { type: String, required: true },
 })
 
 const { t } = useI18n()

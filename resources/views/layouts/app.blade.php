@@ -449,7 +449,6 @@
 
   <nav class="topbar" role="banner"
     @sb:sync.window="if($event?.detail){ if(typeof $event.detail.locked!=='undefined') sidebarLocked=$event.detail.locked; if(typeof $event.detail.open!=='undefined') sidebarOpen=$event.detail.open; setAppSpace(); }">
-    <div class="workspace-header-art" aria-hidden="true"></div>
     <div id="appTopbar" class="topbar__inner">
       <div class="topbar__left">
         <button type="button"

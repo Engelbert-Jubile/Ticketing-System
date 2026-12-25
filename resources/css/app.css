@@ -66,19 +66,6 @@
   box-shadow: 0 0 0 2.7rem #ffffff0b, 0 0 0 5.7rem #ffffff08;
 }
 
-.topbar .workspace-header-art::before {
-  top: 50%;
-  right: -3rem;
-  width: clamp(22rem, 58vw, 54rem);
-  transform: translateY(-36%);
-}
-
-.workspace-header-theme[data-workspace='portal'] .topbar .workspace-header-art::before {
-  aspect-ratio: 1.75;
-  border-color: color-mix(in srgb, var(--hero-ring) 45%, transparent);
-  transform: translateY(-36%) rotate(-28deg);
-}
-
 .workspace-header-theme .topbar .topbar__brand {
   padding: .125rem .625rem;
   border-radius: .75rem;
