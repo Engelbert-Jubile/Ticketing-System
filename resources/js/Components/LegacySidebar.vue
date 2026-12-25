@@ -7,7 +7,7 @@
       isDesktop ? 'sidebar--desktop' : 'sidebar--mobile',
       hovering ? 'sidebar--hovering' : '',
     ]"
-    @mouseenter="handleMouseEnter"
+    @mousemove="handleMouseMove"
     @mouseleave="handleMouseLeave"
   >
     <div class="sidebar__inner">
@@ -139,12 +139,10 @@ const toggleLock = () => {
   }
 }
 
-const handleMouseEnter = () => {
-  if (!props.isDesktop || props.sidebarLocked) return
+const handleMouseMove = () => {
+  if (!props.isDesktop || props.sidebarLocked || props.sidebarOpen) return
   hovering.value = true
-  if (!props.sidebarOpen) {
-    emit('update:sidebarOpen', true)
-  }
+  emit('update:sidebarOpen', true)
 }
 
 const handleMouseLeave = () => {

@@ -880,8 +880,8 @@ watch([announcementKey, announcement], () => {
   syncAnnouncement()
 })
 
-watch(isPortal, portal => {
-  if (portal && !isDesktop.value && sidebarOpen.value) setSidebarOpen(false)
+watch(isPortal, () => {
+  setSidebarOpen(isDesktop.value && sidebarLocked.value)
 })
 
 watch(() => authUser.value?.id, () => {
