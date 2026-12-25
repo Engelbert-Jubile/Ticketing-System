@@ -420,7 +420,15 @@
     @include('partials.browser-icons')
 </head>
 
-<body class="flex h-screen bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 overflow-x-hidden">
+@php
+  $headerWorkspace = match (true) {
+      request()->routeIs('portal') => 'portal',
+      request()->routeIs('tasks.*') => 'task',
+      request()->routeIs('projects.*') => 'project',
+      default => request()->route('workspaceDashboard') ?? request()->route('workspaceType') ?? 'ticket',
+  };
+@endphp
+<body class="workspace-header-theme flex h-screen bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 overflow-x-hidden" data-workspace="{{ $headerWorkspace }}">
   <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:m-2 focus:p-2 focus:bg-yellow-300 focus:text-black rounded">Loncat ke konten</a>
 
   {{-- === Sidebar (satu-satunya) === --}}
@@ -439,15 +447,9 @@
     });
   </script>
 
-  @php
-    $headerWorkspace = match (true) {
-        request()->routeIs('tasks.*') => 'task',
-        request()->routeIs('projects.*') => 'project',
-        default => request()->route('workspaceDashboard') ?? request()->route('workspaceType') ?? 'ticket',
-    };
-  @endphp
-  <nav class="topbar workspace-header-theme" data-workspace="{{ $headerWorkspace }}" role="banner"
+  <nav class="topbar" role="banner"
     @sb:sync.window="if($event?.detail){ if(typeof $event.detail.locked!=='undefined') sidebarLocked=$event.detail.locked; if(typeof $event.detail.open!=='undefined') sidebarOpen=$event.detail.open; setAppSpace(); }">
+    <div class="workspace-header-art" aria-hidden="true"></div>
     <div id="appTopbar" class="topbar__inner">
       <div class="topbar__left">
         <button type="button"

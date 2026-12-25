@@ -239,7 +239,7 @@
   x-init="init()"
   @sb:command.window="handleCommand($event.detail)"
   @sb:sync.window="if($event?.detail){ if(typeof $event.detail.locked!=='undefined') sidebarLocked=$event.detail.locked; if(typeof $event.detail.open!=='undefined') sidebarOpen=$event.detail.open; }"
-  class="sidebar fixed inset-y-0 left-0 z-[999999] bg-white dark:bg-slate-900 overflow-hidden
+  class="sidebar fixed inset-y-0 left-0 z-[999999] overflow-hidden
          transform-gpu will-change-transform flex flex-col
          -translate-x-full lg:translate-x-0"
   style="top: var(--topbar-h);"
@@ -257,6 +257,7 @@
 
   <style>
     .sidebar {
+      background-color: var(--workspace-sidebar-surface, #fff);
       width: var(--sb-w, var(--sb-pref-w, var(--sb-max)));
       min-width: var(--sb-w, var(--sb-pref-w, var(--sb-max)));
       box-sizing: border-box;
@@ -306,16 +307,6 @@
     .sidebar .nav-li:hover>ul a,
     .sidebar .nav-li:hover>ul .material-icons {
       color: inherit !important
-    }
-
-    .sidebar ul ul a:hover {
-      background-color: rgb(253 230 138) !important;
-      color: black !important
-    }
-
-    .dark .sidebar ul ul a:hover {
-      background-color: rgb(245 158 11) !important;
-      color: white !important
     }
 
     .sidebar .nav-li>a .material-icons,
@@ -381,54 +372,8 @@
       transition: background-color .18s ease, color .18s ease
     }
 
-    .sidebar .nav-li>button[data-sb-key="menu.tasks"]:hover {
-      background-color: rgba(37, 99, 235, .12) !important;
-      color: #1e3a8a !important;
-    }
-
-    .dark .sidebar .nav-li>button[data-sb-key="menu.tasks"]:hover {
-      background-color: rgba(59, 130, 246, .26) !important;
-      color: #e0f2fe !important;
-    }
-
-    .sidebar .nav-li>button[data-sb-key="menu.account"]:hover {
-      background-color: rgba(124, 58, 237, .12) !important;
-      color: #3730a3 !important;
-    }
-
-    .dark .sidebar .nav-li>button[data-sb-key="menu.account"]:hover {
-      background-color: rgba(129, 140, 248, .26) !important;
-      color: #ede9fe !important;
-    }
-
     .sidebar .nav-li--logout>form>button {
       transition: background-color .18s ease, color .18s ease
-    }
-  </style>
-
-  <style>
-    .sidebar .nav-li>button[data-sb-key="menu.tasks"]:hover,
-    .sidebar .nav-li>button[data-sb-key="menu.tasks"].is-active:hover {
-      background-color: rgba(37, 99, 235, .12) !important;
-      color: #1e3a8a !important;
-    }
-
-    .dark .sidebar .nav-li>button[data-sb-key="menu.tasks"]:hover,
-    .dark .sidebar .nav-li>button[data-sb-key="menu.tasks"].is-active:hover {
-      background-color: rgba(59, 130, 246, .26) !important;
-      color: #e0f2fe !important;
-    }
-
-    .sidebar .nav-li>button[data-sb-key="menu.account"]:hover,
-    .sidebar .nav-li>button[data-sb-key="menu.account"].is-active:hover {
-      background-color: rgba(124, 58, 237, .12) !important;
-      color: #3730a3 !important;
-    }
-
-    .dark .sidebar .nav-li>button[data-sb-key="menu.account"]:hover,
-    .dark .sidebar .nav-li>button[data-sb-key="menu.account"].is-active:hover {
-      background-color: rgba(129, 140, 248, .26) !important;
-      color: #ede9fe !important;
     }
   </style>
 
@@ -491,29 +436,23 @@
     }
 
     .hb-wrap.is-locked {
-      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      background: var(--workspace-accent);
       color: #fff;
-      box-shadow: 0 12px 32px -18px rgba(79, 70, 229, .65)
+      box-shadow: 0 12px 32px -18px color-mix(in srgb, var(--workspace-accent) 65%, transparent)
     }
 
     .hb-wrap:not(.is-locked) {
-      background: rgba(37, 99, 235, .12);
-      color: #1d4ed8;
-      box-shadow: inset 0 0 0 1px rgba(37, 99, 235, .18)
+      background: var(--workspace-sidebar-hover);
+      color: var(--workspace-accent);
     }
 
     .dark .hb-wrap:not(.is-locked) {
-      background: rgba(37, 99, 235, .18);
-      color: #dbeafe;
-      box-shadow: inset 0 0 0 1px rgba(96, 165, 250, .35)
+      color: var(--hero-ring);
     }
 
     .hb-wrap:not(.is-locked):hover {
-      background: rgba(37, 99, 235, .18)
-    }
-
-    .dark .hb-wrap:not(.is-locked):hover {
-      background: rgba(59, 130, 246, .28)
+      background: var(--workspace-accent);
+      color: #fff;
     }
 
     @media (prefers-reduced-motion:reduce) {
@@ -581,10 +520,10 @@
 
     @php
     $linkBase='block px-4 py-2.5 rounded-xl text-sm font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400/60';
-    $linkHover='hover:bg-blue-50/70 hover:text-blue-700 dark:hover:bg-slate-700/60 dark:hover:text-white';
+    $linkHover='hover:text-slate-900 dark:hover:text-white';
     $linkActive='bg-gradient-to-r from-blue-600 via-indigo-500 to-purple-500 text-white shadow-lg ring-1 ring-indigo-400/40';
     $btnBase='w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400/60';
-    $btnHover='hover:bg-blue-50/70 hover:text-blue-700 dark:hover:bg-slate-700/60 dark:hover:text-white';
+    $btnHover='hover:text-slate-900 dark:hover:text-white';
     $btnActive='bg-gradient-to-r from-blue-600 via-indigo-500 to-purple-500 text-white shadow-lg ring-1 ring-indigo-400/40';
     @endphp
 

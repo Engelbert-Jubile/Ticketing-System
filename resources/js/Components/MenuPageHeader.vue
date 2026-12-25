@@ -1,6 +1,6 @@
 <template>
   <header class="workspace-header-theme flex flex-wrap items-center justify-between" :class="icon || $slots.content ? ['menu-page-header', { 'menu-page-header--dashboard': dashboard, 'menu-page-header--hover': !staticColors }] : 'gap-3'" :data-workspace="workspace || activeWorkspace">
-    <div v-if="icon || $slots.content" class="menu-page-art" aria-hidden="true"></div>
+    <div v-if="icon || $slots.content" class="workspace-header-art" aria-hidden="true"></div>
     <slot v-if="$slots.content" name="content" />
     <div v-else class="menu-page-copy min-w-0">
       <p v-if="date" class="menu-page-date">
@@ -52,36 +52,15 @@ defineProps({
   border-radius: 1.5rem;
   box-shadow: 0 16px 30px -22px var(--hero-start);
 }
-.menu-page-art {
+.menu-page-header--hover .workspace-header-art::after {
   position: absolute;
   inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-}
-.menu-page-art::before, .menu-page-header--hover .menu-page-art::after {
-  position: absolute;
-  z-index: -1;
   content: '';
-  pointer-events: none;
-}
-.menu-page-art::before {
-  right: -6rem;
-  top: -20rem;
-  width: min(75%, 43rem);
-  aspect-ratio: 1;
-  border: 1px solid #ffffff26;
-  border-radius: 50%;
-  box-shadow: 0 0 0 2.7rem #ffffff0b, 0 0 0 5.7rem #ffffff08;
-}
-.menu-page-header--hover .menu-page-art::after {
-  inset: 0;
   background: radial-gradient(ellipse at 90% 0%, color-mix(in srgb, var(--hero-ring) 18%, transparent), transparent 70%);
   opacity: 0;
   transition: opacity .2s ease;
 }
-.menu-page-header--hover:is(:hover, :focus-within) .menu-page-art::after { opacity: 1; }
+.menu-page-header--hover:is(:hover, :focus-within) .workspace-header-art::after { opacity: 1; }
 .menu-page-header .menu-page-copy {
   display: flex;
   gap: .75rem;
@@ -153,6 +132,6 @@ defineProps({
 @media (max-width: 540px) { .menu-page-header--dashboard { gap: 1rem; } }
 @media (max-width: 375px) { .menu-page-header--dashboard .menu-page-copy { align-items: start; } }
 @media (prefers-reduced-motion: reduce) {
-  .menu-page-header--hover .menu-page-art::after { transition: none; }
+  .menu-page-header--hover .workspace-header-art::after { transition: none; }
 }
 </style>

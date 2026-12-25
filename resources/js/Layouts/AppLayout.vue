@@ -6,7 +6,7 @@
     :notification-user-id="authUser?.id"
     @open-deadline="openNotification"
   />
-  <div class="app-shell" :class="{ 'app-shell--dark': theme === 'dark' }" :style="shellStyle">
+  <div class="app-shell workspace-header-theme" :data-workspace="activeWorkspace" :class="{ 'app-shell--dark': theme === 'dark' }" :style="shellStyle">
     <LegacyTopbar
       :user="authUser"
       :notifications="notifications"
@@ -371,7 +371,8 @@ watch(activeWorkspaceTab, (tab, previous) => {
 const isPortal = computed(() => page.component === 'Portal')
 const portalUrl = computed(() => page.props.portalUrl)
 const sidebarWorkspace = ref(null)
-provide('menuHeaderWorkspace', computed(() => (workspaceOnPage.value || sidebarWorkspace.value || 'tickets').slice(0, -1)))
+const activeWorkspace = computed(() => isPortal.value ? 'portal' : (workspaceOnPage.value || sidebarWorkspace.value || 'tickets').slice(0, -1))
+provide('menuHeaderWorkspace', activeWorkspace)
 const sidebarWorkspaceKey = userId => `sidebar:workspace:${userId}`
 
 watch([() => authUser.value?.id, workspaceOnPage], ([userId, workspace], [previousUserId]) => {
@@ -946,13 +947,13 @@ watch(
   position: absolute;
   pointer-events: none;
   border-radius: .5rem;
-  background-color: var(--user-accent-color);
+  background-color: var(--workspace-accent);
 }
 
 .ticket-workspace-link { position: relative; }
 
 .workspace-tabs:not(.has-workspace-indicator) .ticket-workspace-link[data-workspace-selected] {
-  background-color: var(--user-accent-color);
+  background-color: var(--workspace-accent);
 }
 
 .ticket-workspace-link[data-workspace-selected],
@@ -961,7 +962,7 @@ watch(
 }
 
 .ticket-workspace-link:not([data-workspace-selected]):is(:hover, :focus-visible) {
-  background-color: color-mix(in srgb, var(--user-accent-color) 14%, transparent);
+  background-color: color-mix(in srgb, var(--workspace-accent) 14%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {

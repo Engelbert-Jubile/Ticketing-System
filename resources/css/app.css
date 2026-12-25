@@ -10,8 +10,15 @@
   --hero-end: #302653;
   --hero-glow: #594ca2;
   --hero-ring: #c0b6ff;
+  --workspace-accent: var(--hero-glow);
+  --workspace-sidebar-surface: color-mix(in srgb, var(--workspace-accent) 4%, #fff);
+  --workspace-sidebar-hover: color-mix(in srgb, var(--workspace-accent) 20%, var(--workspace-sidebar-surface));
   --workspace-header-background: radial-gradient(ellipse at 91% -8%, var(--hero-glow), transparent 67%),
     linear-gradient(120deg, var(--hero-start), var(--hero-end));
+}
+
+.dark .workspace-header-theme {
+  --workspace-sidebar-surface: color-mix(in srgb, var(--workspace-accent) 10%, #0f172a);
 }
 
 .workspace-header-theme[data-workspace='task'] {
@@ -28,13 +35,57 @@
   --hero-ring: #ffc28e;
 }
 
-.topbar.workspace-header-theme .topbar__brand {
+.workspace-header-theme[data-workspace='portal'] {
+  --hero-start: #0e1c3a;
+  --hero-end: #15375c;
+  --hero-glow: #145f7b;
+  --hero-ring: #a1e7e3;
+  --workspace-header-background: radial-gradient(ellipse at 78% 42%, #4fe1d744, transparent 59%) right / 54% 100% no-repeat,
+    radial-gradient(ellipse at 95% 20%, var(--hero-glow), transparent 65%),
+    linear-gradient(115deg, var(--hero-start), var(--hero-end));
+}
+
+.workspace-header-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.workspace-header-art::before {
+  content: '';
+  position: absolute;
+  right: -6rem;
+  top: -20rem;
+  width: min(75%, 43rem);
+  aspect-ratio: 1;
+  border: 1px solid #ffffff26;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2.7rem #ffffff0b, 0 0 0 5.7rem #ffffff08;
+}
+
+.topbar .workspace-header-art::before {
+  top: 50%;
+  right: -3rem;
+  width: clamp(22rem, 58vw, 54rem);
+  transform: translateY(-36%);
+}
+
+.workspace-header-theme[data-workspace='portal'] .topbar .workspace-header-art::before {
+  aspect-ratio: 1.75;
+  border-color: color-mix(in srgb, var(--hero-ring) 45%, transparent);
+  transform: translateY(-36%) rotate(-28deg);
+}
+
+.workspace-header-theme .topbar .topbar__brand {
   padding: .125rem .625rem;
   border-radius: .75rem;
   background-color: #f8fafc;
 }
 
-.topbar.workspace-header-theme .topbar__brand:focus-visible {
+.workspace-header-theme .topbar .topbar__brand:focus-visible {
   outline: 2px solid var(--hero-ring);
   outline-offset: 3px;
 }
@@ -558,33 +609,8 @@ textarea {
     min-height: var(--mini-badge, 2.75rem);
   }
 
-  .sidebar .menu > li.nav-li:nth-of-type(1) > a::before,
-  .sidebar .menu > li.nav-li:nth-of-type(1) > button::before {
-    background: #f5a623 !important;
-  }
-  .sidebar .menu > li.nav-li:nth-of-type(2) > a::before,
-  .sidebar .menu > li.nav-li:nth-of-type(2) > button::before {
-    background: #79aefe !important;
-  }
-  .sidebar .menu > li.nav-li:nth-of-type(3) > a::before,
-  .sidebar .menu > li.nav-li:nth-of-type(3) > button::before {
-    background: #253975 !important;
-  }
-  .sidebar .menu > li.nav-li:nth-of-type(4) > a::before,
-  .sidebar .menu > li.nav-li:nth-of-type(4) > button::before {
-    background: #279636 !important;
-  }
-  .sidebar .menu > li.nav-li:nth-of-type(5) > a::before,
-  .sidebar .menu > li.nav-li:nth-of-type(5) > button::before {
-    background: #7d5d81 !important;
-  }
-  .sidebar .menu > li.nav-li:nth-of-type(6) > a::before,
-  .sidebar .menu > li.nav-li:nth-of-type(6) > button::before {
-    background: #374151 !important;
-  }
-  .sidebar .menu > li.nav-li:nth-of-type(7) > a::before,
-  .sidebar .menu > li.nav-li:nth-of-type(7) > button::before {
-    background: #0f766e !important;
+  .sidebar .menu > .nav-li > :is(a, button):not(.is-active)::before {
+    background: var(--workspace-sidebar-hover) !important;
   }
   .sidebar .nav-li > form > button::before {
     background: #7c2d12 !important;
@@ -595,7 +621,7 @@ textarea {
 @layer components {
   .sidebar .is-active {
     @apply text-white;
-    background: #d97706 !important;
+    background: var(--workspace-accent) !important;
     box-shadow: 0 1px 1px rgb(0 0 0 / 0.05) !important;
     outline: 0 !important;
   }
@@ -603,8 +629,10 @@ textarea {
      we use a centered circular badge defined earlier. */
   .sidebar:not(.mini) .nav-li > .is-active::before {
     width: 100% !important;
-    background: #d97706 !important;
     transition: none !important; /* cegah animasi ulang pada parent aktif */
+  }
+  .sidebar .nav-li > .is-active::before {
+    background: var(--workspace-accent) !important;
   }
   .sidebar .is-active .material-icons {
     color: currentColor !important;
@@ -616,7 +644,7 @@ textarea {
   }
   /* aktif tetap boleh transisi (default) */
   .sidebar .nav-li > ul a.is-active {
-    background: #d97706 !important;
+    background: var(--workspace-accent) !important;
     color: #fff !important;
     border-radius: 0.75rem;
   }
@@ -773,16 +801,8 @@ textarea {
 
 /* Submenu hover */
 @layer components {
-  .sidebar .nav-li > ul a:hover,
-  .sidebar .nav-li > ul a:focus-visible {
-    background: #facc15 !important;
-    color: #111 !important;
-    border-radius: 0.75rem;
-  }
-  .dark .sidebar .nav-li > ul a:hover,
-  .dark .sidebar .nav-li > ul a:focus-visible {
-    background: rgb(245 158 11) !important;
-    color: #fff !important;
+  .sidebar .nav-li > ul a:not(.is-active):is(:hover, :focus-visible) {
+    background: var(--workspace-sidebar-hover) !important;
     border-radius: 0.75rem;
   }
 }

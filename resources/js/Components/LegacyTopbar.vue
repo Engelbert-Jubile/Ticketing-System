@@ -1,10 +1,10 @@
 <template>
   <nav
     ref="topbarRef"
-    class="topbar workspace-header-theme"
-    :data-workspace="activeWorkspace"
+    class="topbar"
     role="banner"
   >
+    <div class="workspace-header-art" aria-hidden="true"></div>
     <div
       class="topbar__inner mx-auto flex h-auto min-h-16 w-full flex-wrap items-center gap-3 px-4 md:grid md:grid-cols-[auto,minmax(0,1fr),auto] md:items-center md:gap-4 md:px-6 lg:gap-5 lg:px-8"
       :class="{ 'topbar__inner--portal': portalMode }">
@@ -215,7 +215,7 @@ import BrandLogo from './BrandLogo.vue'
 import { translateUi as uiText } from '../i18n'
 
 import { Link } from '@inertiajs/vue3'
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from '../i18n'
 import ProfileAvatar from './ProfileAvatar.vue'
 import HeaderSearch from './HeaderSearch.vue'
@@ -280,7 +280,6 @@ const emit = defineEmits([
 ])
 
 const { t, locale } = useI18n()
-const activeWorkspace = inject('menuHeaderWorkspace', 'ticket')
 
 const topbarRef = ref(null)
 const notificationsOpen = ref(false)

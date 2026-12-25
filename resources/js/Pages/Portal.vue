@@ -97,15 +97,14 @@ const cards = computed(() => workspaces.map(workspace => {
   padding-bottom: clamp(3.75rem, 8vw, 6rem);
   border-radius: clamp(1.5rem, 3vw, 2.5rem);
   color: #fff;
-  background: radial-gradient(ellipse at 95% 20%, #145f7b, transparent 65%),
-    linear-gradient(115deg, #0e1c3a, #15375c);
+  background: var(--workspace-header-background);
 }
 
 .portal-hero__content { position: relative; z-index: 1; }
 
 .portal-hero__label {
   margin-bottom: 1rem;
-  color: #a1e7e3;
+  color: var(--hero-ring);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -131,7 +130,6 @@ const cards = computed(() => workspaces.map(workspace => {
 .portal-hero__art {
   position: absolute;
   inset: 0 0 0 46%;
-  background: radial-gradient(ellipse at 78% 42%, #4fe1d744, transparent 59%);
   pointer-events: none;
 }
 

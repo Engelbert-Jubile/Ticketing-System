@@ -36,7 +36,7 @@ html[data-appearance="glassy"] .app-shell {
   color: var(--glass-text);
 }
 html[data-appearance="glassy"] .sidebar {
-  background: var(--glass-reflection), var(--glass-surface) !important;
+  background: var(--glass-reflection), color-mix(in srgb, var(--workspace-accent, #594ca2) 8%, var(--glass-surface)) !important;
   color: var(--glass-text) !important;
   border-color: var(--glass-border) !important;
   box-shadow: var(--glass-shadow) !important;

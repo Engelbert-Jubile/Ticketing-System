@@ -304,13 +304,13 @@ onMounted(() => {
   left: 0;
   z-index: 45;
   width: var(--sb-max, 18rem);
-  background: #ffffff;
+  background: var(--workspace-sidebar-surface);
   border-right: 1px solid rgba(226, 232, 240, 0.7);
   transition: transform 0.25s ease, width 0.25s ease;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 12px 32px -18px rgba(37, 99, 235, 0.2);
-  --sidebar-active-bg: var(--user-accent-color, #4338ca);
+  box-shadow: 0 12px 32px -18px color-mix(in srgb, var(--workspace-accent) 20%, transparent);
+  --sidebar-active-bg: var(--workspace-accent);
   --sidebar-active-shadow-strong: 0 18px 42px -26px color-mix(in srgb, var(--sidebar-active-bg) 65%, transparent);
   --sidebar-active-shadow-medium: 0 18px 38px -24px color-mix(in srgb, var(--sidebar-active-bg) 60%, transparent);
   --sidebar-active-shadow-sub: 0 12px 30px -20px color-mix(in srgb, var(--sidebar-active-bg) 50%, transparent);
@@ -318,7 +318,6 @@ onMounted(() => {
 }
 
 .dark .sidebar {
-  background: #0f172a;
   border-right-color: rgba(71, 85, 105, 0.6);
   box-shadow: 0 12px 32px -24px rgba(15, 23, 42, 0.9);
 }

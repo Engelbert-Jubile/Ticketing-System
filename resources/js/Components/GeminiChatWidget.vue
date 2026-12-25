@@ -1,5 +1,5 @@
 <template>
-  <div class="gemini-floating" :style="{ '--chat-header': headerBackground }" @keydown.esc.stop="close">
+  <div class="gemini-floating" @keydown.esc.stop="close">
     <Transition name="chat-panel">
       <section v-if="isOpen" :id="panelId" class="chat-panel" :aria-labelledby="titleId">
         <header class="chat-header">
@@ -69,7 +69,7 @@
 
 <script setup>
 import axios from 'axios'
-import { inject, nextTick, ref, useId } from 'vue'
+import { nextTick, ref, useId } from 'vue'
 import { useI18n } from '../i18n'
 
 const props = defineProps({
@@ -78,7 +78,6 @@ const props = defineProps({
 
 const { t } = useI18n()
 const label = (key) => t('dashboard.assistant.' + key)
-const headerBackground = inject('saveButtonBackground', '#267570')
 const brandMark = '/branding/tickme-mark.svg'
 const suggestions = ['summaryQuestion', 'mathQuestion']
 const panelId = useId()
@@ -153,7 +152,9 @@ async function sendMessage(value = draft.value) {
 
 <style scoped>
 .gemini-floating {
-  --chat-control: linear-gradient(#0b122099, #0b122099), var(--chat-header);
+  --chat-header: var(--workspace-header-background);
+  --chat-control: var(--workspace-accent);
+  --chat-focus: var(--workspace-accent);
   --chat-surface: #fff;
   --chat-body: #f6f8fc;
   --chat-line: #e0e5ef;
@@ -169,6 +170,7 @@ async function sendMessage(value = draft.value) {
   font-family: inherit;
 }
 :global(.dark .gemini-floating) {
+  --chat-focus: var(--hero-ring);
   --chat-surface: #172338;
   --chat-body: #101a2c;
   --chat-line: #33435d;
@@ -185,7 +187,7 @@ async function sendMessage(value = draft.value) {
   border-radius: 1.35rem;
   background: var(--chat-surface);
   color: var(--chat-text);
-  box-shadow: 0 22px 70px -30px #0a163f91;
+  box-shadow: 0 22px 70px -30px color-mix(in srgb, var(--hero-start) 60%, transparent);
 }
 .chat-header {
   display: flex;
@@ -242,7 +244,7 @@ async function sendMessage(value = draft.value) {
 }
 .chat-suggestions button { padding: .48rem .65rem; text-align: left; }
 .chat-suggestions button:hover, .chat-sources a:hover {
-  background: color-mix(in srgb, var(--chat-surface) 90%, var(--chat-muted));
+  background: color-mix(in srgb, var(--chat-surface) 90%, var(--workspace-accent));
 }
 .chat-bubble {
   max-width: 93%;
@@ -313,7 +315,7 @@ async function sendMessage(value = draft.value) {
 }
 .send-btn:disabled { opacity: .56; cursor: not-allowed; }
 .gemini-floating :is(button, textarea, a):focus-visible {
-  outline: 2px solid var(--chat-muted);
+  outline: 2px solid var(--chat-focus);
   outline-offset: 2px;
 }
 .chat-error { margin: .45rem 0 0; color: #b91c1c; font-size: .76rem; }
