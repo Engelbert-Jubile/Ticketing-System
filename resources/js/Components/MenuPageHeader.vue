@@ -1,5 +1,5 @@
 <template>
-  <header class="flex flex-wrap items-center justify-between" :class="icon || $slots.content ? ['menu-page-header', { 'menu-page-header--dashboard': dashboard, 'menu-page-header--hover': !staticColors }] : 'gap-3'" :data-workspace="workspace || activeWorkspace">
+  <header class="workspace-header-theme flex flex-wrap items-center justify-between" :class="icon || $slots.content ? ['menu-page-header', { 'menu-page-header--dashboard': dashboard, 'menu-page-header--hover': !staticColors }] : 'gap-3'" :data-workspace="workspace || activeWorkspace">
     <div v-if="icon || $slots.content" class="menu-page-art" aria-hidden="true"></div>
     <slot v-if="$slots.content" name="content" />
     <div v-else class="menu-page-copy min-w-0">
@@ -35,17 +35,13 @@ defineProps({
 
 <style scoped>
 .menu-page-header {
-  --hero-start: #131a38;
-  --hero-end: #302653;
-  --hero-glow: #594ca2;
-  --hero-ring: #c0b6ff;
   position: relative;
   isolation: isolate;
   gap: .75rem 1.25rem;
   padding: .875rem clamp(1rem, 2.2vw, 1.5rem);
   border: 1px solid #ffffff15;
   border-radius: 1rem;
-  background: radial-gradient(ellipse at 91% -8%, var(--hero-glow), transparent 67%), linear-gradient(120deg, var(--hero-start), var(--hero-end));
+  background: var(--workspace-header-background);
   color: #fff;
   box-shadow: 0 9px 20px -16px var(--hero-start);
 }
@@ -55,18 +51,6 @@ defineProps({
   padding: clamp(1.35rem, 3.2vw, 2.4rem);
   border-radius: 1.5rem;
   box-shadow: 0 16px 30px -22px var(--hero-start);
-}
-.menu-page-header[data-workspace='task'] {
-  --hero-start: #102a34;
-  --hero-end: #123c3c;
-  --hero-glow: #247468;
-  --hero-ring: #8ae5d2;
-}
-.menu-page-header[data-workspace='project'] {
-  --hero-start: #2d2028;
-  --hero-end: #512f25;
-  --hero-glow: #945030;
-  --hero-ring: #ffc28e;
 }
 .menu-page-art {
   position: absolute;

@@ -5,6 +5,40 @@
 @tailwind components;
 @tailwind utilities;
 
+.workspace-header-theme {
+  --hero-start: #131a38;
+  --hero-end: #302653;
+  --hero-glow: #594ca2;
+  --hero-ring: #c0b6ff;
+  --workspace-header-background: radial-gradient(ellipse at 91% -8%, var(--hero-glow), transparent 67%),
+    linear-gradient(120deg, var(--hero-start), var(--hero-end));
+}
+
+.workspace-header-theme[data-workspace='task'] {
+  --hero-start: #102a34;
+  --hero-end: #123c3c;
+  --hero-glow: #247468;
+  --hero-ring: #8ae5d2;
+}
+
+.workspace-header-theme[data-workspace='project'] {
+  --hero-start: #2d2028;
+  --hero-end: #512f25;
+  --hero-glow: #945030;
+  --hero-ring: #ffc28e;
+}
+
+.topbar.workspace-header-theme .topbar__brand {
+  padding: .125rem .625rem;
+  border-radius: .75rem;
+  background-color: #f8fafc;
+}
+
+.topbar.workspace-header-theme .topbar__brand:focus-visible {
+  outline: 2px solid var(--hero-ring);
+  outline-offset: 3px;
+}
+
 @layer components {
   .report-table-scroll {
     max-height: min(58dvh, 28rem);
@@ -977,8 +1011,8 @@ textarea {
   }
 
   .notification-panel-heading {
-    background: var(--glassy-topbar-background, var(--topbar-background));
-    color: var(--glassy-topbar-foreground, var(--topbar-foreground));
+    background: var(--topbar-background);
+    color: var(--topbar-foreground);
   }
 
   .topbar-dropdown .notification-action:enabled:hover > .material-icons {

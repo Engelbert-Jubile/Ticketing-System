@@ -1,9 +1,8 @@
 <template>
   <nav
     ref="topbarRef"
-    class="topbar"
-    :class="{ 'topbar--custom': Boolean(headerColor) }"
-    :style="topbarStyle"
+    class="topbar workspace-header-theme"
+    :data-workspace="activeWorkspace"
     role="banner"
   >
     <div
@@ -22,7 +21,7 @@
         </button>
 
         <Link :href="brandUrl" class="topbar__brand" :title="brandLabel" :aria-label="brandLabel">
-          <BrandLogo style="width: clamp(116px, 18vw, 180px);" />
+          <BrandLogo style="width: clamp(108px, 17vw, 160px);" />
         </Link>
       </div>
 
@@ -188,58 +187,6 @@
             </transition>
           </div>
 
-          <div class="relative" ref="colorPickerRef">
-            <button
-              ref="appearanceButtonRef"
-              type="button"
-              class="topbar-icon-btn"
-              :class="{ 'is-active': colorPickerOpen }"
-              :title="$t('Appearance')"
-              :aria-label="$t('Appearance')"
-              aria-haspopup="dialog"
-              aria-controls="appearance-panel"
-              :aria-expanded="String(colorPickerOpen)"
-              @click="toggleColorPicker"
-            >
-              <i class="material-icons">palette</i>
-            </button>
-
-            <Teleport to="body">
-            <transition name="fade">
-              <div v-if="colorPickerOpen" id="appearance-panel" ref="appearancePanelRef" class="header-color-picker appearance-panel" role="dialog" :aria-label="$t('Appearance')" @focusout="handleAppearanceFocusOut">
-                <div class="appearance-panel__heading"><div><h2>{{ $t('Appearance') }}</h2><p>{{ $t('Make your workspace feel like you.') }}</p></div><button type="button" class="appearance-panel__close" :aria-label="$t('Close appearance settings')" @click="closeAppearance"><span class="material-icons" aria-hidden="true">close</span></button></div>
-                <fieldset class="appearance-options">
-                  <legend>{{ $t('Interface theme') }}</legend>
-                  <label v-for="option in ['default', 'glassy']" :key="option" class="appearance-option" :class="{ 'appearance-option--selected': appearance === option }">
-                    <input type="radio" name="interface-appearance" :value="option" :checked="appearance === option" :disabled="themeBusy" @change="emit('update-appearance', option)" />
-                    <span class="appearance-option__preview" :class="`appearance-option__preview--${option}`" aria-hidden="true"><span class="appearance-option__mock-header"></span><span class="appearance-option__mock-sidebar"></span><span class="appearance-option__mock-card"></span><span class="appearance-option__mock-card appearance-option__mock-card--small"></span></span>
-                    <span class="appearance-option__label">{{ option === 'default' ? $t('Default') : 'Glassy' }}<span v-if="appearance === option" class="material-icons" aria-hidden="true">check_circle</span></span>
-                    <span class="appearance-option__caption">{{ option === 'default' ? $t('Classic and familiar') : $t('Soft, frosted surfaces') }}</span>
-                  </label>
-                </fieldset>
-                <p class="appearance-panel__hint"><span class="material-icons" aria-hidden="true">contrast</span>{{ $t('Both themes work with light and dark mode.') }}</p>
-                <div class="appearance-panel__colour">
-                <label class="header-color-picker__label" for="header-color-input">{{ $t("Header colour") }}</label>
-                <div class="appearance-panel__colour-row">
-                <input
-                  id="header-color-input"
-                  :value="pickerColor"
-                  type="color"
-                  class="header-color-picker__input"
-                  @input="changeHeaderColor"
-                  @change="changeHeaderColor"
-                />
-                <div class="header-color-picker__value">{{ pickerColor }}</div>
-                </div>
-                <button type="button" class="header-color-picker__reset" @click="resetHeaderColor">
-                  {{ $t("Use default colour") }}
-                </button>
-                </div>
-              </div>
-            </transition>
-            </Teleport>
-          </div>
-
           <button
             type="button"
             class="topbar-icon-btn"
@@ -268,7 +215,7 @@ import BrandLogo from './BrandLogo.vue'
 import { translateUi as uiText } from '../i18n'
 
 import { Link } from '@inertiajs/vue3'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from '../i18n'
 import ProfileAvatar from './ProfileAvatar.vue'
 import HeaderSearch from './HeaderSearch.vue'
@@ -277,7 +224,6 @@ const props = defineProps({
   notificationBusy: { type: Boolean, default: false },
   notificationError: { type: String, default: '' },
   themeBusy: { type: Boolean, default: false },
-  appearance: { type: String, default: 'default' },
   localeBusy: { type: Boolean, default: false },
   user: {
     type: Object,
@@ -286,10 +232,6 @@ const props = defineProps({
   theme: {
     type: String,
     default: 'light',
-  },
-  headerColor: {
-    type: String,
-    default: null,
   },
   notifications: {
     type: Object,
@@ -329,8 +271,6 @@ const emit = defineEmits([
   'toggle-sidebar',
   'toggle-theme',
   'update-locale',
-  'update-header-color',
-  'update-appearance',
   'mark-all-notifications',
   'mark-notification',
   'delete-notification',
@@ -340,18 +280,15 @@ const emit = defineEmits([
 ])
 
 const { t, locale } = useI18n()
+const activeWorkspace = inject('menuHeaderWorkspace', 'ticket')
 
 const topbarRef = ref(null)
 const notificationsOpen = ref(false)
 const accountOpen = ref(false)
-const colorPickerOpen = ref(false)
 
 const notificationsRef = ref(null)
 const notificationsButton = ref(null)
 const accountRef = ref(null)
-const colorPickerRef = ref(null)
-const appearanceButtonRef = ref(null)
-const appearancePanelRef = ref(null)
 
 const notificationItems = computed(() => (Array.isArray(props.notifications?.items) ? props.notifications.items : []))
 const unreadCount = computed(() => Math.max(0, Number(props.notifications?.unread_count ?? notificationItems.value.filter(item => item.read_at == null).length) || 0))
@@ -365,8 +302,6 @@ const categoryColors = {
 }
 const themeIcon = computed(() => (props.theme === 'dark' ? 'light_mode' : 'dark_mode'))
 const themeToggleTitle = computed(() => (props.theme === 'dark' ? uiText("Switch to light mode") : uiText("Switch to dark mode")))
-const pickerColor = computed(() => props.headerColor || '#4338ca')
-const topbarStyle = computed(() => props.headerColor ? { '--topbar-color': props.headerColor } : {})
 
 const displayName = computed(() => {
   if (!props.user) {
@@ -409,38 +344,6 @@ const closeAccount = () => {
   accountOpen.value = false
 }
 
-const closeColorPicker = () => {
-  colorPickerOpen.value = false
-}
-const closeAppearance = () => {
-  closeColorPicker()
-  appearanceButtonRef.value?.focus()
-}
-const handleAppearanceFocusOut = ({ relatedTarget }) => {
-  // The native colour picker can take focus without a destination in the document.
-  if (!relatedTarget || relatedTarget === document.body || props.themeBusy) return
-
-  if (!colorPickerRef.value?.contains(relatedTarget) && !appearancePanelRef.value?.contains(relatedTarget)) {
-    closeColorPicker()
-  }
-}
-
-const toggleColorPicker = () => {
-  colorPickerOpen.value = !colorPickerOpen.value
-  if (colorPickerOpen.value) {
-    notificationsOpen.value = false
-    accountOpen.value = false
-  }
-}
-
-const changeHeaderColor = event => {
-  emit('update-header-color', event.target.value)
-}
-
-const resetHeaderColor = () => {
-  emit('update-header-color', null)
-}
-
 const openNotification = (event, item) => {
   if (!item.url || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
@@ -465,7 +368,6 @@ const toggleNotifications = () => {
   notificationsOpen.value = !notificationsOpen.value
   if (notificationsOpen.value) {
     accountOpen.value = false
-    colorPickerOpen.value = false
     emit('refresh-notifications')
   }
 }
@@ -474,7 +376,6 @@ const toggleAccount = () => {
   accountOpen.value = !accountOpen.value
   if (accountOpen.value) {
     notificationsOpen.value = false
-    colorPickerOpen.value = false
   }
 }
 
@@ -490,19 +391,13 @@ const handleClickOutside = event => {
   if (accountOpen.value && accountRef.value && !accountRef.value.contains(event.target)) {
     closeAccount()
   }
-
-  if (colorPickerOpen.value && colorPickerRef.value && !colorPickerRef.value.contains(event.target) && !appearancePanelRef.value?.contains(event.target)) {
-    closeColorPicker()
-  }
 }
 
 const handleEsc = event => {
   if (event.key === 'Escape') {
-    if (colorPickerOpen.value) closeAppearance()
     if (notificationsOpen.value) notificationsButton.value?.focus()
     closeNotifications()
     closeAccount()
-    closeColorPicker()
   }
 }
 
@@ -540,20 +435,8 @@ onBeforeUnmount(() => {
   }
 })
 
-watch([notificationsOpen, accountOpen, colorPickerOpen], () => {
+watch([notificationsOpen, accountOpen], () => {
   nextTick(scheduleTopbarHeightUpdate)
-})
-
-watch(colorPickerOpen, async open => {
-  if (!open) return
-  await nextTick()
-  appearancePanelRef.value?.querySelector('input[type="radio"]:checked')?.focus()
-})
-
-watch(() => props.themeBusy, async busy => {
-  if (busy || !colorPickerOpen.value) return
-  await nextTick()
-  if (document.activeElement === document.body) appearancePanelRef.value?.querySelector('input[type="radio"]:checked')?.focus()
 })
 
 </script>
@@ -571,92 +454,17 @@ watch(() => props.themeBusy, async busy => {
   left: 0;
   right: 0;
   z-index: 40;
-  --topbar-background: linear-gradient(120deg, #2563eb 0%, #4338ca 45%, #1d4ed8 100%);
+  --topbar-background: var(--workspace-header-background);
   --topbar-foreground: #fff;
   background: var(--topbar-background);
   color: var(--topbar-foreground);
-  box-shadow: 0 20px 45px -28px rgba(30, 64, 175, 0.58);
+  box-shadow: 0 20px 45px -28px var(--hero-start);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .dark .topbar {
-  --topbar-background: linear-gradient(120deg, rgba(15, 23, 42, 0.96) 0%, rgba(30, 41, 59, 0.92) 60%, rgba(30, 64, 175, 0.85) 100%);
   border-bottom-color: rgba(148, 163, 184, 0.18);
   box-shadow: 0 20px 45px -32px rgba(15, 23, 42, 0.9);
-}
-
-.topbar.topbar--custom,
-.dark .topbar.topbar--custom {
-  --topbar-background: linear-gradient(
-    120deg,
-    color-mix(in srgb, var(--topbar-color) 88%, white) 0%,
-    var(--topbar-color) 48%,
-    color-mix(in srgb, var(--topbar-color) 82%, black) 100%
-  );
-  box-shadow: 0 20px 45px -28px color-mix(in srgb, var(--topbar-color) 70%, transparent);
-}
-
-.header-color-picker {
-  position: absolute;
-  top: calc(100% + 0.65rem);
-  right: 0;
-  z-index: 100001;
-  width: 13rem;
-  padding: 0.9rem;
-  border: 1px solid rgba(148, 163, 184, 0.3);
-  border-radius: 1rem;
-  background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 24px 55px -24px rgba(15, 23, 42, 0.55);
-}
-
-.dark .header-color-picker {
-  border-color: rgba(71, 85, 105, 0.65);
-  background: #0f172a;
-  color: #e2e8f0;
-}
-
-.header-color-picker__label {
-  display: block;
-  margin-bottom: 0.6rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.header-color-picker__input {
-  width: 100%;
-  height: 3.5rem;
-  padding: 0.2rem;
-  border: 0;
-  border-radius: 0.75rem;
-  background: transparent;
-  cursor: pointer;
-}
-
-.header-color-picker__value {
-  margin-top: 0.35rem;
-  text-align: center;
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  color: #64748b;
-}
-
-.header-color-picker__reset {
-  width: 100%;
-  margin-top: 0.7rem;
-  padding: 0.5rem 0.7rem;
-  border-radius: 0.7rem;
-  background: #eef2ff;
-  color: #4338ca;
-  font-size: 0.75rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.dark .header-color-picker__reset {
-  background: rgba(99, 102, 241, 0.2);
-  color: #c7d2fe;
 }
 
 .topbar__inner,

@@ -23,15 +23,11 @@
       :account-password-url="resolveRouteName('account.change-password')"
       :is-desktop="isDesktop"
       :theme="theme"
-      :appearance="appearance"
       :theme-busy="themeBusy"
-      :header-color="headerColor"
       :locale-busy="localeBusy"
       @update-locale="updateLocale"
       @toggle-sidebar="toggleSidebar"
       @toggle-theme="toggleTheme"
-      @update-appearance="setAppearance"
-      @update-header-color="updateHeaderColor"
       @mark-all-notifications="markAllNotifications"
       @mark-notification="markNotification"
       @delete-notification="deleteNotification"
@@ -407,13 +403,11 @@ const sidebarOpen = ref(false)
 const sidebarLocked = ref(false)
 const initialTheme = normalizeThemePreferences(authUser.value?.theme_preferences)
 const theme = ref(initialTheme.color_mode)
-const appearance = ref(initialTheme.appearance)
 const themeBusy = ref(false), themeError = ref('')
 let savedTheme = initialTheme, themeSavePromise = null, themeMounted = true
 const renderTheme = preferences => {
   const normalized = applyThemePreferences(preferences)
   theme.value = normalized.color_mode
-  appearance.value = normalized.appearance
   if (window.tickoraTheme) window.tickoraTheme.preferences = normalized
 }
 renderTheme(initialTheme)
@@ -455,11 +449,9 @@ const saveTheme = (preferences, trigger) => {
   })()
   return themeSavePromise
 }
-const setAppearance = value => saveTheme({ appearance: value, color_mode: theme.value })
-const toggleTheme = trigger => saveTheme({ appearance: appearance.value, color_mode: theme.value === 'dark' ? 'light' : 'dark' }, trigger)
-const headerColor = ref(authUser.value?.header_color ?? null)
+const toggleTheme = trigger => saveTheme({ ...savedTheme, color_mode: theme.value === 'dark' ? 'light' : 'dark' }, trigger)
+const headerColor = computed(() => authUser.value?.header_color ?? null)
 const isDesktop = ref(false)
-let headerColorSaveTimer = null
 const shellStyle = computed(() => ({
   '--user-accent-color': headerColor.value || '#4338ca',
   '--app-header-background': headerColor.value
@@ -730,26 +722,6 @@ const updateLocale = async value => {
   } catch (error) { localeBusy.value = false; localeError.value = t('Unable to save your language. Please try again.') }
 }
 
-const updateHeaderColor = value => {
-  const normalized = typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)
-    ? value.toLowerCase()
-    : null
-
-  headerColor.value = normalized
-
-  if (headerColorSaveTimer !== null) {
-    window.clearTimeout(headerColorSaveTimer)
-  }
-
-  headerColorSaveTimer = window.setTimeout(async () => {
-    try {
-      await axios.patch(resolveRouteName('account.header-color.update'), {
-        header_color: headerColor.value,
-      })
-    } catch (error) {}
-  }, 400)
-}
-
 const handleBreakpoint = event => {
   isDesktop.value = event.matches
   if (isDesktop.value) {
@@ -901,9 +873,6 @@ onBeforeUnmount(() => {
   window.clearInterval(notificationTimer)
   window.removeEventListener('focus', pollNotifications)
   cleanupBreakpoint()
-  if (headerColorSaveTimer !== null) {
-    window.clearTimeout(headerColorSaveTimer)
-  }
 })
 
 watch([announcementKey, announcement], () => {
@@ -923,7 +892,6 @@ watch(() => authUser.value?.id, () => {
     window.tickoraTheme.user_id = authUser.value?.id ?? null
     window.tickoraTheme.save_url = resolveRouteName('account.theme.update')
   }
-  headerColor.value = authUser.value?.header_color ?? null
   renderTheme(savedTheme)
 })
 

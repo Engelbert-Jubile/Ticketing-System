@@ -107,11 +107,11 @@
       position: fixed;
       inset: 0 0 auto 0;
       width: 100%;
-      --topbar-background: linear-gradient(120deg, #2563eb 0%, #4338ca 45%, #1d4ed8 100%);
+      --topbar-background: var(--workspace-header-background);
       --topbar-foreground: #f8fafc;
       background: var(--topbar-background);
       color: var(--topbar-foreground);
-      box-shadow: 0 20px 45px -28px rgba(30, 64, 175, .58);
+      box-shadow: 0 20px 45px -28px var(--hero-start);
       /* biarkan blur global bar tetap ada; yang kita hilangkan adalah blur pada icon/overlay */
       backdrop-filter: blur(16px);
       border-bottom: 1px solid rgba(255, 255, 255, .12);
@@ -119,7 +119,6 @@
     }
 
     .dark .topbar {
-      --topbar-background: linear-gradient(120deg, rgba(15, 23, 42, .96) 0%, rgba(30, 41, 59, .92) 60%, rgba(30, 64, 175, .85) 100%);
       border-bottom-color: rgba(148, 163, 184, .18);
       box-shadow: 0 20px 45px -32px rgba(15, 23, 42, .9)
     }
@@ -440,7 +439,14 @@
     });
   </script>
 
-  <nav class="topbar" role="banner"
+  @php
+    $headerWorkspace = match (true) {
+        request()->routeIs('tasks.*') => 'task',
+        request()->routeIs('projects.*') => 'project',
+        default => request()->route('workspaceDashboard') ?? request()->route('workspaceType') ?? 'ticket',
+    };
+  @endphp
+  <nav class="topbar workspace-header-theme" data-workspace="{{ $headerWorkspace }}" role="banner"
     @sb:sync.window="if($event?.detail){ if(typeof $event.detail.locked!=='undefined') sidebarLocked=$event.detail.locked; if(typeof $event.detail.open!=='undefined') sidebarOpen=$event.detail.open; setAppSpace(); }">
     <div id="appTopbar" class="topbar__inner">
       <div class="topbar__left">
