@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Ticket;
 use App\Models\TicketFeedback;
 use App\Models\User;
-use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
 use App\Support\WorkflowStatus;
 use Illuminate\Http\Request;
@@ -229,7 +228,7 @@ class TicketCollaborationController extends Controller
 
         return response()->json([
             'success' => $created,
-            'feedback' => $this->presentFeedback($feedback, $request->user()),
+            'feedback' => $feedback->forViewer($request->user()),
         ], $created ? 200 : 409);
     }
 
@@ -238,32 +237,8 @@ class TicketCollaborationController extends Controller
         $feedback = TicketFeedback::where('ticket_id', $ticket->id)->first();
 
         return [
-            'feedback' => $this->presentFeedback($feedback, $viewer),
+            'feedback' => $feedback?->forViewer($viewer),
             'can_feedback' => $feedback === null && $ticket->canBeRatedBy($viewer),
-        ];
-    }
-
-    private function presentFeedback(?TicketFeedback $feedback, User $viewer): ?array
-    {
-        if (! $feedback) {
-            return null;
-        }
-
-        $isSuperAdmin = RoleHelpers::userIsSuperAdmin($viewer);
-        $canReadDetails = $isSuperAdmin || (int) $feedback->user_id === (int) $viewer->id;
-
-        return [
-            'rating' => $feedback->rating,
-            'hide_name' => (bool) $feedback->hide_name,
-            'reviewer' => $feedback->hide_name && ! $isSuperAdmin ? null : $feedback->reviewer?->display_name,
-            'created_at' => $feedback->created_at?->toIso8601String(),
-            'updated_at' => $feedback->updated_at?->toIso8601String(),
-            'details_visible' => $canReadDetails,
-            ...($canReadDetails ? [
-                'comment' => $feedback->comment,
-                'quick_tags' => $feedback->quick_tags ?? [],
-                'reopen_requested' => $feedback->reopen_requested,
-            ] : []),
         ];
     }
 }

@@ -656,8 +656,22 @@ test('workflow and SLA lists and exports use the workspace entity even when the 
             ->assertJsonCount(1, 'props.records.data')
             ->assertJsonPath('props.records.data.0.number', $number)
             ->assertJsonPath('props.records.data.0.detail_pdf_url', route($pdf, ['locale' => 'en', 'type' => $type, 'id' => $id]));
-        $response = $this->withoutHeader('X-Inertia')->get(route($download, $params))->assertOk();
-        expect($response->streamedContent())->toContain($number);
+        $response = $this->withoutHeader('X-Inertia')->get(route($download, $params))->assertOk()
+            ->assertDownload()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        expect($response->headers->get('Content-Disposition'))->toContain('.xlsx');
+        $file = $response->baseResponse->getFile()->getPathname();
+        $workbook = new ZipArchive;
+        $opened = $workbook->open($file);
+        try {
+            expect($opened)->toBeTrue();
+            expect($workbook->getFromName('xl/worksheets/sheet1.xml'))->toContain($number, 'SLA Status');
+        } finally {
+            if ($opened === true) {
+                $workbook->close();
+            }
+            unlink($file);
+        }
         $this->withHeaders(workflowInertiaHeaders());
     }
 
@@ -1220,6 +1234,7 @@ test('anonymous reviews expose private details across users only to superadmins'
     (require database_path('migrations/2026_10_10_000000_create_productivity_tables.php'))->up();
     (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
     (require database_path('migrations/2026_11_30_000001_add_ticket_deadline_and_confirmation_history.php'))->up();
+    (require database_path('migrations/2026_12_20_000002_renumber_testing_tickme_ticket.php'))->up();
     $requester = workflowUserWithRole('user');
     $agent = workflowUserWithRole('admin');
     $superadmin = workflowUserWithRole('superadmin');
@@ -1280,18 +1295,20 @@ test('anonymous reviews expose private details across users only to superadmins'
 
     $export = Mockery::mock(ReportExportService::class);
     $export->shouldReceive('periodLabel')->andReturn('All');
-    $export->shouldReceive('downloadViewPdf')->twice()
+    $export->shouldReceive('downloadViewPdf')->times(3)
         ->andReturnUsing(fn ($view, $data) => response(view('reports.pdf.ticket-record', $data)->render()));
-    $export->shouldReceive('downloadPdf')->twice()
+    $export->shouldReceive('downloadPdf')->times(3)
         ->andReturnUsing(function ($title, $columns, $rows, $meta, $filename, $detailView, $details) {
-            expect($rows[0])->toContain('★★★★☆')->not->toContain('4 / 5');
+            expect($rows[0][8])->toStartWith('4/5 ');
 
             return response(view($detailView, $details->first())->render());
         });
     app()->instance(ReportExportService::class, $export);
     foreach ([route('tickets.report.detail', $params), route('tickets.report.download', ['locale' => 'en', 'q' => $ticket->ticket_no])] as $url) {
-        $this->actingAs($agent)->get($url)->assertOk()->assertSee('★★★★☆')->assertDontSee('4 / 5')
-            ->assertDontSee($review['comment'])->assertDontSee('Quick response');
+        $this->actingAs($agent)->get($url)->assertOk()->assertSee('4/5')->assertSee('Name hidden')
+            ->assertSee('Last saved')->assertDontSee($review['comment'])->assertDontSee('Quick response')->assertDontSee('Follow-up');
+        $this->actingAs($requester)->get($url)->assertOk()->assertSee('4/5')->assertSee('Name hidden')
+            ->assertSee($review['comment'])->assertSee('Quick response')->assertSee('Follow-up')->assertSee('Requested');
         $this->actingAs($superadmin)->get($url)->assertOk()->assertSee($review['comment'])->assertSee('Quick response');
     }
 });

@@ -6,8 +6,8 @@
 @section('content')
 @php
     $isPaginated = $records instanceof \Illuminate\Contracts\Pagination\Paginator;
+    $downloadRoute = $type === 'ticket' ? 'sla.download' : $type.'s.sla.download';
     $downloadQuery = array_filter([
-        'type'       => $type,
         'from'       => $filters['from'] ?? null,
         'to'         => $filters['to'] ?? null,
         'sla_status' => $filters['sla_status'] ?? null,
@@ -31,10 +31,10 @@
       <p class="text-sm text-gray-600 dark:text-gray-400">Pantau performa SLA ticket, task, dan project secara menyeluruh.</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a href="{{ route('sla.download', array_merge($downloadQuery, ['format' => 'csv'])) }}"
+      <a href="{{ route($downloadRoute, array_merge($downloadQuery, ['format' => 'xlsx'])) }}"
         class="btn-download">
         <span class="material-icons text-base" aria-hidden="true">download</span>
-        <span>Download CSV</span>
+        <span>{{ __('Download Excel') }}</span>
       </a>
     </div>
   </div>

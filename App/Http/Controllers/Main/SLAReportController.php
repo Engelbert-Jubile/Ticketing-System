@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Main;
 
 use App\Http\Controllers\Controller;
+use App\Services\ExcelExportService;
 use App\Services\ReportExportService;
 use App\Services\SLAReportService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,7 +17,8 @@ class SLAReportController extends Controller
 {
     public function __construct(
         private readonly SLAReportService $service,
-        private readonly ReportExportService $reportExport
+        private readonly ReportExportService $reportExport,
+        private readonly ExcelExportService $excelExport,
     ) {}
 
     public function index(Request $request): Response
@@ -56,7 +59,7 @@ class SLAReportController extends Controller
     public function download(Request $request)
     {
         $filters = $this->filters($request);
-        $format = $request->query('format', 'csv');
+        $format = $request->query('format') === 'pdf' ? 'pdf' : 'xlsx';
         $filters['per_page'] = 0; // fetch method ignores per_page when exporting
 
         $result = $this->service->fetch($filters['type'], $filters, false, limitExport: $format !== 'pdf');
@@ -80,24 +83,11 @@ class SLAReportController extends Controller
             ], $filename, orientation: 'landscape');
         }
 
-        return response()->streamDownload(function () use ($filters, $records) {
-            $handle = fopen('php://output', 'w');
-            if ($handle === false) {
-                return;
-            }
+        $type = $filters['type'];
+        $rows = LazyCollection::make([$this->excelHeaders($type)])
+            ->concat($records->lazy()->map(fn ($row) => $this->excelRow($type, (array) $row)));
 
-            fputcsv($handle, [config('app.name'), config('app.tagline')]);
-            fputcsv($handle, $this->csvHeaders($filters['type']));
-
-            foreach ($records as $row) {
-                $rowArray = is_array($row) ? $row : (array) $row;
-                fputcsv($handle, $this->csvRow($filters['type'], $rowArray));
-            }
-
-            fclose($handle);
-        }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
+        return $this->excelExport->download([config('app.name'), config('app.tagline')], $rows, $filename);
     }
 
     public function downloadDetail(Request $request, string $locale, string $type, int $id)
@@ -166,7 +156,7 @@ class SLAReportController extends Controller
         ];
     }
 
-    protected function csvHeaders(string $type): array
+    protected function excelHeaders(string $type): array
     {
         return match ($type) {
             'task' => ['Task No', 'Title', 'Status', 'Assignee', 'Deadline', 'Completed', 'SLA Status', 'SLA Detail'],
@@ -175,7 +165,7 @@ class SLAReportController extends Controller
         };
     }
 
-    protected function csvRow(string $type, array $row): array
+    protected function excelRow(string $type, array $row): array
     {
         return match ($type) {
             'task' => [

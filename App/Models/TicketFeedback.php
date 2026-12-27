@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\RoleHelpers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -26,5 +27,25 @@ class TicketFeedback extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id')->withTrashed();
+    }
+
+    public function forViewer(?User $viewer): array
+    {
+        $isSuperAdmin = RoleHelpers::userIsSuperAdmin($viewer);
+        $canReadDetails = $isSuperAdmin || ($viewer && (int) $this->user_id === (int) $viewer->id);
+
+        return [
+            'rating' => $this->rating,
+            'hide_name' => (bool) $this->hide_name,
+            'reviewer' => $viewer && (! $this->hide_name || $isSuperAdmin) ? $this->reviewer?->display_name : null,
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
+            'details_visible' => $canReadDetails,
+            ...($canReadDetails ? [
+                'comment' => $this->comment,
+                'quick_tags' => $this->quick_tags ?? [],
+                'reopen_requested' => $this->reopen_requested,
+            ] : []),
+        ];
     }
 }

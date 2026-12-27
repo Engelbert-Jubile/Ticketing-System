@@ -9,9 +9,9 @@
     >
       <div class="flex min-w-0 flex-wrap items-center gap-3">
         <div class="flex flex-wrap gap-2">
-          <a :href="downloadUrl('csv')" class="menu-page-action">
+          <a :href="downloadUrl('xlsx')" class="menu-page-action">
             <span class="material-icons text-base" aria-hidden="true">download</span>
-            {{ $t('Download CSV') }}
+            {{ $t('Download Excel') }}
           </a>
           <a :href="downloadUrl('pdf')" class="menu-page-action">
             <span class="material-icons text-base" aria-hidden="true">picture_as_pdf</span>

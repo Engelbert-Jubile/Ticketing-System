@@ -943,7 +943,8 @@ class TicketController extends Controller
 
         $rows = $tickets->map(function (Ticket $ticket) use ($tz, $feedback) {
             $status = WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW);
-            $stars = $feedback->get($ticket->id)['stars'] ?? null;
+            $review = $feedback->get($ticket->id);
+            $rating = $review ? $review['rating'].'/5 '.$review['stars'] : null;
 
             return [
                 $ticket->ticket_no ?? '—',
@@ -954,7 +955,7 @@ class TicketController extends Controller
                 $this->workedOnDisplay($ticket, $tz),
                 $this->formatDate($ticket->created_at, 'd M Y H:i', $tz),
                 $this->formatDate($ticket->updated_at, 'd M Y H:i', $tz),
-                $stars ?? ($status === WorkflowStatus::DONE ? __('Belum dinilai') : '—'),
+                $rating ?? ($status === WorkflowStatus::DONE ? __('Belum dinilai') : '—'),
                 $this->formatSlaLabel($ticket->sla) ?? '—',
                 $this->userDisplayName($ticket->requester),
             ];
@@ -1254,24 +1255,18 @@ class TicketController extends Controller
 
     private function ticketFeedbackForPdf(array $ticketIds, ?User $viewer): Collection
     {
-        $canViewDetails = RoleHelpers::userIsSuperAdmin($viewer);
-
         return TicketFeedback::query()
             ->whereIntegerInRaw('ticket_id', $ticketIds)
-            ->when($canViewDetails, fn ($query) => $query->with('reviewer'), fn ($query) => $query->select(['ticket_id', 'rating']))
+            ->with('reviewer')
             ->get()
-            ->mapWithKeys(function (TicketFeedback $review) use ($canViewDetails) {
+            ->mapWithKeys(function (TicketFeedback $review) use ($viewer) {
                 $rating = min(5, max(0, $review->rating));
 
                 return [$review->ticket_id => [
+                    ...$review->forViewer($viewer),
+                    'rating' => $rating,
                     'stars' => str_repeat('★', $rating).str_repeat('☆', 5 - $rating),
-                    ...($canViewDetails ? [
-                        'reviewer' => $review->reviewer?->display_name,
-                        'hide_name' => $review->hide_name,
-                        'comment' => $review->comment,
-                        'quick_tags' => $review->quick_tags ?? [],
-                        'reopen_requested' => $review->reopen_requested,
-                    ] : []),
+                    'saved_at' => $this->formatReportDate($review->updated_at ?? $review->created_at),
                 ]];
             });
     }

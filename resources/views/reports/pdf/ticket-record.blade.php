@@ -101,18 +101,28 @@
 @endif
 
 @if($feedback)
-    <h2>{{ __('Penilaian') }}</h2>
-    <p>{{ $feedback['stars'] }}</p>
-    @if(!empty($feedback['reviewer']))
-        <p>{{ $feedback['reviewer'] }} @if(!empty($feedback['hide_name'])) ({{ __('Nama disembunyikan') }}) @endif</p>
+    <h2>{{ __('Ulasan penyelesaian') }}</h2>
+    <p><strong>{{ $feedback['rating'] }}/5</strong> <span style="color: #8a570c;">{{ $feedback['stars'] }}</span></p>
+    @if($feedback['reviewer'] || $feedback['hide_name'] || $feedback['saved_at'])
+        <p class="muted">
+            @if($feedback['reviewer'])
+                {{ $feedback['reviewer'] }} @if($feedback['hide_name']) ({{ __('Nama disembunyikan') }}) @endif
+            @elseif($feedback['hide_name'])
+                {{ __('Nama disembunyikan') }}
+            @endif
+            @if($feedback['saved_at'])
+                @if($feedback['reviewer'] || $feedback['hide_name']) · @endif
+                {{ __('Terakhir disimpan') }} {{ $feedback['saved_at'] }}
+            @endif
+        </p>
     @endif
-    @if(!empty($feedback['quick_tags']))
-        <p>{{ implode(' · ', array_map(fn ($tag) => __($tag), $feedback['quick_tags'])) }}</p>
-    @endif
-    @if(!empty($feedback['comment']))
-        <p style="white-space: pre-wrap;">{{ $feedback['comment'] }}</p>
-    @endif
-    @if(!empty($feedback['reopen_requested']))
-        <p>{{ __('Minta tiket dibuka kembali') }}</p>
+    @if($feedback['details_visible'])
+        @if($feedback['quick_tags'])
+            <p style="margin-top: 5pt;"><strong>{{ __('Pilihan ulasan cepat') }}</strong></p>
+            <p>{{ implode(' · ', array_map(fn ($tag) => __($tag), $feedback['quick_tags'])) }}</p>
+        @endif
+        <p style="margin-top: 5pt;"><strong>{{ __('Komentar') }}</strong></p>
+        <p style="white-space: pre-wrap; overflow-wrap: break-word;">{{ filled($feedback['comment']) ? $feedback['comment'] : __('Tidak ada komentar.') }}</p>
+        <p style="margin-top: 5pt;"><strong>{{ __('Tindak lanjut') }}</strong> · {{ __($feedback['reopen_requested'] ? 'Diminta' : 'Tidak diminta') }}</p>
     @endif
 @endif
