@@ -127,7 +127,7 @@ PROMPT;
     {
         $dashboard = app(WorkspaceDashboardData::class);
         $dashboards = [];
-        foreach (WorkspaceDashboardData::TYPES as $workspace) {
+        foreach (app(WorkspaceAccess::class)->visible($user) as $workspace) {
             $data = $dashboard->forWorkspace($workspace, $user, includeRecentRatings: false);
             $summary = $data['summary'];
             $data['summary']['completion_rate_percent'] = $summary['total']

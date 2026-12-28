@@ -40,6 +40,7 @@ class UnitReportsController extends Controller
         $table = (new $model)->getTable();
         $viewer = $request->user();
         abort_unless($viewer, 401);
+        app(\App\Services\WorkspaceAccess::class)->ensure($viewer, $workspace);
         $participantColumns = $this->participantColumns($model::query(), $workspace);
         $allUnitsAllowed = RoleHelpers::userIsSuperAdmin($viewer);
         $unit = $allUnitsAllowed ? trim($request->string('unit')->toString()) : trim((string) $viewer->unit);

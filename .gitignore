@@ -124,6 +124,7 @@ resources/js/Components/*
 !resources/js/Components/WorkItemStepper.vue
 !resources/js/Components/WorkItemAssignment.vue
 !resources/js/Components/WorkItemCreateForm.vue
+!resources/js/Components/WorkspaceLockIcon.vue
 !resources/js/Components/WorkItemDescriptionField.vue
 !resources/js/Components/WorkItemAttachments.vue
 !resources/js/Components/TaskStepsField.vue
@@ -209,3 +210,4 @@ docs/workflow-language-update*.md
 /tests/Feature/KnowledgeLibraryTest*.php
 /tests/Feature/Auth/SessionExpiryTest*.php
 /tests/Feature/TicketDeadlineClosureTest*.php
+/tests/Feature/WorkspaceAccessTest*.php

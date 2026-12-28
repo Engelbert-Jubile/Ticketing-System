@@ -80,6 +80,7 @@ final class PortalErrorResponse
                 $request->routeIs('verification.verify') => 'This verification link is invalid or has expired. Sign in to request a new verification email.',
                 $reason === 'Your email address is not verified.' => 'Verify your email address before opening this page. If the email is missing, sign in and request a new one.',
                 $reason === 'Access blocked by IP restriction policy.' => 'Your current network is not allowed to access this page. Use an approved network or contact your administrator.',
+                $reason === 'This workspace is locked. Only superadmins can access it.' => $reason,
                 default => 'Your account does not have permission to open this page or perform this action. Contact your administrator if you need access.',
             }, 'lock_outline'],
             404 => ['Page not found', 'Check the link or go back to the home page and open the item from the menu.', 'search_off'],

@@ -9,6 +9,7 @@ use App\Models\TicketFeedback;
 use App\Models\User;
 use App\Services\SettingsService;
 use App\Services\TicketLifecycle;
+use App\Services\WorkspaceAccess;
 use App\Support\NotificationFeed;
 use App\Support\RoleHelpers;
 use App\Support\UnitVisibility;
@@ -49,6 +50,7 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $workspaceAccess = app(WorkspaceAccess::class);
         $announcement = $this->resolveAnnouncement();
         $maintenance = $this->resolveMaintenance();
         $resolvedLocale = \App\Support\UserLocale::resolve($user);
@@ -73,6 +75,7 @@ class HandleInertiaRequests extends Middleware
             'status' => fn () => $request->session()->get('status'),
             'locale' => $resolvedLocale ?? app()->getLocale(),
             'portalUrl' => fn () => portalEntryUrl($resolvedLocale ?? app()->getLocale(), absolute: false),
+            'lockedWorkspaces' => fn () => $user ? $workspaceAccess->locked() : [],
             'globalLocale' => \App\Support\UserLocale::globalDefault(),
             'announcement' => $announcement,
             'maintenance' => $maintenance,
@@ -102,7 +105,8 @@ class HandleInertiaRequests extends Middleware
                 'items' => [],
             ],
             'sidebarMetrics' => $user ? $this->resolveSidebarMetrics($request, $user) : null,
-            'requiredTicketReviews' => fn () => $user ? app(TicketLifecycle::class)->requiredReviews($user) : [],
+            'requiredTicketReviews' => fn () => $user && ! in_array('ticket', $workspaceAccess->restricted($user), true)
+                ? app(TicketLifecycle::class)->requiredReviews($user) : [],
             'ticketReviewTags' => $user ? TicketFeedback::QUICK_TAGS : [],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
@@ -137,8 +141,9 @@ class HandleInertiaRequests extends Middleware
         };
         $metrics = ['can_manage_users' => $user->can('viewAny', User::class)];
 
+        $restricted = app(WorkspaceAccess::class)->restricted($user);
         foreach ($counters as $type => $count) {
-            if ($workspace === null || $workspace === $type) {
+            if (! in_array($type, $restricted, true) && ($workspace === null || $workspace === $type)) {
                 $metrics[$type.'s_in_progress_count'] = $count($request);
             }
         }

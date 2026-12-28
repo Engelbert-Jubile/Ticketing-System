@@ -474,13 +474,17 @@ const pathStartsWith = (path, prefix) => path.startsWith(prefix)
 
 const navItems = computed(() => {
   const metrics = sidebarMetrics.value ?? {}
+  const locked = isSuperAdmin.value ? [] : (page.props.lockedWorkspaces ?? [])
+  const available = Object.keys(workspaces).filter(module => !locked.includes(module.slice(0, -1)))
+  const selected = available.includes(sidebarWorkspace.value) ? sidebarWorkspace.value : null
 
   const items = [
     {
       type: 'link', key: 'work', label: uiText("Pekerjaan Saya"), icon: 'assignment_ind',
       href: resolveRouteName('work.index'), match: path => path === '/my-work',
     },
-    ...Object.entries(workspaces).map(([module, workspace]) => {
+    ...available.map(module => {
+      const workspace = workspaces[module]
       const matches = () => workspaceOnPage.value === module && !isWorkspaceDashboard.value && !isUnitReport.value
       return {
         type: 'group',
@@ -508,19 +512,19 @@ const navItems = computed(() => {
   }
 
   const unit = String(authUser.value?.unit ?? '').trim()
-  const workspace = sidebarWorkspace.value || 'tickets'
-  const unitReportUrl = resolveRouteName('dashboard.unit-reports', { workspace: workspace.slice(0, -1) })
-
-  if (isSuperAdmin.value) {
+  const workspace = selected || available[0]
+  if (workspace && (isSuperAdmin.value || unit !== '')) {
     items.push({
       type: 'link',
       key: 'unit-reports',
       label: t('nav.unitReports'),
       icon: 'apartment',
-      href: unitReportUrl,
+      href: resolveRouteName('dashboard.unit-reports', { workspace: workspace.slice(0, -1) }),
       match: path => pathStartsWith(path, '/unit-reports'),
     })
+  }
 
+  if (isSuperAdmin.value) {
     items.push({
       type: 'link',
       key: 'reports',
@@ -538,17 +542,6 @@ const navItems = computed(() => {
       href: resolveRouteName('settings'),
       match: path => pathStartsWith(path, '/dashboard/settings'),
     })
-  } else {
-    if (unit !== '') {
-      items.push({
-        type: 'link',
-        key: 'unit-reports',
-        label: t('nav.unitReports'),
-        icon: 'apartment',
-        href: unitReportUrl,
-        match: path => pathStartsWith(path, '/unit-reports'),
-      })
-    }
   }
 
   if (metrics.can_manage_users) {
@@ -599,17 +592,17 @@ const navItems = computed(() => {
     { type: 'logout', key: 'logout', label: t('nav.logout'), icon: 'logout' }
   )
 
-  if (sidebarWorkspace.value) {
+  if (selected) {
     items.push({
       type: 'link',
       key: 'dashboard',
       label: t('nav.dashboard'),
       icon: 'dashboard',
-      href: resolveRouteName(sidebarWorkspace.value + '.dashboard'),
+      href: resolveRouteName(selected + '.dashboard'),
       match: () => isWorkspaceDashboard.value,
     })
     const order = [
-      'portal', 'dashboard', sidebarWorkspace.value, 'work', 'unit-reports',
+      'portal', 'dashboard', selected, 'work', 'unit-reports',
       'reports', 'settings', 'users', 'account', 'knowledge', 'logout',
     ]
     return order.map(key => items.find(item => item.key === key)).filter(Boolean)

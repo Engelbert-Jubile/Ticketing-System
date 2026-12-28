@@ -99,6 +99,35 @@
           </section>
 
           <section class="rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
+            <h2 id="portal-access-heading" class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ $t('Portal access') }}</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-300">{{ $t('Locked workspaces are available only to superadmins.') }}</p>
+
+            <form class="mt-5" aria-labelledby="portal-access-heading" @submit.prevent="savePortalAccess">
+              <div class="grid gap-3 md:grid-cols-3">
+                <label v-for="workspace in ['ticket', 'task', 'project']" :key="workspace" class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-slate-700 transition-colors hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+                  <span class="flex items-center gap-3">
+                    <span class="grid h-9 w-9 place-items-center rounded-lg bg-indigo-100 text-lg text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-200"><WorkspaceLockIcon /></span>
+                    <span>
+                      <span class="block text-sm font-semibold">{{ t(`portal.${workspace}`) }}</span>
+                      <span class="text-xs text-slate-500 dark:text-slate-300">{{ portalAccessForm.locked_workspaces.includes(workspace) ? $t('Superadmin only') : $t('Open to users and admins') }}</span>
+                    </span>
+                  </span>
+                  <span class="relative inline-flex shrink-0 items-center">
+                    <input v-model="portalAccessForm.locked_workspaces" type="checkbox" role="switch" class="peer sr-only" :value="workspace"
+                      :aria-label="$t('Lock :workspace', { workspace: t(`portal.${workspace}`) })" :disabled="portalAccessForm.processing" />
+                    <span class="h-6 w-11 rounded-full bg-slate-300 transition-colors peer-checked:bg-indigo-600 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo-500 dark:bg-slate-600"></span>
+                    <span class="absolute left-1 top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5 motion-reduce:transition-none"></span>
+                  </span>
+                </label>
+              </div>
+              <p v-for="(error, field) in portalAccessForm.errors" :key="field" role="alert" class="form-error mt-2">{{ error }}</p>
+              <div class="mt-5">
+                <SaveButton :processing="portalAccessForm.processing" :disabled="!portalAccessForm.isDirty">{{ t('common.saveChanges') }}</SaveButton>
+              </div>
+            </form>
+          </section>
+
+          <section class="rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ t('settings.general.maintenanceTitle') }}</h2>
@@ -767,6 +796,7 @@
 
 <script setup>
 import MenuPageHeader from '@/Components/MenuPageHeader.vue';
+import WorkspaceLockIcon from '@/Components/WorkspaceLockIcon.vue';
 import { translateUi as uiText } from '../../i18n'
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -938,6 +968,21 @@ const formSnapshot = (form, omit = []) => {
   omit.forEach(key => delete data[key]);
   return JSON.parse(JSON.stringify(data));
 };
+
+const portalAccessForm = useForm({
+  locked_workspaces: [...(props.settings.portal_access?.locked_workspaces ?? [])],
+});
+
+function savePortalAccess() {
+  if (!portalAccessForm.isDirty || portalAccessForm.processing) return;
+  portalAccessForm.post(props.settingsMeta.portal_access_url, {
+    preserveScroll: true,
+    onSuccess: ({ props: next }) => {
+      portalAccessForm.defaults('locked_workspaces', next.settings.portal_access.locked_workspaces);
+      portalAccessForm.reset();
+    },
+  });
+}
 
 const generalForm = useForm({
   app_name: props.settings.general?.app_name ?? '',

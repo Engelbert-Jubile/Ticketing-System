@@ -41,7 +41,7 @@ class WorkListService
         $includeDescription = $filters['active_work'] ?? false;
         $keyword = trim($filters['query'] ?? '');
         $terms = $ranked ? $this->terms($keyword) : [];
-        foreach (['ticket', 'task', 'project'] as $type) {
+        foreach (app(WorkspaceAccess::class)->visible($viewer) as $type) {
             if (($filters['type'] ?? '') && $filters['type'] !== $type) {
                 continue;
             }
@@ -120,6 +120,10 @@ class WorkListService
             }
             $queries[] = $query->toBase();
         }
+        if ($queries === []) {
+            return DB::query()->selectRaw('1')->whereRaw('1 = 0');
+        }
+
         $union = array_shift($queries);
         foreach ($queries as $query) {
             $union->unionAll($query);

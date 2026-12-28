@@ -97,6 +97,7 @@ class SLAReportController extends Controller
             $type = 'ticket';
         }
 
+        app(\App\Services\WorkspaceAccess::class)->ensure($request->user(), $type);
         $detail = $this->service->findDetail($type, $id, $request->user());
         if (! $detail) {
             abort(404);
@@ -133,6 +134,7 @@ class SLAReportController extends Controller
             $type = 'ticket';
         }
 
+        app(\App\Services\WorkspaceAccess::class)->ensure($viewer, $type);
         $filters = [
             'type' => $type,
             'from' => $this->normalizeDate($request->query('from')),

@@ -15,30 +15,35 @@
     </section>
 
     <nav class="portal-grid" :aria-label="t('portal.title')">
-      <Link
+      <component
+        :is="workspace.blocked ? 'div' : Link"
         v-for="workspace in cards"
         :key="workspace.key"
-        :href="workspace.href"
-        :view-transition="animateWorkspaceNavigation"
+        v-bind="workspace.blocked ? { role: 'link', 'aria-disabled': 'true', tabindex: 0 } : { href: workspace.href, viewTransition: animateWorkspaceNavigation }"
         class="portal-card"
-        :class="`portal-card--${workspace.key}`"
+        :class="[`portal-card--${workspace.key}`, { 'portal-card--blocked': workspace.blocked }]"
       >
         <div class="portal-card__art" aria-hidden="true">
           <span class="portal-card__ring"></span>
           <span class="portal-card__tile portal-card__tile--back"></span>
           <span class="portal-card__tile portal-card__tile--front">
-            <span class="material-icons">{{ workspace.icon }}</span>
+            <WorkspaceLockIcon v-if="workspace.blocked" class="portal-card__lock" />
+            <span v-else class="material-icons">{{ workspace.icon }}</span>
           </span>
         </div>
         <div class="portal-card__body">
           <h2>{{ workspace.title }}</h2>
           <p>{{ workspace.description }}</p>
           <span class="portal-card__action">
-            {{ workspace.open }}
-            <span class="material-icons" aria-hidden="true">arrow_forward</span>
+            {{ workspace.blocked ? $t('Workspace locked') : workspace.open }}
+            <span v-if="!workspace.blocked" class="material-icons" aria-hidden="true">arrow_forward</span>
+          </span>
+          <span v-if="workspace.locked && !workspace.blocked" class="portal-card__lock-status">
+            <WorkspaceLockIcon />
+            {{ $t('Superadmin only') }}
           </span>
         </div>
-      </Link>
+      </component>
     </nav>
   </div>
 </template>
@@ -48,6 +53,7 @@ import { Link, usePage } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { useI18n } from '../i18n'
 import resolveRoute from '../utils/resolveRoute'
+import WorkspaceLockIcon from '../Components/WorkspaceLockIcon.vue'
 
 const page = usePage()
 const { t } = useI18n()
@@ -72,8 +78,11 @@ const workspaces = [
 
 const cards = computed(() => workspaces.map(workspace => {
   const title = t(`portal.${workspace.key}`)
+  const locked = (page.props.lockedWorkspaces ?? []).includes(workspace.key)
   return {
     ...workspace,
+    locked,
+    blocked: locked && page.props.auth?.user?.is_super_admin !== true,
     title,
     description: t(`portal.${workspace.key}Description`),
     open: t('portal.open', { module: title }),
@@ -279,9 +288,36 @@ const cards = computed(() => workspaces.map(workspace => {
 .portal-card__action .material-icons { font-size: 1.05rem; transition: transform 230ms ease; }
 .portal-card:is(:hover, :focus-visible) .portal-card__action .material-icons { transform: translateX(0.25rem); }
 
+.portal-card--blocked { cursor: not-allowed; }
+.portal-card--blocked:is(:hover, :focus-visible) { transform: translateY(-.2rem); }
+.portal-card--blocked .portal-card__tile--front { overflow: hidden; }
+.portal-card--blocked .portal-card__tile--front::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 25%, rgb(255 255 255 / .28) 50%, transparent 75%);
+  content: '';
+  transform: translateX(-110%);
+  transition: transform 420ms var(--ease-smooth, ease-out);
+}
+.portal-card--blocked:is(:hover, :focus-visible) .portal-card__tile--front::after { transform: translateX(110%); }
+.portal-card__lock { font-size: clamp(1.65rem, 4vw, 2.25rem); }
+.portal-card--blocked:is(:hover, :focus-visible) .portal-card__lock {
+  --shackle-lift: -.065em;
+  --shackle-turn: -8deg;
+}
+.portal-card__lock-status {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  margin-top: .6rem;
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 600;
+}
+
 .dark .portal-card { background: #18263b; color: #f2f7ff; border-color: #3c4d67; }
 .dark .portal-card p { color: #c2cfe0; }
-.dark .portal-card__action { color: var(--wash); }
+.dark .portal-card__action, .dark .portal-card__lock-status { color: var(--wash); }
 .dark .portal-card__art {
   background: radial-gradient(ellipse at 50% 105%, color-mix(in srgb, var(--accent) 50%, #172438), transparent 74%), #1b2b43;
 }
@@ -325,7 +361,8 @@ const cards = computed(() => workspaces.map(workspace => {
 
 @media (prefers-reduced-motion: reduce) {
   .portal-card,
-  .portal-card * { animation: none; transition: none; }
+  .portal-card *,
+  .portal-card--blocked .portal-card__tile--front::after { animation: none; transition: none; }
   .portal-card:is(:hover, :focus-visible, :active, [data-loading]) { transform: none; }
   .portal-card:is(:hover, :focus-visible) .portal-card__ring,
   .portal-card:is(:hover, :focus-visible) .portal-card__action .material-icons { transform: none; }

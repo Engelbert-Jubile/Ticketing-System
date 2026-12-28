@@ -141,6 +141,8 @@ class WorkflowController extends Controller
             $type = 'ticket';
         }
 
+        app(\App\Services\WorkspaceAccess::class)->ensure($request->user(), $type);
+
         return Inertia::render('Workflows/Form', [
             ...$this->formOptions(),
             'initialType' => $type,
@@ -168,6 +170,7 @@ class WorkflowController extends Controller
         $workspaceType = $request->route('workspaceType');
         $instance = $this->resolveInstance($instance, $workspaceType);
         $type = array_search($instance->subject_type, Workflow::SUBJECTS, true);
+        app(\App\Services\WorkspaceAccess::class)->ensure($request->user(), $type);
         abort_unless($this->scopedItemsQuery($request->user(), $instance->subject_type)->whereKey($instance->id)->exists(), 403);
         $publicIdentifier = $this->instancePublicIdentifier($instance, $type, $instance->subject);
         if (! $workspaceType || ($legacyIdentifier && $publicIdentifier !== (string) $instance->id)) {
@@ -395,6 +398,8 @@ class WorkflowController extends Controller
     public function updateInstanceStatus(Request $request, string $locale, string $instance): JsonResponse|RedirectResponse
     {
         $instance = $this->resolveInstance($instance, $request->route('workspaceType'));
+        $type = array_search($instance->subject_type, Workflow::SUBJECTS, true);
+        app(\App\Services\WorkspaceAccess::class)->ensure($request->user(), $type);
         abort_unless($this->scopedItemsQuery($request->user(), $instance->subject_type)->whereKey($instance->id)->exists(), 403);
         $data = $request->validate([
             'status' => ['required_without:rejection_reason', 'nullable', Rule::in(WorkflowStatus::all())],
@@ -584,6 +589,7 @@ class WorkflowController extends Controller
         $entityTypes = $workflow && $workflow->instances()->exists()
             ? [$workflow->entity_type]
             : array_keys(Workflow::SUBJECTS);
+        $entityTypes = array_diff($entityTypes, app(\App\Services\WorkspaceAccess::class)->restricted($request->user()));
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],

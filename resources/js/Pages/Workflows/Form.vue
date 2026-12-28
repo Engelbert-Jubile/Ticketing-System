@@ -56,7 +56,9 @@ import resolveRoute from '../../utils/resolveRoute'
 defineOptions({ layout: AppLayout })
 const props = defineProps({ initialType: { type: String, default: 'ticket' }, workflow: { type: Object, default: null }, roles: { type: Array, default: () => [] }, users: { type: Array, default: () => [] }, statusOptions: { type: Array, default: () => [] }, canSwapStatuses: { type: Boolean, default: false } })
 const editing = Boolean(props.workflow)
-const entityOptions = [{ value: 'ticket', label: 'Ticket' }, { value: 'task', label: 'Task' }, { value: 'project', label: 'Project' }]
+const page = usePage()
+const entityOptions = computed(() => [{ value: 'ticket', label: 'Ticket' }, { value: 'task', label: 'Task' }, { value: 'project', label: 'Project' }]
+  .filter(option => page.props.auth?.user?.is_super_admin || !(page.props.lockedWorkspaces ?? []).includes(option.value)))
 const conditionFieldOptions = [{ value: 'priority', label: uiText("Priority") }, { value: 'status', label: 'Status' }, { value: 'type', label: uiText("Type") }]
 const operatorOptions = [{ value: 'equals', label: uiText("Sama dengan") }, { value: 'not_equals', label: uiText("Tidak sama") }, { value: 'contains', label: uiText('Mengandung') }]
 const roleOptions = [{ value: '', label: uiText("Tidak ditentukan") }, ...props.roles.map(role => ({ value: role, label: role }))]
@@ -64,7 +66,6 @@ const userOptions = [{ value: null, label: uiText("Tidak ditentukan") }, ...prop
 const blankStage = (name = '', status = 'new') => ({ id: null, name, status_key: status, responsible_role: '', responsible_user_id: null, is_required: true, action_label: '', instructions: '' })
 const form = useForm({ name: props.workflow?.name || '', code: props.workflow?.code || '', entity_type: props.workflow?.entity_type || props.initialType, description: props.workflow?.description || '', is_active: props.workflow?.is_active ?? true, trigger_conditions: props.workflow?.trigger_conditions?.map(item => ({ ...item })) || [], stages: props.workflow?.stages?.map(item => ({ id: item.id, name: item.name, status_key: item.status_key, responsible_role: item.responsible_role || '', responsible_user_id: item.responsible_user_id, is_required: item.is_required ?? true, action_label: item.action_label || '', instructions: item.instructions || '' })) || [blankStage(uiText("Baru"), 'new'), blankStage(uiText("Selesai"), 'done')] })
 const indexUrl = computed(() => resolveRoute(form.entity_type === 'ticket' ? 'workflows.index' : form.entity_type + 's.workflows.index'))
-const page = usePage()
 const notice = ref(page.props.flash?.error || null)
 const addCondition = () => form.trigger_conditions.push({ field: 'priority', operator: 'equals', value: '' })
 const addStage = () => form.stages.push(blankStage())

@@ -79,6 +79,14 @@ class SettingsSchema
                     'rules' => ['nullable', 'date_format:Y-m-d'],
                 ],
             ],
+            'portal_access' => [
+                'locked_workspaces' => [
+                    'type' => 'array',
+                    'default' => [],
+                    'rules' => ['array', 'list', 'max:3'],
+                    'item_rules' => ['string', 'distinct', \Illuminate\Validation\Rule::in(\App\Services\WorkspaceAccess::TYPES)],
+                ],
+            ],
             'security' => [
                 'enforce_ip_restrictions' => [
                     'type' => 'boolean',

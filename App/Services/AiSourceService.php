@@ -26,7 +26,7 @@ class AiSourceService
             return [];
         }
         $sources = [];
-        foreach (WorkspaceDashboardData::TYPES as $workspace) {
+        foreach (app(WorkspaceAccess::class)->visible($user) as $workspace) {
             array_push($sources, ...$this->workItems($user, $workspace, $terms));
         }
         if (Schema::hasTable('knowledge_entries')) {

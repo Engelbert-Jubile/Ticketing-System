@@ -22,6 +22,7 @@ use App\Http\Controllers\Main\UserController;
 use App\Http\Controllers\Main\WorkflowController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\TicketCollaborationController;
+use App\Http\Middleware\EnsureWorkspaceAccess;
 use App\Support\UserUnitOptions;
 use App\Models\Task;
 use App\Services\SettingsService;
@@ -191,9 +192,11 @@ Route::middleware($emailVerificationEnabled
     foreach (['ticket', 'task', 'project'] as $type) {
         $name = $type.'s.dashboard';
         Route::get('/'.$type.'/dashboard', [DashboardController::class, 'workspace'])
-            ->defaults('workspaceDashboard', $type)->name($name);
-        Route::get('/dashboard/'.$type, fn (Request $request) => $redirectPortalRoute($request, $name));
-        Route::get('/'.$type.'s/'.$type.'-portal/dashboard', fn (Request $request) => $redirectPortalRoute($request, $name));
+            ->middleware(EnsureWorkspaceAccess::class.':'.$type)->defaults('workspaceDashboard', $type)->name($name);
+        Route::get('/dashboard/'.$type, fn (Request $request) => $redirectPortalRoute($request, $name))
+            ->middleware(EnsureWorkspaceAccess::class.':'.$type);
+        Route::get('/'.$type.'s/'.$type.'-portal/dashboard', fn (Request $request) => $redirectPortalRoute($request, $name))
+            ->middleware(EnsureWorkspaceAccess::class.':'.$type);
     }
 
     foreach ([
@@ -205,21 +208,22 @@ Route::middleware($emailVerificationEnabled
         Route::get($path, fn (Request $request) => $redirectPortalRoute($request, $name));
     }
 
-    Route::get($ticketPortal.'/new-ticket', fn (Request $request) => $redirectPortalRoute($request, 'tickets.create'));
+    Route::get($ticketPortal.'/new-ticket', fn (Request $request) => $redirectPortalRoute($request, 'tickets.create'))
+        ->middleware(EnsureWorkspaceAccess::class.':ticket');
 
-    Route::prefix($ticketPortal.'/workflows')->name('workflows.')->middleware('permission:view workflows')->group(function () {
+    Route::prefix($ticketPortal.'/workflows')->name('workflows.')->middleware([EnsureWorkspaceAccess::class.':ticket', 'permission:view workflows'])->group(function () {
         Route::get('/', [WorkflowController::class, 'index'])->defaults('workspaceType', 'ticket')->name('index');
         Route::get('/instances/{instance}', [WorkflowController::class, 'showInstance'])->defaults('workspaceType', 'ticket')->name('instances.show');
         Route::patch('/instances/{instance}/status', [WorkflowController::class, 'updateInstanceStatus'])->defaults('workspaceType', 'ticket')->name('instances.status');
     });
 
-    Route::prefix($ticketPortal.'/sla-reports')->group(function () {
+    Route::prefix($ticketPortal.'/sla-reports')->middleware(EnsureWorkspaceAccess::class.':ticket')->group(function () {
         Route::get('/', [SLAReportController::class, 'index'])->defaults('workspaceType', 'ticket')->name('dashboard.sla');
         Route::get('/download', [SLAReportController::class, 'download'])->defaults('workspaceType', 'ticket')->name('sla.download');
         Route::get('/{type}/{id}/pdf', [SLAReportController::class, 'downloadDetail'])->where('type', 'ticket')->whereNumber('id')->name('sla.detail.download');
     });
 
-    Route::prefix($ticketPortal)->name('tickets.')->group(function () use ($redirectPortalRoute) {
+    Route::prefix($ticketPortal)->name('tickets.')->middleware(EnsureWorkspaceAccess::class.':ticket')->group(function () use ($redirectPortalRoute) {
         Route::get('/create-ticket', [TicketController::class, 'create'])->name('create');
         Route::get('/{ticket}/collaboration', [TicketCollaborationController::class, 'index'])->withTrashed()->name('collaboration');
         Route::post('/{ticket}/messages', [TicketCollaborationController::class, 'message'])->middleware('throttle:30,1')->name('messages.store');
@@ -248,7 +252,7 @@ Route::middleware($emailVerificationEnabled
         Route::put('/{ticket}/attachments', [TicketController::class, 'updateAttachments'])->name('attachments.update');
     });
 
-    Route::prefix('dashboard/tickets')->group(function () use ($redirectPortalRoute) {
+    Route::prefix('dashboard/tickets')->middleware(EnsureWorkspaceAccess::class.':ticket')->group(function () use ($redirectPortalRoute) {
         foreach ([
             '/' => 'tickets.report',
             '/create' => 'tickets.create',
@@ -288,7 +292,7 @@ Route::middleware($emailVerificationEnabled
     /* Ã°Å¸â€œâ€¹ Tasks */
     foreach (['task' => TaskController::class, 'project' => ProjectController::class] as $type => $controller) {
         $module = $type.'s';
-        Route::prefix($module.'/'.$type.'-portal')->name($module.'.')->group(function () use ($type, $controller, $redirectPortalRoute, $module) {
+        Route::prefix($module.'/'.$type.'-portal')->name($module.'.')->middleware(EnsureWorkspaceAccess::class.':'.$type)->group(function () use ($type, $controller, $redirectPortalRoute, $module) {
             Route::get('/', fn (Request $request) => $redirectPortalRoute($request, $module.'.create'))->name('portal');
             Route::get('/create-'.$type, [$controller, 'create'])->name('create');
             Route::get('/in-progress', [$controller, 'onProgress'])->name('on-progress');
@@ -308,7 +312,7 @@ Route::middleware($emailVerificationEnabled
         });
     }
 
-    Route::prefix('dashboard/tasks')->name('tasks.')->group(function () use ($redirectPortalRoute) {
+    Route::prefix('dashboard/tasks')->name('tasks.')->middleware(EnsureWorkspaceAccess::class.':task')->group(function () use ($redirectPortalRoute) {
         Route::get('/', [TaskController::class, 'index'])->name('index');
         Route::get('/create', fn (Request $request) => $redirectPortalRoute($request, 'tasks.create'));
         Route::post('/', [TaskController::class, 'store'])->name('store');
@@ -330,7 +334,7 @@ Route::middleware($emailVerificationEnabled
     });
 
     /* Ã°Å¸â€”â€š Projects */
-    Route::prefix('dashboard/projects')->name('projects.')->group(function () use ($redirectPortalRoute) {
+    Route::prefix('dashboard/projects')->name('projects.')->middleware(EnsureWorkspaceAccess::class.':project')->group(function () use ($redirectPortalRoute) {
         Route::get('/', [ProjectController::class, 'index'])->name('index');
         Route::get('/create', fn (Request $request) => $redirectPortalRoute($request, 'projects.create'));
         Route::post('/', [ProjectController::class, 'store'])->name('store');
@@ -408,6 +412,7 @@ Route::middleware($emailVerificationEnabled
         ->group(function () {
             Route::get('/', [SettingsController::class, 'index'])->name('settings');
             Route::post('/general', [SettingsController::class, 'updateGeneral'])->name('settings.general.update');
+            Route::post('/portal-access', [SettingsController::class, 'updatePortalAccess'])->name('settings.portal-access.update');
             Route::post('/security', [SettingsController::class, 'updateSecurity'])->name('settings.security.update');
             Route::post('/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.notifications.update');
             Route::post('/notifications/test-email', [SettingsController::class, 'testEmail'])->middleware('throttle:5,1')->name('settings.notifications.test');
@@ -496,6 +501,7 @@ Route::middleware(['auth'])
 
 Route::get('ticket-description-images/{ticket:uuid}/{image}', [TicketController::class, 'descriptionImage'])
     ->withTrashed()
+    ->middleware(EnsureWorkspaceAccess::class.':ticket')
     ->middleware($emailVerificationEnabled
         ? ['auth', 'verified', 'idle.timeout', 'access.restrict']
         : ['auth', 'idle.timeout', 'access.restrict'])
@@ -506,6 +512,7 @@ Route::get('work-item-description-images/{type}/{id}/{image}', [AttachmentContro
     ->middleware($emailVerificationEnabled
         ? ['auth', 'verified', 'idle.timeout', 'access.restrict']
         : ['auth', 'idle.timeout', 'access.restrict'])
+    ->middleware(EnsureWorkspaceAccess::class)
     ->whereIn('type', ['task', 'project'])
     ->whereNumber('id')
     ->where('image', \App\Services\WorkItemDescriptionImages::FILE_PATTERN)->name('work-items.description-image');

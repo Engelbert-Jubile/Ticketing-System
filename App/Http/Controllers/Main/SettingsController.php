@@ -95,6 +95,7 @@ class SettingsController extends Controller
         return Inertia::render('Settings/Index', [
             'settings' => [
                 'general' => $general['values'],
+                'portal_access' => $settings->getGroup('portal_access'),
                 'security' => $security['values'],
                 'notifications' => $notifications['values'],
                 'defaults' => $defaults['values'],
@@ -106,6 +107,7 @@ class SettingsController extends Controller
                 'defaults' => $defaults['meta'],
                 'logo_url' => $logoUrl,
                 'default_logo_url' => asset(Branding::LOGO),
+                'portal_access_url' => route('settings.portal-access.update', ['locale' => $request->route('locale')], false),
             ],
             'options' => [
                 'timezones' => \DateTimeZone::listIdentifiers(),
@@ -197,6 +199,13 @@ class SettingsController extends Controller
         }
 
         return redirect()->route('settings', ['locale' => $targetLocale])->with('success', 'General settings updated.');
+    }
+
+    public function updatePortalAccess(Request $request, SettingsService $settings): RedirectResponse
+    {
+        $settings->updateGroup('portal_access', $request->only('locked_workspaces'), $request->user(), $request);
+
+        return back()->with('success', __('Portal access saved.'));
     }
 
     public function updateSecurity(Request $request, SettingsService $settings): RedirectResponse

@@ -132,6 +132,13 @@ class AttachmentController extends BaseController
             return true;
         }
 
+        foreach (\App\Models\Workflow::SUBJECTS as $workspace => $model) {
+            if ($attachment->attachable_type === (new $model)->getMorphClass()) {
+                app(\App\Services\WorkspaceAccess::class)->ensure($user, $workspace);
+                break;
+            }
+        }
+
         if ((int) ($attachment->uploaded_by ?? 0) === (int) $user->id) {
             return true;
         }

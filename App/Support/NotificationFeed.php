@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\WorkspaceAccess;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
@@ -18,9 +19,24 @@ final class NotificationFeed
 
     public static function query(User $user): MorphMany
     {
-        return $user->notifications()->where(fn ($query) => $query
+        $notifications = $user->notifications()->where(fn ($query) => $query
             ->whereNull('data->title')
             ->orWhereNotIn('data->title', self::OBSOLETE_TITLES));
+
+        foreach (app(WorkspaceAccess::class)->restricted($user) as $workspace) {
+            $notifications
+                ->where('type', 'not like', $workspace.'.%')
+                ->where(fn ($query) => $query
+                    ->whereNull('data->subject_type')
+                    ->orWhere('data->subject_type', '!=', $workspace))
+                ->where(fn ($query) => $query
+                    ->whereNull('data->url')
+                    ->orWhere(fn ($url) => $url
+                        ->where('data->url', 'not like', '%/'.$workspace.'/%')
+                        ->where('data->url', 'not like', '%/'.$workspace.'s/%')));
+        }
+
+        return $notifications;
     }
 
     public static function for(User $user): array
