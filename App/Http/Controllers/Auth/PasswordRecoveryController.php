@@ -54,6 +54,8 @@ class PasswordRecoveryController extends Controller
             return back()->withErrors(['email' => __('Tautan tidak valid atau kedaluwarsa. Minta tautan baru.')]);
         }
 
-        return redirect()->route('login', ['locale' => $locale])->with('success', __('Password diperbarui. Silakan masuk.'));
+        return Inertia::location(
+            redirect()->route('login', ['locale' => $locale])->with('status', __('Password diperbarui. Silakan masuk.'))
+        );
     }
 }
