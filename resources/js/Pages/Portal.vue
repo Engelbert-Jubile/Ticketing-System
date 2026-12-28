@@ -27,8 +27,7 @@
           <span class="portal-card__ring"></span>
           <span class="portal-card__tile portal-card__tile--back"></span>
           <span class="portal-card__tile portal-card__tile--front">
-            <WorkspaceLockIcon v-if="workspace.blocked" class="portal-card__lock" />
-            <span v-else class="material-icons">{{ workspace.icon }}</span>
+            <span class="material-icons">{{ workspace.icon }}</span>
           </span>
         </div>
         <div class="portal-card__body">
@@ -42,6 +41,9 @@
             <WorkspaceLockIcon />
             {{ $t('Superadmin only') }}
           </span>
+        </div>
+        <div v-if="workspace.blocked" class="portal-card__gate" aria-hidden="true">
+          <span class="portal-card__gate-badge"><WorkspaceLockIcon /></span>
         </div>
       </component>
     </nav>
@@ -288,22 +290,63 @@ const cards = computed(() => workspaces.map(workspace => {
 .portal-card__action .material-icons { font-size: 1.05rem; transition: transform 230ms ease; }
 .portal-card:is(:hover, :focus-visible) .portal-card__action .material-icons { transform: translateX(0.25rem); }
 
-.portal-card--blocked { cursor: not-allowed; }
+.portal-card--blocked { position: relative; cursor: not-allowed; }
 .portal-card--blocked:is(:hover, :focus-visible) { transform: translateY(-.2rem); }
-.portal-card--blocked .portal-card__tile--front { overflow: hidden; }
-.portal-card--blocked .portal-card__tile--front::after {
+.portal-card__gate {
+  --gate-bar: color-mix(in srgb, var(--ink) 27%, transparent);
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, transparent 25%, rgb(255 255 255 / .28) 50%, transparent 75%);
-  content: '';
-  transform: translateX(-110%);
-  transition: transform 420ms var(--ease-smooth, ease-out);
+  z-index: 2;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 15%, transparent), transparent 90%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
 }
-.portal-card--blocked:is(:hover, :focus-visible) .portal-card__tile--front::after { transform: translateX(110%); }
-.portal-card__lock { font-size: clamp(1.65rem, 4vw, 2.25rem); }
-.portal-card--blocked:is(:hover, :focus-visible) .portal-card__lock {
-  --shackle-lift: -.065em;
-  --shackle-turn: -8deg;
+.portal-card__gate::before,
+.portal-card__gate::after {
+  position: absolute;
+  inset-block: 0;
+  width: 50%;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 1px), var(--gate-bar) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / 25% 100%,
+    linear-gradient(var(--gate-bar), var(--gate-bar)) center 61% / 100% 2px no-repeat;
+  mask-image: linear-gradient(#000 20%, rgb(0 0 0 / .65) 63%, rgb(0 0 0 / .19));
+  content: '';
+  transform: translateX(var(--gate-offset));
+  transition: transform 340ms var(--ease-smooth, ease-out);
+}
+.portal-card__gate::before { inset-inline-start: 0; --gate-offset: -100%; }
+.portal-card__gate::after { inset-inline-end: 0; --gate-offset: 100%; }
+.portal-card--blocked:is(:hover, :focus-visible) .portal-card__gate { opacity: 1; }
+.portal-card--blocked:is(:hover, :focus-visible) .portal-card__gate::before,
+.portal-card--blocked:is(:hover, :focus-visible) .portal-card__gate::after { transform: translateX(0); }
+
+.portal-card__gate-badge {
+  --shackle-lift: -.13em;
+  --shackle-turn: -18deg;
+  position: absolute;
+  inset-block-start: .75rem;
+  inset-inline-end: .75rem;
+  display: grid;
+  width: 2.5rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid var(--gate-bar);
+  border-radius: .8rem;
+  background: color-mix(in srgb, var(--wash) 78%, transparent);
+  color: var(--ink);
+  box-shadow: 0 6px 18px -11px var(--ink);
+  font-size: 1.3rem;
+  opacity: 0;
+  transform: translateY(-.3rem) scale(.84);
+  transition: transform 220ms var(--ease-smooth, ease-out), opacity 150ms ease;
+}
+.portal-card--blocked:is(:hover, :focus-visible) .portal-card__gate-badge {
+  --shackle-lift: 0px;
+  --shackle-turn: 0deg;
+  opacity: 1;
+  transform: none;
+  transition-delay: 155ms;
 }
 .portal-card__lock-status {
   display: flex;
@@ -318,6 +361,8 @@ const cards = computed(() => workspaces.map(workspace => {
 .dark .portal-card { background: #18263b; color: #f2f7ff; border-color: #3c4d67; }
 .dark .portal-card p { color: #c2cfe0; }
 .dark .portal-card__action, .dark .portal-card__lock-status { color: var(--wash); }
+.dark .portal-card__gate { --gate-bar: color-mix(in srgb, var(--wash) 28%, transparent); }
+.dark .portal-card__gate-badge { background: color-mix(in srgb, var(--ink) 65%, #18263b); color: var(--wash); }
 .dark .portal-card__art {
   background: radial-gradient(ellipse at 50% 105%, color-mix(in srgb, var(--accent) 50%, #172438), transparent 74%), #1b2b43;
 }
@@ -362,7 +407,8 @@ const cards = computed(() => workspaces.map(workspace => {
 @media (prefers-reduced-motion: reduce) {
   .portal-card,
   .portal-card *,
-  .portal-card--blocked .portal-card__tile--front::after { animation: none; transition: none; }
+  .portal-card__gate::before,
+  .portal-card__gate::after { animation: none; transition: none; }
   .portal-card:is(:hover, :focus-visible, :active, [data-loading]) { transform: none; }
   .portal-card:is(:hover, :focus-visible) .portal-card__ring,
   .portal-card:is(:hover, :focus-visible) .portal-card__action .material-icons { transform: none; }
