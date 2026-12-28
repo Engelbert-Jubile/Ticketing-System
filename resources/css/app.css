@@ -67,9 +67,19 @@
 }
 
 .workspace-header-theme .topbar .topbar__brand {
+  min-block-size: 44px;
   padding: .125rem .625rem;
   border-radius: .75rem;
-  background-color: #f8fafc;
+  background-color: transparent;
+}
+
+.workspace-header-theme .topbar__brand .tickme-brand img:not(.custom-logo) {
+  --brand-edge: color-mix(in srgb, var(--hero-ring) 63%, transparent);
+  filter: drop-shadow(.55px 0 var(--brand-edge))
+    drop-shadow(-.55px 0 var(--brand-edge))
+    drop-shadow(0 .55px var(--brand-edge))
+    drop-shadow(0 -.55px var(--brand-edge))
+    drop-shadow(0 2px 4px rgb(0 0 0 / .28));
 }
 
 .workspace-header-theme .topbar .topbar__brand:focus-visible {
