@@ -328,6 +328,7 @@ const cards = computed(() => workspaces.map(workspace => {
 .portal-card--blocked:is(:hover, :focus-visible) .portal-card__gate::after { transform: translateX(0); }
 
 .portal-card__gate-badge {
+  --workspace-lock-color: #fff;
   --shackle-lift: -.16em;
   --shackle-turn: -22deg;
   position: absolute;

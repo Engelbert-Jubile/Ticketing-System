@@ -18,7 +18,7 @@
   position: absolute;
   inset: .05em .26em auto;
   height: .49em;
-  border: .085em solid;
+  border: .085em solid var(--workspace-lock-color, currentColor);
   border-bottom: 0;
   border-radius: 1em 1em 0 0;
   transform: translateY(var(--shackle-lift, 0px)) rotate(var(--shackle-turn, 0deg));
@@ -29,7 +29,7 @@
 .workspace-lock__body {
   position: absolute;
   inset: .41em .1em .05em;
-  border: .085em solid;
+  border: .085em solid var(--workspace-lock-color, currentColor);
   border-radius: .16em;
 }
 
@@ -39,7 +39,7 @@
   width: .09em;
   height: .16em;
   border-radius: 1em;
-  background: currentColor;
+  background: var(--workspace-lock-color, currentColor);
   content: '';
   transform: translate(-50%, -50%);
 }
