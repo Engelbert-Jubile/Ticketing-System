@@ -158,12 +158,27 @@
 }
 
 :is([data-action-state], [data-action-feedback][aria-busy="true"]) {
+  background: var(--action-background, #241713) !important;
+  border-color: transparent !important;
+  color: #fff !important;
   cursor: progress;
-  opacity: 1;
+  opacity: 1 !important;
 }
 
-input[data-action-state="loading"] {
-  opacity: 0.65;
+[data-action-state="success"] {
+  --action-background: #fa4d20;
+}
+
+.action-feedback-result {
+  position: fixed;
+  z-index: 2147483647;
+  top: clamp(1.5rem, var(--action-top), calc(100% - 1.5rem));
+  left: clamp(1.5rem, var(--action-left), calc(100% - 1.5rem));
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
 }
 
 :is([data-action-state], [data-action-feedback][aria-busy="true"]):not(input) {
@@ -185,25 +200,26 @@ input[data-action-state="loading"] {
 }
 
 :is([data-action-state="loading"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input)::after {
-  width: 1.125rem;
-  height: 1.125rem;
-  border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-top-color: currentColor;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 3px solid #71382b;
+  border-top-color: #ff5a30;
+  border-right-color: #ff5a30;
   border-radius: 50%;
 }
 
 [data-action-state="success"]:not(input)::after {
-  width: .55rem;
-  height: 1rem;
+  width: .6rem;
+  height: 1.05rem;
   border: solid currentColor;
-  border-width: 0 2px 2px 0;
+  border-width: 0 3px 3px 0;
   rotate: 45deg;
   translate: -50% -60%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is([data-action-state], [data-action-feedback][aria-busy="true"]):not(input) {
-    animation: action-feedback-morph 220ms var(--ease-smooth) both;
+  :is([data-action-state], [data-action-feedback][aria-busy="true"]):not(input, .action-feedback-result) {
+    animation: action-feedback-morph 240ms var(--ease-smooth) both;
   }
 
   :is([data-action-state="loading"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input)::after {
