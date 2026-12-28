@@ -2,49 +2,27 @@
 
 namespace App\Notifications;
 
-use Illuminate\Auth\Notifications\VerifyEmail as BaseVerifyEmail;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
 
-class VerifyEmailNotification extends BaseVerifyEmail
+class VerifyEmailNotification extends Notification
 {
-    protected function verificationUrl($notifiable): string
-    {
-        $supported = config('app.supported_locales', ['en', 'id']);
-        $locale = is_string($notifiable->locale ?? null) ? $notifiable->locale : null;
-        if (! $locale || ! in_array($locale, $supported, true)) {
-            $locale = app()->getLocale();
-        }
-        if (! is_string($locale) || ! in_array($locale, $supported, true)) {
-            $locale = config('app.locale', 'en');
-        }
+    public function __construct(public readonly string $code, private readonly int $expiresInMinutes) {}
 
-        return URL::temporarySignedRoute(
-            'verification.verify',
-            Carbon::now()->addMinutes(
-                Config::get('auth.verification.expire', 60)
-            ),
-            [
-                'locale' => $locale,
-                'id' => $notifiable->getKey(),
-                'hash' => sha1($notifiable->getEmailForVerification()),
-            ]
-        );
+    public function via(object $notifiable): array
+    {
+        return ['mail'];
     }
 
-    protected function buildMailMessage($url): MailMessage
+    public function toMail(object $notifiable): MailMessage
     {
-        $appName = (string) config('app.name', 'App');
-
         return (new MailMessage)
-            ->subject("Verifikasi Email - {$appName}")
-            ->greeting('Halo!')
-            ->line('Klik tombol di bawah untuk memverifikasi alamat email Anda.')
-            ->action('Verifikasi Email', $url)
-            ->line('Jika tombol tidak bisa diklik, salin dan buka link berikut di browser:')
-            ->line($url)
-            ->line('Jika Anda tidak membuat akun, abaikan email ini.');
+            ->subject(__('Your :app email verification code', ['app' => config('app.name')]))
+            ->greeting(__('Hello!'))
+            ->line(__('Enter this six-digit code on the email verification page.'))
+            ->line($this->code)
+            ->line(__('This code expires in :minutes minutes. If you did not create an account, you can ignore this email.', [
+                'minutes' => $this->expiresInMinutes,
+            ]));
     }
 }

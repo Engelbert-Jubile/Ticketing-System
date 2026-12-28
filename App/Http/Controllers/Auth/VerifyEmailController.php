@@ -3,68 +3,70 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
-use Illuminate\Auth\Events\Verified;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\EmailVerificationCodes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class VerifyEmailController extends Controller
 {
-    /**
-     * Mark a user's email address as verified.
-     */
-    public function __invoke(Request $request, string $locale, string $id, string $hash): RedirectResponse
+    public function __construct(private EmailVerificationCodes $codes) {}
+
+    public function notice(Request $request, string $locale): Response|RedirectResponse
     {
-        /** @var User|null $user */
-        $user = User::query()->find($id);
-        $locale = $this->resolveLocale($request);
-
-        if (! $user) {
-            return redirect()
-                ->route('login', ['locale' => $locale])
-                ->with('error', __('User tidak ditemukan.'));
+        if ($request->user()->hasVerifiedEmail()) {
+            return redirect()->to(portalEntryUrl($locale));
         }
 
-        $emailHash = sha1($user->getEmailForVerification());
-        if (! hash_equals((string) $hash, (string) $emailHash)) {
-            abort(403, 'Invalid verification link.');
-        }
-
-        if ($user instanceof MustVerifyEmail && ! $user->hasVerifiedEmail()) {
-            if ($user->markEmailAsVerified()) {
-                event(new Verified($user));
-            }
-        }
-
-        $sessionUser = $request->user();
-        if ($sessionUser && (string) $sessionUser->getKey() === (string) $user->getKey()) {
-            return redirect()->to(portalEntryUrl($locale, ['verified' => 1]));
-        }
-
-        return redirect()
-            ->route('login', ['locale' => $locale])
-            ->with('success', __('Email berhasil diverifikasi. Silakan login.'));
+        return Inertia::render('Auth/VerifyEmail', [
+            'verifyUrl' => route('verification.code', ['locale' => $locale], false),
+            'resendUrl' => route('verification.send', ['locale' => $locale], false),
+            'expiresInMinutes' => EmailVerificationCodes::EXPIRES_IN_MINUTES,
+        ]);
     }
 
-    private function resolveLocale(Request $request): string
+    public function verify(Request $request, string $locale): RedirectResponse
     {
-        $supported = config('app.supported_locales', ['en', 'id']);
-        $candidates = [
-            app()->getLocale(),
-            $request->route('locale'),
-            $request->query('lang'),
-            $request->query('locale'),
-            $request->session()->get('app.locale'),
-            config('app.locale', 'en'),
-        ];
-
-        foreach ($candidates as $value) {
-            if (is_string($value) && in_array($value, $supported, true)) {
-                return $value;
-            }
+        $user = $request->user();
+        if ($user->hasVerifiedEmail()) {
+            return redirect()->to(portalEntryUrl($locale));
         }
 
-        return $supported[0] ?? 'en';
+        $code = $request->post('otp');
+        $redirect = redirect()->route('verification.notice', ['locale' => $locale]);
+        if (! is_string($code) || ! preg_match('/\A[0-9]{6}\z/', $code)) {
+            return $redirect->withErrors(['otp' => __('Enter a six-digit verification code.')]);
+        }
+
+        if (! $this->codes->verify($user, $code)) {
+            return $redirect->withErrors(['otp' => __('This code is incorrect, expired, or has reached its attempt limit.')]);
+        }
+
+        return redirect()->to(portalEntryUrl($locale, ['verified' => 1]));
+    }
+
+    public function resend(Request $request, string $locale): RedirectResponse
+    {
+        $user = $request->user();
+        if ($user->hasVerifiedEmail()) {
+            return redirect()->to(portalEntryUrl($locale));
+        }
+
+        $redirect = redirect()->route('verification.notice', ['locale' => $locale]);
+        try {
+            if ($this->codes->send($user)) {
+                return $redirect->with('status', 'verification-code-sent');
+            }
+        } catch (\Throwable) {
+            return $redirect->withErrors(['resend' => __('Could not send the verification code. Request another code to try again.')]);
+        }
+
+        return $redirect->withErrors(['resend' => __('Please wait before requesting another verification code.')]);
+    }
+
+    public function legacy(Request $request, string $locale): RedirectResponse
+    {
+        return redirect()->route($request->user() ? 'verification.notice' : 'login', ['locale' => $locale]);
     }
 }

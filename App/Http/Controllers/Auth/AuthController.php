@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\EmailVerificationCodes;
 use App\Services\Security\RecaptchaVerifier;
 use App\Services\SettingsService;
 use App\Support\SecurityPolicy;
@@ -20,7 +21,10 @@ use Spatie\Permission\Models\Role;
 
 class AuthController extends Controller
 {
-    public function __construct(private RecaptchaVerifier $recaptcha) {}
+    public function __construct(
+        private RecaptchaVerifier $recaptcha,
+        private EmailVerificationCodes $verificationCodes,
+    ) {}
 
     /* Proses register - disesuaikan dengan model User kamu */
     public function register(Request $request): \Illuminate\Http\RedirectResponse
@@ -65,21 +69,11 @@ class AuthController extends Controller
         $user->assignRole('user');
 
 
-        try {
-            if ($this->shouldRequireEmailVerification($user)) {
-                $user->sendEmailVerificationNotification();
+        if ($this->shouldRequireEmailVerification($user)) {
+            Auth::guard('web')->login($user);
+            $request->session()->regenerate();
 
-                Auth::guard('web')->login($user);
-                $request->session()->regenerate();
-
-                return redirect()
-                    ->route('verification.notice', ['locale' => $locale])
-                    ->with('status', 'verification-link-sent');
-            }
-        } catch (\Throwable $e) {
-            return redirect()
-                ->route('login', ['locale' => $locale])
-                ->with('error', __('Gagal mengirim email verifikasi. Silakan coba lagi nanti atau hubungi admin.'));
+            return $this->redirectToVerification($user, $locale);
         }
 
         return redirect()->route('login', ['locale' => $locale])->with('success', __('Akun berhasil dibuat. Silakan login.'));
@@ -178,27 +172,11 @@ class AuthController extends Controller
         $request->session()->forget('url.intended');
         RateLimiter::clear($throttleKey);
 
-        $destination = portalEntryUrl($locale);
-
         if ($this->shouldRequireEmailVerification($user)) {
-            $sessionKey = 'email_verification_notice_sent_'.$user->getKey();
-
-            if (! $request->session()->has($sessionKey)) {
-                try {
-                    $user->sendEmailVerificationNotification();
-                } catch (\Throwable $e) {
-                    // Ignore send failure on login; user can still request resend from verify page.
-                }
-
-                $request->session()->put($sessionKey, now()->toIso8601String());
-            }
-
-            return redirect()
-                ->to($destination)
-                ->with('warning', __('Akun ini belum terverifikasi. Link verifikasi dikirim satu kali di sesi login ini. Silakan cek email Anda.'));
+            return $this->redirectToVerification($user, $locale);
         }
 
-        return redirect()->to($destination);
+        return redirect()->to(portalEntryUrl($locale));
     }
 
     /* Logout */
@@ -233,6 +211,21 @@ class AuthController extends Controller
                 'g-recaptcha-response' => __('Verifikasi keamanan gagal, silakan coba lagi.'),
             ]);
         }
+    }
+
+    private function redirectToVerification(User $user, string $locale): \Illuminate\Http\RedirectResponse
+    {
+        $redirect = redirect()->route('verification.notice', ['locale' => $locale]);
+
+        try {
+            if ($this->verificationCodes->send($user)) {
+                return $redirect->with('status', 'verification-code-sent');
+            }
+        } catch (\Throwable) {
+            return $redirect->with('error', __('Could not send the verification code. Request another code to try again.'));
+        }
+
+        return $redirect;
     }
 
     private function shouldRequireEmailVerification(User $user): bool

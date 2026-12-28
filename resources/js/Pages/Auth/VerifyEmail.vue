@@ -1,42 +1,63 @@
 <template>
-  <div class="mx-auto w-full max-w-md rounded-3xl bg-white/90 p-8 shadow-xl backdrop-blur dark:bg-slate-900/90">
-    <Head :title="$t(&quot;Verifikasi Email&quot;)" />
-    <div class="space-y-6 text-center">
-      <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-100 text-blue-600">
-        <span class="material-icons text-3xl">mark_email_unread</span>
+  <Head :title="$t('Verify your email')" />
+
+  <div class="mx-auto w-full max-w-sm">
+    <div class="welcome-auth-heading text-center">
+      <div class="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100">
+        <i class="ri-mail-check-line text-2xl" aria-hidden="true"></i>
       </div>
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t("Verifikasi Email Diperlukan") }}</h1>
-        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
-          <span v-if="successMessage">{{ $t("Tautan verifikasi sudah dikirim") }}</span>
-          <span v-else>{{ $t("Belum menerima tautan verifikasi?") }}</span>
-          <span v-if="email"> {{ $t("ke email (") }}{{ email }})</span>{{ $t(". Silakan cek kotak masuk atau folder spam.") }}
-        </p>
-      </div>
-      <form @submit.prevent="resend" class="space-y-4">
-        <button
-          type="submit"
-          :disabled="sending"
-          class="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-75"
-        >
-          <span class="material-icons text-base">refresh</span>
-          <span>{{ $t("Kirim Ulang Email Verifikasi") }}</span>
+      <h1 id="welcome-title">{{ $t('Verify your email') }}</h1>
+      <p class="welcome-intro mt-2">{{ $t('Enter the six-digit code from your email.') }}</p>
+      <p v-if="email" class="mt-1 break-all text-sm font-semibold text-slate-700">{{ email }}</p>
+    </div>
+
+    <form class="space-y-3" @submit.prevent="verify">
+      <label for="verification-otp" class="block text-sm font-semibold text-slate-700">{{ $t('Verification code') }}</label>
+      <input
+        id="verification-otp"
+        :value="form.otp"
+        class="welcome-field otp-field w-full"
+        name="otp"
+        type="text"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        pattern="[0-9]{6}"
+        placeholder="000000"
+        required
+        :aria-invalid="Boolean(form.errors.otp)"
+        :aria-describedby="form.errors.otp ? 'verification-otp-error' : 'verification-otp-hint'"
+        @input="updateCode"
+      />
+      <p v-if="form.errors.otp" id="verification-otp-error" role="alert" class="text-sm font-medium text-rose-700">
+        {{ form.errors.otp }}
+      </p>
+      <p id="verification-otp-hint" class="text-xs text-slate-600">
+        {{ $t('The code is valid for :minutes minutes.', { minutes: expiresInMinutes }) }}
+      </p>
+      <button
+        type="submit"
+        data-action-feedback
+        class="welcome-action welcome-action--primary w-full justify-center disabled:opacity-60"
+        :disabled="form.otp.length !== 6 || busy"
+        :aria-busy="form.processing"
+      >
+        {{ $t('Verify and continue') }}
+      </button>
+    </form>
+
+    <div class="mt-5 space-y-3 text-center">
+      <p v-if="page.props.status === 'verification-code-sent'" role="status" class="text-sm font-medium text-emerald-700">
+        {{ $t('Verification code sent. Check your inbox or spam folder.') }}
+      </p>
+      <p v-if="message" role="alert" class="text-sm font-medium text-rose-700">{{ message }}</p>
+      <form @submit.prevent="resend">
+        <button type="submit" :disabled="busy" class="text-sm font-semibold text-indigo-700 underline-offset-4 hover:underline disabled:opacity-60">
+          {{ resendForm.processing ? $t('Sending…') : $t('Resend code') }}
         </button>
       </form>
-      <p v-if="successMessage" class="text-sm font-semibold text-green-600">{{ successMessage }}</p>
-      <p v-if="errorMessage" class="text-sm font-semibold text-red-500">{{ errorMessage }}</p>
-      <p v-if="warningMessage" class="text-sm font-semibold text-amber-600">{{ warningMessage }}</p>
-      <p v-if="checking" class="text-xs font-medium text-slate-500 dark:text-slate-400">
-        {{ $t("Menunggu verifikasi… halaman ini akan otomatis lanjut setelah kamu klik link di email.") }}
-      </p>
-      <form @submit.prevent="logout" class="pt-2">
-        <button
-          type="submit"
-          :disabled="loggingOut"
-          class="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900/5 px-5 py-2.5 text-sm font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-900/10 disabled:cursor-not-allowed disabled:opacity-75 dark:bg-white/10 dark:text-slate-100 dark:ring-white/10 dark:hover:bg-white/15"
-        >
-          <span class="material-icons text-base">logout</span>
-          <span>{{ $t("Logout") }}</span>
+      <form class="border-t border-slate-200 pt-3" @submit.prevent="logoutForm.post(resolveRoute('logout'))">
+        <button type="submit" :disabled="busy" class="text-sm font-medium text-slate-600 hover:underline disabled:opacity-60">
+          {{ $t('Logout') }}
         </button>
       </form>
     </div>
@@ -44,94 +65,62 @@
 </template>
 
 <script setup>
-import { translateUi as uiText } from '../../i18n'
-
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import MinimalAuthLayout from '../../Layouts/MinimalAuthLayout.vue';
 import resolveRoute from '../../utils/resolveRoute';
 
 defineOptions({ layout: MinimalAuthLayout });
 
-const page = usePage();
-const email = computed(() => page.props.value?.auth?.user?.email ?? '');
-const status = computed(() => page.props.value?.status ?? null);
-const flashSuccess = computed(() => page.props.value?.flash?.success ?? null);
-const flashError = computed(() => page.props.value?.flash?.error ?? null);
-const flashWarning = computed(() => page.props.value?.flash?.warning ?? null);
-const successMessage = computed(() => {
-  if (status.value === 'verification-link-sent') return uiText("Tautan verifikasi berhasil dikirim.");
-  if (typeof flashSuccess.value === 'string' && flashSuccess.value.trim() !== '') return flashSuccess.value;
-  return null;
-});
-const errorMessage = computed(() => {
-  if (typeof flashError.value === 'string' && flashError.value.trim() !== '') return flashError.value;
-  return null;
-});
-const warningMessage = computed(() => {
-  if (typeof flashWarning.value === 'string' && flashWarning.value.trim() !== '') return flashWarning.value;
-  return null;
+const props = defineProps({
+  verifyUrl: { type: String, required: true },
+  resendUrl: { type: String, required: true },
+  expiresInMinutes: { type: Number, required: true },
 });
 
+const page = usePage();
+const form = useForm({ otp: '' });
 const resendForm = useForm({});
 const logoutForm = useForm({});
-const sending = ref(false);
-const loggingOut = ref(false);
-const checking = ref(true);
-const checkingInFlight = ref(false);
-const resendEndpoint = computed(() => resolveRoute('verification.send'));
-const logoutEndpoint = computed(() => resolveRoute('logout'));
-const statusEndpoint = computed(() => resolveRoute('verification.status'));
+const email = computed(() => page.props.auth?.user?.email ?? '');
+const busy = computed(() => form.processing || resendForm.processing || logoutForm.processing);
+const message = computed(() => resendForm.errors.resend || page.props.flash?.error);
 
-const resend = () => {
-  if (sending.value) return;
-  sending.value = true;
-  resendForm.post(resendEndpoint.value, {
+function updateCode(event) {
+  form.otp = event.target.value.replace(/[^0-9]/g, '').slice(0, 6);
+  event.target.value = form.otp;
+  form.clearErrors('otp');
+}
+
+function verify() {
+  if (busy.value || form.otp.length !== 6) return;
+  form.post(props.verifyUrl, {
     preserveScroll: true,
-    onFinish: () => {
-      sending.value = false;
-    },
+    onError: () => form.reset(),
   });
-};
+}
 
-const logout = () => {
-  if (loggingOut.value) return;
-  loggingOut.value = true;
-  logoutForm.post(logoutEndpoint.value, {
-    onFinish: () => {
-      loggingOut.value = false;
-    },
+function resend() {
+  if (busy.value) return;
+  resendForm.post(props.resendUrl, {
+    preserveScroll: true,
+    onSuccess: () => form.resetAndClearErrors(),
   });
-};
-
-const checkVerification = async () => {
-  if (checkingInFlight.value) return;
-  checkingInFlight.value = true;
-  try {
-    const response = await fetch(statusEndpoint.value, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
-    });
-
-    if (!response.ok) return;
-    const data = await response.json();
-    if (data?.verified) {
-      router.visit(page.props.portalUrl || resolveRoute('dashboard'), { replace: true });
-    }
-  } catch (_) {
-  } finally {
-    checkingInFlight.value = false;
-  }
-};
-
-let checkIntervalId = null;
-onMounted(() => {
-  checkVerification();
-  checkIntervalId = window.setInterval(checkVerification, 2500);
-});
-
-onBeforeUnmount(() => {
-  if (checkIntervalId) window.clearInterval(checkIntervalId);
-});
+}
 </script>
+
+<style scoped>
+.otp-field {
+  padding-inline: 1rem;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: .45em;
+  text-align: center;
+  text-indent: .45em;
+}
+
+.otp-field::placeholder {
+  color: #94a3b8;
+}
+</style>

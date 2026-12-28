@@ -1,46 +1,129 @@
 <?php
 
+namespace Tests\Feature\Auth;
+
 use App\Models\User;
+use App\Notifications\VerifyEmailNotification;
+use App\Services\Security\RecaptchaVerifier;
+use App\Support\UserUnitOptions;
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
 
-test('email verification screen can be rendered', function () {
-    $user = User::factory()->unverified()->create();
+class EmailVerificationTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
 
-    $response = $this->actingAs($user)->get('/verify-email');
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        Artisan::call('migrate', ['--path' => [
+            'database/migrations/0001_01_01_000000_create_users_table.php',
+            'database/migrations/2025_07_23_023014_create_permission_tables.php',
+            'database/migrations/2025_09_22_000000_create_notifications_table.php',
+            'database/migrations/2025_11_19_000001_add_unit_to_users_table.php',
+        ]]);
 
-    $response->assertStatus(200);
-});
+        $this->withoutVite();
+        Notification::fake();
+        $this->mock(RecaptchaVerifier::class)->shouldReceive('isEnabled')->andReturnFalse();
+    }
 
-test('email can be verified', function () {
-    $user = User::factory()->unverified()->create();
+    public function test_registration_sends_a_code_and_accepts_it_from_the_authenticated_verification_form(): void
+    {
+        Event::fake([Verified::class]);
 
-    Event::fake();
+        $this->post('/en/register', [
+            'username' => 'otpuser',
+            'first_name' => 'Test',
+            'last_name' => 'Registration',
+            'email' => 'otpuser@kftd.co.id',
+            'password' => 'Registration!2026',
+            'password_confirmation' => 'Registration!2026',
+            'unit' => UserUnitOptions::assignableValues()[0],
+        ])->assertSessionHasNoErrors()->assertRedirect('/en/email/verify')
+            ->assertSessionHas('status', 'verification-code-sent');
 
-    $verificationUrl = URL::temporarySignedRoute(
-        'verification.verify',
-        now()->addMinutes(60),
-        ['id' => $user->id, 'hash' => sha1($user->email)]
-    );
+        $user = User::where('email', 'otpuser@kftd.co.id')->firstOrFail();
+        $this->assertAuthenticatedAs($user);
+        expect($user->hasVerifiedEmail())->toBeFalse();
+        $notification = Notification::sent($user, VerifyEmailNotification::class)->sole();
+        expect($notification->code)->toMatch('/^[0-9]{6}$/');
+        expect($notification->toMail($user)->actionUrl)->toBeNull();
 
-    $response = $this->actingAs($user)->get($verificationUrl);
+        $this->get('/en/email/verify')->assertInertia(fn (Assert $page) => $page
+            ->component('Auth/VerifyEmail')
+            ->where('verifyUrl', '/en/email/verify')
+            ->missing('otp'));
 
-    Event::assertDispatched(Verified::class);
-    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
-    $response->assertRedirect(route('dashboard', absolute: false).'?verified=1');
-});
+        $this->postJson('/en/email/verify', ['otp' => $notification->code], ['X-Inertia' => 'true'])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(portalEntryUrl('en', ['verified' => 1]));
+        expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
+        Event::assertDispatchedTimes(Verified::class, 1);
+    }
 
-test('email is not verified with invalid hash', function () {
-    $user = User::factory()->unverified()->create();
+    public function test_resend_has_a_cooldown_replaces_the_old_code_and_permits_recovery_after_five_incorrect_attempts(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => null]);
+        $this->actingAs($user)->post('/en/email/verification-notification')->assertSessionHasNoErrors();
+        $original = Notification::sent($user, VerifyEmailNotification::class)->sole()->code;
 
-    $verificationUrl = URL::temporarySignedRoute(
-        'verification.verify',
-        now()->addMinutes(60),
-        ['id' => $user->id, 'hash' => sha1('wrong-email')]
-    );
+        $this->post('/en/email/verification-notification')->assertSessionHasErrors('resend');
+        Notification::assertSentTimes(VerifyEmailNotification::class, 1);
 
-    $this->actingAs($user)->get($verificationUrl);
+        $incorrect = $original === '000000' ? '000001' : '000000';
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->post('/en/email/verify', ['otp' => $incorrect])->assertSessionHasErrors('otp');
+        }
+        $this->post('/en/email/verify', ['otp' => $original])->assertSessionHasErrors('otp');
+        expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
 
-    expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
-});
+        $this->travel(61)->seconds();
+        $this->post('/en/email/verification-notification')->assertSessionHasNoErrors();
+        $replacement = Notification::sent($user, VerifyEmailNotification::class)->last()->code;
+        expect($replacement)->not->toBe($original);
+        $this->post('/en/email/verify', ['otp' => $original])->assertSessionHasErrors('otp');
+        $this->post('/en/email/verify', ['otp' => $replacement])->assertRedirect(portalEntryUrl('en', ['verified' => 1]));
+    }
+
+    public function test_codes_are_bound_to_the_account_and_address_and_expire(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => null]);
+        $other = User::factory()->create(['email_verified_at' => null]);
+        $this->actingAs($user)->post('/en/email/verification-notification')->assertSessionHasNoErrors();
+        $code = Notification::sent($user, VerifyEmailNotification::class)->sole()->code;
+
+        $this->actingAs($other)->post('/en/email/verify', ['otp' => $code])->assertSessionHasErrors('otp');
+        expect($other->fresh()->hasVerifiedEmail())->toBeFalse();
+        $this->actingAs($user);
+        $originalEmail = $user->email;
+        $user->forceFill(['email' => 'changed-email@kftd.co.id'])->save();
+        $this->post('/en/email/verify', ['otp' => $code])->assertSessionHasErrors('otp');
+
+        $user->forceFill(['email' => $originalEmail])->save();
+        $this->travel(10)->minutes();
+        $this->post('/en/email/verify', ['otp' => $code])->assertSessionHasErrors('otp');
+        expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
+    }
+
+    public function test_unverified_users_resume_on_the_code_screen_and_previously_signed_links_only_redirect(): void
+    {
+        $user = User::factory()->create(['email' => 'pending@kftd.co.id', 'email_verified_at' => null]);
+
+        $this->post('/en/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect('/en/email/verify');
+        Notification::assertSentTo($user, VerifyEmailNotification::class);
+
+        $url = URL::temporarySignedRoute('verification.verify', now()->addMinute(), [
+            'locale' => 'en', 'id' => $user->getKey(), 'hash' => sha1($user->email),
+        ]);
+        $this->get($url)->assertRedirect('/en/email/verify');
+        expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
+    }
+}

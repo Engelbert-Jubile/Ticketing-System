@@ -56,9 +56,11 @@ new class extends Component
             return;
         }
 
-        $user->sendEmailVerificationNotification();
+        if (app(\App\Services\EmailVerificationCodes::class)->send($user)) {
+            Session::flash('status', 'verification-code-sent');
+        }
 
-        Session::flash('status', 'verification-link-sent');
+        $this->redirectRoute('verification.notice', ['locale' => app()->getLocale()]);
     }
 }; ?>
 
@@ -91,15 +93,10 @@ new class extends Component
                         {{ __('Your email address is unverified.') }}
 
                         <button wire:click.prevent="sendVerification" class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
-                            {{ __('Click here to re-send the verification email.') }}
+                            {{ __('Verify your email') }}
                         </button>
                     </p>
 
-                    @if (session('status') === 'verification-link-sent')
-                        <p class="mt-2 font-medium text-sm text-green-600">
-                            {{ __('A new verification link has been sent to your email address.') }}
-                        </p>
-                    @endif
                 </div>
             @endif
         </div>

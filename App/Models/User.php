@@ -133,7 +133,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function sendEmailVerificationNotification(): void
     {
-        $this->notify(new \App\Notifications\VerifyEmailNotification());
+        app(\App\Services\EmailVerificationCodes::class)->send($this);
     }
 
     /** Backward-compat: $user->name */

@@ -113,9 +113,13 @@ Route::middleware('guest')->group(function () {
 
 /* Ã°Å¸â€œÂ§ Email Verification */
 if ($emailVerificationEnabled) {
-Route::middleware('auth')->group(function () {
-    Route::get('/email/verify', fn () => Inertia::render('Auth/VerifyEmail'))
+Route::middleware(['auth', 'idle.timeout'])->group(function () {
+    Route::get('/email/verify', [VerifyEmailController::class, 'notice'])
         ->name('verification.notice');
+
+    Route::post('/email/verify', [VerifyEmailController::class, 'verify'])
+        ->middleware('throttle:15,10,email-verification-code')
+        ->name('verification.code');
 
     Route::get('/email/verification-status', function (Request $request) {
         $user = $request->user();
@@ -126,18 +130,12 @@ Route::middleware('auth')->group(function () {
         return response()->json(['verified' => $verified]);
     })->name('verification.status');
 
-    Route::post('/email/verification-notification', function (Request $request) {
-        try {
-            $request->user()->sendEmailVerificationNotification();
-
-            return back()->with('status', 'verification-link-sent');
-        } catch (\Throwable $e) {
-            return back()->with('error', __('Gagal mengirim email verifikasi. Silakan coba lagi atau hubungi admin.'));
-        }
-    })->middleware('throttle:6,1')->name('verification.send');
+    Route::post('/email/verification-notification', [VerifyEmailController::class, 'resend'])
+        ->middleware('throttle:6,1,email-verification-resend')
+        ->name('verification.send');
 });
 
-Route::get('/email/verify/{id}/{hash}', VerifyEmailController::class)
+Route::get('/email/verify/{id}/{hash}', [VerifyEmailController::class, 'legacy'])
     ->middleware(['signed', 'throttle:6,1'])
     ->name('verification.verify');
 } else {
