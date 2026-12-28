@@ -772,6 +772,7 @@ import { translateUi as uiText } from '../../i18n'
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AuditLog from './AuditLog.vue';
 import axios from 'axios';
+import { fetchWithActionFeedback } from '@/action-feedback';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import FancySelect from '@/Components/FancySelect.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
@@ -1177,7 +1178,7 @@ const resetNotifications = () => {
 const sendTestEmail = async () => {
   smtpTesting.value = true;
   try {
-    const response = await fetch(resolveRoute('settings.notifications.test'), {
+    const response = await fetchWithActionFeedback(resolveRoute('settings.notifications.test'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1457,7 +1458,7 @@ const runSystemAction = async (action, confirmed = false) => {
     const endpoint = action === 'clear'
       ? resolveRoute('settings.system.clear-cache')
       : resolveRoute('settings.system.rebuild-index');
-    const response = await fetch(endpoint, {
+    const response = await fetchWithActionFeedback(endpoint, {
       method: 'POST',
       headers: {
         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',

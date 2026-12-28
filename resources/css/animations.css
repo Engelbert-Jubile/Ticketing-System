@@ -147,108 +147,86 @@
   opacity: 1;
 }
 
-[data-action-static], [data-action-feedback] {
+[data-action-static], [data-action-feedback]:not([data-action-state])[aria-busy="true"] {
   position: relative;
 }
 
-[data-action-pending] {
+[data-action-state] {
   box-sizing: border-box;
   inline-size: var(--action-width);
   block-size: var(--action-height);
 }
 
-:is([data-action-pending], [data-action-feedback][aria-busy="true"]) {
+:is([data-action-state], [data-action-feedback][aria-busy="true"]) {
   cursor: progress;
-  filter: brightness(0.96);
+  opacity: 1;
 }
 
-input[data-action-pending] {
+input[data-action-state="loading"] {
   opacity: 0.65;
 }
 
-:is([data-action-pending], [data-action-feedback][aria-busy="true"]):not(input)::after {
+:is([data-action-state], [data-action-feedback][aria-busy="true"]):not(input) {
+  -webkit-text-fill-color: transparent !important;
+}
+
+:is([data-action-state], [data-action-feedback][aria-busy="true"]) > :not(.sr-only) {
+  opacity: 0;
+}
+
+:is([data-action-state], [data-action-feedback][aria-busy="true"]):not(input)::after {
   content: '';
   position: absolute;
-  inset-block-start: 50%;
-  border-radius: 999px;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  box-sizing: border-box;
   pointer-events: none;
 }
 
-[data-action-pending]:not(input, [data-action-morph])::after {
-  inset-inline: 18%;
-  block-size: min(.625rem, 40%);
-  translate: 0 -50%;
-  background: linear-gradient(100deg, currentColor 0%, transparent 50%, currentColor 100%);
-  background-size: 220% 100%;
-  opacity: .45;
-}
-
-:is([data-action-morph], [data-action-feedback][aria-busy="true"]):not(input)::after {
-  inset-inline-start: 50%;
-  width: 1.05rem;
-  height: 1.05rem;
-  translate: -50% -50%;
+:is([data-action-state="loading"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input)::after {
+  width: 1.125rem;
+  height: 1.125rem;
   border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
   border-top-color: currentColor;
+  border-radius: 50%;
+}
+
+[data-action-state="success"]:not(input)::after {
+  width: .55rem;
+  height: 1rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  translate: -50% -60%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is([data-action-pending], [data-action-feedback][aria-busy="true"]):not(input) {
-    animation: action-feedback-label 130ms steps(1, end) forwards;
+  :is([data-action-state], [data-action-feedback][aria-busy="true"]):not(input) {
+    animation: action-feedback-morph 220ms var(--ease-smooth) both;
   }
 
-  :is([data-action-morph], [data-action-feedback][aria-busy="true"]):not(input) {
-    animation: action-feedback-morph 260ms cubic-bezier(.2, .8, .28, 1) both,
-      action-feedback-label 95ms steps(1, end) forwards;
+  :is([data-action-state="loading"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input)::after {
+    animation: action-feedback-spin 650ms linear infinite;
   }
 
-  :is([data-action-pending], [data-action-feedback][aria-busy="true"]) > :not(.sr-only) {
-    animation: action-feedback-content 110ms ease-out forwards;
-  }
-
-  [data-action-pending]:not(input, [data-action-morph])::after {
-    animation: action-feedback-shimmer 850ms linear 130ms infinite;
-  }
-
-  :is([data-action-morph], [data-action-feedback][aria-busy="true"]):not(input)::after {
-    animation: action-feedback-appear 140ms ease-out 95ms both, action-feedback-spin 680ms linear infinite;
+  [data-action-state="success"]:not(input)::after {
+    animation: action-feedback-check 180ms ease-out both;
   }
 }
 
 @keyframes action-feedback-morph {
-  from { clip-path: inset(0 round .6rem); }
-  to { clip-path: inset(0 max(0px, calc(50% - 1.2rem)) round 100vmax); }
-}
-
-@keyframes action-feedback-label {
-  to { -webkit-text-fill-color: transparent; }
-}
-
-@keyframes action-feedback-content {
-  to { opacity: 0; }
-}
-
-@keyframes action-feedback-appear {
-  from { opacity: 0; scale: 0.6; }
-  to { opacity: 1; scale: 1; }
+  from { clip-path: inset(0 round var(--action-radius, .75rem)); }
+  to { clip-path: inset(0 var(--action-inset, max(0px, calc(50% - 1.25rem))) round 100vmax); }
 }
 
 @keyframes action-feedback-spin {
   to { rotate: 1turn; }
 }
 
-@keyframes action-feedback-shimmer {
-  from { background-position: 125% 0; }
-  to { background-position: -95% 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :is([data-action-pending], [data-action-feedback][aria-busy="true"]):not(input) {
-    -webkit-text-fill-color: transparent;
-  }
-
-  :is([data-action-pending], [data-action-feedback][aria-busy="true"]) > :not(.sr-only) {
-    opacity: 0;
-  }
+@keyframes action-feedback-check {
+  from { clip-path: polygon(0 75%, 0 75%, 0 100%, 0 100%); }
+  40% { clip-path: polygon(0 75%, 100% 75%, 100% 100%, 0 100%); }
+  to { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
 }
 
