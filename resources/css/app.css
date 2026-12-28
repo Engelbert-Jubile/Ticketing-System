@@ -74,11 +74,11 @@
 }
 
 .workspace-header-theme .topbar__brand .tickme-brand img:not(.custom-logo) {
-  --brand-edge: color-mix(in srgb, var(--hero-ring) 63%, transparent);
-  filter: drop-shadow(.55px 0 var(--brand-edge))
-    drop-shadow(-.55px 0 var(--brand-edge))
-    drop-shadow(0 .55px var(--brand-edge))
-    drop-shadow(0 -.55px var(--brand-edge))
+  --brand-edge: #fff;
+  filter: drop-shadow(.8px 0 var(--brand-edge))
+    drop-shadow(-.8px 0 var(--brand-edge))
+    drop-shadow(0 .8px var(--brand-edge))
+    drop-shadow(0 -.8px var(--brand-edge))
     drop-shadow(0 2px 4px rgb(0 0 0 / .28));
 }
 
