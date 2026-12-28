@@ -30,8 +30,14 @@
             </div>
             <div class="sm:col-span-2"><label for="profile-email" class="mb-2 block text-sm font-medium">Email</label><input id="profile-email" :value="user.email" type="email" class="input opacity-70" readonly /><p class="mt-2 text-xs text-slate-500">{{ tr('Hubungi administrator untuk mengubah email akun.', 'Contact your administrator to change your account email.') }}</p></div>
           </div>
-          <p v-if="form.progress" role="status" class="text-sm text-slate-500">{{ tr('Mengunggah', 'Uploading') }} {{ form.progress.percentage }}%</p>
-          <div class="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-5 dark:border-slate-700"><span v-if="form.recentlySuccessful" role="status" class="mr-auto text-sm text-emerald-600">{{ tr('Perubahan tersimpan', 'Changes saved') }}</span><button type="button" class="secondary" :disabled="form.processing" @click="reset">{{ tr('Batalkan perubahan', 'Discard changes') }}</button><SaveButton :processing="form.processing">{{ form.processing ? tr('Menyimpan…', 'Saving…') : tr('Simpan perubahan', 'Save changes') }}</SaveButton></div>
+          <div class="relative flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-5 dark:border-slate-700">
+            <p role="status" class="absolute start-0 top-0 text-xs leading-4">
+              <span v-if="form.progress" class="text-slate-500">{{ tr('Mengunggah', 'Uploading') }} {{ form.progress.percentage }}%</span>
+              <span v-else-if="form.recentlySuccessful" class="text-emerald-600">{{ tr('Perubahan tersimpan', 'Changes saved') }}</span>
+            </p>
+            <button type="button" class="secondary" :disabled="form.processing" @click="reset">{{ tr('Batalkan perubahan', 'Discard changes') }}</button>
+            <SaveButton :processing="form.processing">{{ form.processing ? tr('Menyimpan…', 'Saving…') : tr('Simpan perubahan', 'Save changes') }}</SaveButton>
+          </div>
         </form>
         <form id="security" class="panel security-panel space-y-4" @submit.prevent="savePassword">
           <div><h2 class="text-lg font-bold">{{ tr('Keamanan akun', 'Account security') }}</h2><p class="mt-1 text-sm text-slate-500">{{ tr('Perbarui password untuk melindungi akun Anda.', 'Update your password to protect your account.') }}</p></div>

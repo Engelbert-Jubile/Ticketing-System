@@ -151,89 +151,118 @@
   position: relative;
 }
 
-[data-action-state] {
+[data-action-state]:not(.action-feedback-result) {
   box-sizing: border-box;
+  flex-shrink: 0;
   inline-size: var(--action-width);
   block-size: var(--action-height);
 }
 
 :is([data-action-state], [data-action-feedback][aria-busy="true"]) {
-  background: var(--action-background, #241713) !important;
-  border-color: transparent !important;
-  color: #fff !important;
-  cursor: progress;
   opacity: 1 !important;
 }
 
-[data-action-state="success"] {
-  --action-background: #fa4d20;
+:is([data-action-state="loading"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]) {
+  cursor: progress;
 }
 
 .action-feedback-result {
+  --action-half: calc(var(--action-size, 2.75rem) / 2);
   position: fixed;
   z-index: 2147483647;
-  top: clamp(1.5rem, var(--action-top), calc(100% - 1.5rem));
-  left: clamp(1.5rem, var(--action-left), calc(100% - 1.5rem));
-  width: 2.75rem;
-  height: 2.75rem;
+  top: clamp(var(--action-half), var(--action-top), calc(100% - var(--action-half)));
+  left: clamp(var(--action-half), var(--action-left), calc(100% - var(--action-half)));
+  width: var(--action-size, 2.75rem);
+  height: var(--action-size, 2.75rem);
   border-radius: 50%;
   translate: -50% -50%;
   pointer-events: none;
 }
 
-:is([data-action-state], [data-action-feedback][aria-busy="true"]):not(input) {
+:is([data-action-state="loading"], [data-action-state="success"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input, .action-feedback-result) {
+  --action-circle: inset(0 var(--action-inset, max(0px, calc(50% - 1.25rem))) round 100vmax);
+  clip-path: var(--action-circle);
   -webkit-text-fill-color: transparent !important;
 }
 
-:is([data-action-state], [data-action-feedback][aria-busy="true"]) > :not(.sr-only) {
+:is([data-action-state="loading"], [data-action-state="success"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]) > :not(.sr-only) {
   opacity: 0;
 }
 
-:is([data-action-state], [data-action-feedback][aria-busy="true"]):not(input)::after {
+:is([data-action-state="loading"], [data-action-state="success"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input, .action-feedback-result)::after,
+:where([data-action-state="loading"], [data-action-state="success"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input)::before {
   content: '';
   position: absolute;
-  top: 50%;
-  left: 50%;
+  inset: 50% auto auto 50%;
   translate: -50% -50%;
   box-sizing: border-box;
   pointer-events: none;
 }
 
-:is([data-action-state="loading"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input)::after {
-  width: 1.375rem;
-  height: 1.375rem;
-  border: 3px solid #71382b;
-  border-top-color: #ff5a30;
-  border-right-color: #ff5a30;
+:is([data-action-state="loading"], [data-action-state="success"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input, .action-feedback-result)::after {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-right-color: currentColor;
   border-radius: 50%;
 }
 
 [data-action-state="success"]:not(input)::after {
+  opacity: 0;
+}
+
+:where([data-action-state="loading"], [data-action-state="success"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input)::before {
   width: .6rem;
-  height: 1.05rem;
+  height: 1rem;
+  background: none;
   border: solid currentColor;
-  border-width: 0 3px 3px 0;
+  border-width: 0 2.5px 2.5px 0;
   rotate: 45deg;
   translate: -50% -60%;
+  opacity: 0;
+}
+
+[data-action-state="success"]:not(input)::before {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is([data-action-state], [data-action-feedback][aria-busy="true"]):not(input, .action-feedback-result) {
-    animation: action-feedback-morph 240ms var(--ease-smooth) both;
+  :is([data-action-state="loading"], [data-action-state="success"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input, .action-feedback-result) {
+    animation: action-feedback-morph 220ms var(--ease-smooth, ease-out) both;
   }
 
-  :is([data-action-state="loading"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input)::after {
+  :is([data-action-state="loading"], [data-action-state="success"], [data-action-feedback]:not([data-action-state])[aria-busy="true"]):not(input, .action-feedback-result)::after {
     animation: action-feedback-spin 650ms linear infinite;
+    transition: opacity 120ms ease-out;
   }
 
-  [data-action-state="success"]:not(input)::after {
-    animation: action-feedback-check 180ms ease-out both;
+  [data-action-state="success"]:not(input)::before {
+    animation: action-feedback-check 180ms var(--ease-smooth, ease-out) both;
+  }
+
+  [data-action-state="restoring"] {
+    animation: action-feedback-restore 180ms var(--ease-smooth, ease-out) both;
+  }
+
+  [data-action-state="restoring"] > :not(.sr-only) {
+    animation: action-feedback-label 180ms ease-out both;
   }
 }
 
 @keyframes action-feedback-morph {
   from { clip-path: inset(0 round var(--action-radius, .75rem)); }
-  to { clip-path: inset(0 var(--action-inset, max(0px, calc(50% - 1.25rem))) round 100vmax); }
+  to { clip-path: var(--action-circle); }
+}
+
+@keyframes action-feedback-restore {
+  from { clip-path: inset(0 var(--action-inset) round 100vmax); }
+  to { clip-path: inset(0 round var(--action-radius, .75rem)); }
+}
+
+@keyframes action-feedback-label {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes action-feedback-spin {

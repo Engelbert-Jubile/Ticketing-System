@@ -24,7 +24,7 @@ function trackButton(button) {
   const { width, height } = bounds;
   if (width === 0 || height === 0) return;
 
-  const { position, borderRadius } = getComputedStyle(button);
+  const { position, borderRadius, backgroundColor, backgroundImage, color } = getComputedStyle(button);
   const ownsBusy = !button.hasAttribute('aria-busy');
   const startedAt = performance.now();
   const isInput = button.tagName === 'INPUT';
@@ -46,14 +46,19 @@ function trackButton(button) {
 
   async function complete(succeeded, signal) {
     if (succeeded && !document.hidden && !signal?.aborted) {
-      const remaining = 240 - (performance.now() - startedAt);
-      if (remaining > 0 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const remaining = 220 - (performance.now() - startedAt);
+      if (remaining > 0 && !reduceMotion) {
         await wait(remaining);
       }
       if (!signal?.aborted) {
-        const indicator = showSuccess(button, bounds, ownsBusy, isInput);
-        await wait(850);
+        const indicator = showSuccess(button, bounds, { backgroundColor, backgroundImage, color }, ownsBusy, isInput);
+        await wait(640);
         indicator?.remove();
+        if (!indicator && button.isConnected && !isInput && !reduceMotion && !signal?.aborted) {
+          button.dataset.actionState = 'restoring';
+          await wait(180);
+        }
       }
     }
 
@@ -71,7 +76,7 @@ function trackButton(button) {
   return finish;
 }
 
-function showSuccess(button, bounds, ownsBusy, isInput) {
+function showSuccess(button, bounds, appearance, ownsBusy, isInput) {
   const { top, right, bottom, left } = button.getBoundingClientRect();
   if (button.isConnected && bottom > 0 && right > 0 && top < window.innerHeight && left < window.innerWidth) {
     button.dataset.actionState = 'success';
@@ -85,6 +90,8 @@ function showSuccess(button, bounds, ownsBusy, isInput) {
   indicator.className = 'action-feedback-result';
   indicator.dataset.actionState = 'success';
   indicator.setAttribute('aria-hidden', 'true');
+  Object.assign(indicator.style, appearance);
+  indicator.style.setProperty('--action-size', `${Math.min(bounds.width, bounds.height)}px`);
   indicator.style.setProperty('--action-left', `${bounds.left + bounds.width / 2}px`);
   indicator.style.setProperty('--action-top', `${bounds.top + bounds.height / 2}px`);
   document.body.append(indicator);
