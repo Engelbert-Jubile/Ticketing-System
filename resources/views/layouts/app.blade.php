@@ -24,6 +24,7 @@
 
   {{-- THEME BOOT --}}
   @include('partials.theme-bootstrap')
+  @include('partials.sidebar-session')
 
   {{-- PRE-PAINT --}}
   <script nonce="{{ $cspNonce ?? request()->attributes->get('csp_nonce') }}">
