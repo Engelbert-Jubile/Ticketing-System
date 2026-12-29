@@ -449,7 +449,7 @@ onMounted(() => {
   }
 
   .portal-grid--entering .portal-card-orbit {
-    animation: portal-card-sweep 1200ms cubic-bezier(.72, .06, .92, 1) backwards;
+    animation: portal-card-sweep 950ms cubic-bezier(.72, .06, .92, 1) backwards;
   }
 
   .portal-card-orbit--ticket {
