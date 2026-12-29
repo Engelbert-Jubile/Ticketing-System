@@ -55,12 +55,18 @@ const filterId = `${useId()}-gooey`
   .gooey-popup {
     --gooey-duration: 440ms;
     --gooey-translation: calc(var(--gooey-gap) + var(--gooey-launcher-size) / 2);
-    --gooey-transform: translateY(var(--gooey-translation)) scale(.06);
+    --gooey-transform: translateY(var(--gooey-translation)) scale(.01);
   }
 
   .gooey-popup.is-open { --gooey-transform: translateY(0) scale(1); }
 
-  .gooey-popup__shapes { display: block; }
+  .gooey-popup__shapes {
+    display: block;
+    visibility: hidden;
+    transition: visibility 0s var(--gooey-duration);
+  }
+
+  .gooey-popup.is-open .gooey-popup__shapes { visibility: visible; transition-delay: 0s; }
 
   .gooey-popup__shape { position: absolute; background: var(--gooey-surface); }
 

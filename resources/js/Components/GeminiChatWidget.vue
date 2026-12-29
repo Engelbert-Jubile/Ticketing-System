@@ -217,8 +217,15 @@ async function sendMessage(value = draft.value) {
   background: #fff;
 }
 .chat-mark { width: 2.4rem; height: 2.4rem; padding: .3rem; object-fit: contain; }
-.fab-mark { width: 1.65rem; height: 1.65rem; padding: .14rem; }
-.fab-mark > img { width: 100%; height: 100%; object-fit: contain; }
+.fab-mark { width: 1.65rem; height: 1.65rem; overflow: hidden; }
+.fab-mark > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: .14rem;
+  border-radius: inherit;
+  object-fit: contain;
+}
 .fab-mark .material-icons { color: var(--chat-control); font-size: 1rem; }
 .chat-heading { flex: 1; min-width: 0; }
 .chat-heading h2 { margin: 0; color: #fff; font-size: 1rem; font-weight: 750; }
