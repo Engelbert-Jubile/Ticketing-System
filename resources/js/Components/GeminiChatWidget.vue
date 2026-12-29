@@ -1,7 +1,10 @@
 <template>
-  <div class="gemini-floating workspace-header-theme" :data-workspace="workspace" @keydown.esc.stop="close">
-    <Transition name="chat-panel">
-      <section v-if="isOpen" :id="panelId" class="chat-panel" :aria-labelledby="titleId">
+  <div class="gemini-floating workspace-header-theme gooey-popup" :class="{ 'is-open': isOpen }"
+    :data-workspace="workspace" @keydown.esc.stop="close">
+    <GooeyPopupEffect />
+
+    <section :id="panelId" class="chat-panel gooey-popup__panel" :aria-labelledby="titleId" :inert="!isOpen">
+      <div class="chat-frame gooey-popup__content">
         <header class="chat-header">
           <img class="chat-mark" :src="brandMark" alt="" width="38" height="38" />
           <div class="chat-heading">
@@ -56,12 +59,15 @@
           </form>
           <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
         </footer>
-      </section>
-    </Transition>
+      </div>
+    </section>
 
-    <button ref="launcher" type="button" class="fab" :aria-expanded="isOpen" :aria-controls="isOpen ? panelId : undefined"
+    <button ref="launcher" type="button" class="fab gooey-popup__launcher" :aria-expanded="isOpen" :aria-controls="panelId"
       :aria-label="isOpen ? label('close') : label('open')" @click="toggle">
-      <img class="fab-mark" :src="brandMark" alt="" width="26" height="26" />
+      <span class="fab-mark gooey-popup__mark" aria-hidden="true">
+        <img class="gooey-popup__mark--closed" :src="brandMark" alt="" width="26" height="26" />
+        <span class="material-icons gooey-popup__mark--open">close</span>
+      </span>
       <span class="fab-label">TICKME!</span>
     </button>
   </div>
@@ -71,6 +77,7 @@
 import axios from 'axios'
 import { nextTick, ref, useId } from 'vue'
 import { useI18n } from '../i18n'
+import GooeyPopupEffect from './GooeyPopupEffect.vue'
 
 const props = defineProps({
   endpoint: { type: String, required: true },
@@ -101,7 +108,7 @@ async function toggle() {
 
   isOpen.value = true
   await scrollToBottom()
-  inputRef.value?.focus()
+  if (isOpen.value) inputRef.value?.focus({ preventScroll: true })
 }
 
 function close() {
@@ -146,7 +153,7 @@ async function sendMessage(value = draft.value) {
   } finally {
     sending.value = false
     await scrollToBottom()
-    inputRef.value?.focus()
+    if (isOpen.value) inputRef.value?.focus({ preventScroll: true })
   }
 }
 </script>
@@ -161,13 +168,17 @@ async function sendMessage(value = draft.value) {
   --chat-line: #e0e5ef;
   --chat-text: #172139;
   --chat-muted: #4f5f77;
+  --gooey-launcher-size: 2.7rem;
+  --gooey-gap: .65rem;
+  --gooey-radius: 1.35rem;
+  --gooey-surface: var(--chat-control);
   position: fixed;
   inset: auto max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
   z-index: 70;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: .65rem;
+  gap: var(--gooey-gap);
   font-family: inherit;
 }
 :global(.dark .gemini-floating) {
@@ -185,11 +196,12 @@ async function sendMessage(value = draft.value) {
   height: min(33rem, calc(100dvh - 6rem));
   overflow: hidden;
   border: 1px solid var(--chat-line);
-  border-radius: 1.35rem;
+  border-radius: var(--gooey-radius);
   background: var(--chat-surface);
   color: var(--chat-text);
   box-shadow: 0 22px 70px -30px color-mix(in srgb, var(--hero-start) 60%, transparent);
 }
+.chat-frame { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .chat-header {
   display: flex;
   flex: none;
@@ -201,12 +213,13 @@ async function sendMessage(value = draft.value) {
 }
 .chat-mark, .fab-mark {
   flex: none;
-  object-fit: contain;
   border-radius: 50%;
   background: #fff;
 }
-.chat-mark { width: 2.4rem; height: 2.4rem; padding: .3rem; }
+.chat-mark { width: 2.4rem; height: 2.4rem; padding: .3rem; object-fit: contain; }
 .fab-mark { width: 1.65rem; height: 1.65rem; padding: .14rem; }
+.fab-mark > img { width: 100%; height: 100%; object-fit: contain; }
+.fab-mark .material-icons { color: var(--chat-control); font-size: 1rem; }
 .chat-heading { flex: 1; min-width: 0; }
 .chat-heading h2 { margin: 0; color: #fff; font-size: 1rem; font-weight: 750; }
 .chat-heading p { margin: .12rem 0 0; color: #fff; font-size: .78rem; }
@@ -301,7 +314,8 @@ async function sendMessage(value = draft.value) {
 }
 .fab {
   gap: .5rem;
-  padding: .52rem .85rem .52rem .55rem;
+  height: var(--gooey-launcher-size);
+  padding: 0 .85rem 0 .55rem;
   border-radius: 999px;
   box-shadow: 0 8px 24px -12px #172041c0;
 }
@@ -311,9 +325,9 @@ async function sendMessage(value = draft.value) {
 .send-icon { font-size: 1.17rem; }
 .gemini-floating .fab:is(:hover, :focus-visible),
 .gemini-floating .send-btn:enabled:is(:hover, :focus-visible) {
-  background: var(--chat-header) !important;
   box-shadow: 0 8px 20px -9px #1720419c;
 }
+.gemini-floating .send-btn:enabled:is(:hover, :focus-visible) { background: var(--chat-header) !important; }
 .send-btn:disabled { opacity: .56; cursor: not-allowed; }
 .gemini-floating :is(button, textarea, a):focus-visible {
   outline: 2px solid var(--chat-focus);
@@ -321,8 +335,4 @@ async function sendMessage(value = draft.value) {
 }
 .chat-error { margin: .45rem 0 0; color: #b91c1c; font-size: .76rem; }
 :global(.dark .gemini-floating .chat-error) { color: #fca5a5; }
-@media (prefers-reduced-motion: no-preference) {
-  .chat-panel-enter-active, .chat-panel-leave-active { transition: opacity 150ms ease, transform 180ms ease; }
-  .chat-panel-enter-from, .chat-panel-leave-to { opacity: 0; transform: translateY(.5rem); }
-}
 </style>

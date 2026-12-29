@@ -126,6 +126,7 @@ resources/js/Components/*
 !resources/js/Components/WorkItemCreateForm.vue
 !resources/js/Components/WorkspaceLockIcon.vue
 !resources/js/Components/PortalQuickAccess.vue
+!resources/js/Components/GooeyPopupEffect.vue
 !resources/js/Components/WorkItemDescriptionField.vue
 !resources/js/Components/WorkItemAttachments.vue
 !resources/js/Components/TaskStepsField.vue
