@@ -1,6 +1,6 @@
 <template>
   <div class="portal">
-    <section class="portal-hero" :class="{ 'portal-hero--with-shortcuts': shortcuts.length }" aria-labelledby="portal-heading">
+    <section class="portal-hero" aria-labelledby="portal-heading">
       <div class="portal-hero__content">
         <p class="portal-hero__label">{{ t('portal.title') }}</p>
         <h1 id="portal-heading">{{ greeting }}</h1>
@@ -12,21 +12,6 @@
         <span class="portal-hero__spark"></span>
         <span class="portal-hero__spark portal-hero__spark--small"></span>
       </div>
-      <nav v-if="shortcuts.length" class="portal-shortcuts" aria-labelledby="portal-shortcuts-heading">
-        <h2 id="portal-shortcuts-heading">
-          <span class="material-icons" aria-hidden="true">bolt</span>
-          {{ t('portal.shortcuts') }}
-        </h2>
-        <ul class="portal-shortcuts__list" role="list">
-          <li v-for="(shortcut, index) in shortcuts" :key="shortcut.key" :style="{ '--shortcut-delay': `${index * 38}ms` }">
-            <Link :href="shortcut.href" :view-transition="animateWorkspaceNavigation" class="portal-shortcut">
-              <span class="portal-shortcut__icon material-icons" aria-hidden="true">{{ shortcut.icon }}</span>
-              <span class="portal-shortcut__label">{{ shortcut.label }}</span>
-              <span class="portal-shortcut__arrow material-icons" aria-hidden="true">arrow_forward</span>
-            </Link>
-          </li>
-        </ul>
-      </nav>
     </section>
 
     <nav class="portal-grid" :aria-label="t('portal.title')">
@@ -62,6 +47,13 @@
         </div>
       </component>
     </nav>
+
+    <PortalQuickAccess
+      v-if="shortcuts.length"
+      :shortcuts="shortcuts"
+      :label="t('portal.shortcuts')"
+      :view-transition="animateWorkspaceNavigation"
+    />
   </div>
 </template>
 
@@ -71,6 +63,7 @@ import { computed, inject } from 'vue'
 import { useI18n } from '../i18n'
 import resolveRoute from '../utils/resolveRoute'
 import { prefersReducedMotion } from '../utils/appearance'
+import PortalQuickAccess from '../Components/PortalQuickAccess.vue'
 import WorkspaceLockIcon from '../Components/WorkspaceLockIcon.vue'
 
 const page = usePage()
@@ -154,16 +147,6 @@ const cards = computed(() => workspaces.map(workspace => {
 
 .portal-hero__content { position: relative; z-index: 1; }
 
-.portal-hero--with-shortcuts {
-  display: grid;
-  align-items: center;
-  gap: clamp(1.5rem, 4vw, 3rem);
-}
-
-@media (min-width: 900px) {
-  .portal-hero--with-shortcuts { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-}
-
 .portal-hero__label {
   margin-bottom: 1rem;
   color: var(--hero-ring);
@@ -220,81 +203,6 @@ const cards = computed(() => workspaces.map(workspace => {
 }
 
 .portal-hero__spark--small { top: 68%; right: 63%; width: 0.38rem; }
-
-.portal-shortcuts {
-  position: relative;
-  z-index: 1;
-  min-width: 0;
-  padding: clamp(.8rem, 2vw, 1.15rem);
-  border: 1px solid #bbfaf72e;
-  border-radius: 1.25rem;
-  background: linear-gradient(150deg, #ffffff14, #10243785 70%), #10304666;
-  box-shadow: 0 14px 36px -18px #061525cc, inset 0 1px #ffffff12;
-  backdrop-filter: blur(12px);
-}
-
-.portal-shortcuts h2 {
-  display: flex;
-  align-items: center;
-  gap: .45rem;
-  margin-bottom: .7rem;
-  color: #e8fffc;
-  font-size: .875rem;
-  font-weight: 700;
-}
-
-.portal-shortcuts h2 .material-icons { color: var(--hero-ring); font-size: 1.15rem; }
-
-.portal-shortcuts__list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .5rem;
-}
-
-.portal-shortcut {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .5rem;
-  height: 100%;
-  min-height: 3rem;
-  padding: .4rem .55rem;
-  border: 1px solid #d4fffc24;
-  border-radius: .75rem;
-  background: #d8f6ff12;
-  color: #f4fcff;
-  text-decoration: none;
-}
-
-.portal-shortcut:is(:hover, :focus-visible, [data-loading]) {
-  border-color: #adf9ee88;
-  background: #cefaff28;
-  color: #fff;
-  box-shadow: 0 9px 20px -15px #050f22;
-}
-
-.portal-shortcut:focus-visible { outline: 2px solid var(--hero-ring); outline-offset: 2px; }
-
-.portal-shortcut__icon {
-  display: grid;
-  width: 1.85rem;
-  aspect-ratio: 1;
-  place-items: center;
-  border-radius: .55rem;
-  background: #9cf6e92b;
-  color: #b6fff3;
-  font-size: 1.1rem;
-}
-
-.portal-shortcut__label { overflow-wrap: anywhere; font-size: .83rem; font-weight: 650; line-height: 1.25; }
-.portal-shortcut__arrow { color: #c2e9ee; font-size: .95rem; }
-
-@media (max-width: 460px) {
-  .portal-shortcut { grid-template-columns: auto minmax(0, 1fr); }
-  .portal-shortcut__arrow { display: none; }
-}
-
-.portal-shortcuts__list > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 .portal-grid {
   position: relative;
@@ -505,34 +413,6 @@ const cards = computed(() => workspaces.map(workspace => {
 @media (prefers-reduced-motion: no-preference) {
   .portal-hero__content {
     animation: portal-content-enter 430ms var(--ease-smooth) backwards;
-  }
-
-  :global(html:not([data-reduced-motion])) .portal-shortcuts {
-    animation: portal-content-enter 450ms var(--ease-smooth) 80ms backwards;
-  }
-
-  :global(html:not([data-reduced-motion])) .portal-shortcuts__list li {
-    animation: portal-content-enter 380ms var(--ease-smooth) calc(165ms + var(--shortcut-delay)) backwards;
-  }
-
-  :global(html:not([data-reduced-motion])) .portal-shortcut {
-    transition: transform 200ms var(--ease-smooth), background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
-  }
-
-  :global(html:not([data-reduced-motion])) .portal-shortcut__arrow {
-    transition: transform 200ms var(--ease-smooth);
-  }
-
-  :global(html:not([data-reduced-motion])) .portal-shortcut:is(:hover, :focus-visible) {
-    transform: translateY(-2px);
-  }
-
-  :global(html:not([data-reduced-motion])) .portal-shortcut:is(:hover, :focus-visible) .portal-shortcut__arrow {
-    transform: translateX(3px);
-  }
-
-  :global(html:not([data-reduced-motion])) .portal-shortcut:is(:active, [data-loading]) {
-    transform: scale(.98);
   }
 
   .portal-card {
