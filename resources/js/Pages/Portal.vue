@@ -15,37 +15,42 @@
     </section>
 
     <nav class="portal-grid" :aria-label="t('portal.title')">
-      <component
-        :is="workspace.blocked ? 'div' : Link"
+      <div
         v-for="workspace in cards"
         :key="workspace.key"
-        v-bind="workspace.blocked ? { role: 'link', 'aria-disabled': 'true', tabindex: 0 } : { href: workspace.href, viewTransition: animateWorkspaceNavigation }"
-        class="portal-card"
-        :class="[`portal-card--${workspace.key}`, { 'portal-card--blocked': workspace.blocked }]"
+        class="portal-card-orbit"
+        :class="`portal-card-orbit--${workspace.key}`"
       >
-        <div class="portal-card__art" aria-hidden="true">
-          <span class="portal-card__ring"></span>
-          <span class="portal-card__tile portal-card__tile--back"></span>
-          <span class="portal-card__tile portal-card__tile--front">
-            <span class="material-icons">{{ workspace.icon }}</span>
-          </span>
-        </div>
-        <div class="portal-card__body">
-          <h2>{{ workspace.title }}</h2>
-          <p>{{ workspace.description }}</p>
-          <span class="portal-card__action">
-            {{ workspace.blocked ? $t('Workspace locked') : workspace.open }}
-            <span v-if="!workspace.blocked" class="material-icons" aria-hidden="true">arrow_forward</span>
-          </span>
-          <span v-if="workspace.locked && !workspace.blocked" class="portal-card__lock-status">
-            <WorkspaceLockIcon />
-            {{ $t('Superadmin only') }}
-          </span>
-        </div>
-        <div v-if="workspace.blocked" class="portal-card__gate" aria-hidden="true">
-          <span class="portal-card__gate-badge"><WorkspaceLockIcon /></span>
-        </div>
-      </component>
+        <component
+          :is="workspace.blocked ? 'div' : Link"
+          v-bind="workspace.blocked ? { role: 'link', 'aria-disabled': 'true', tabindex: 0 } : { href: workspace.href, viewTransition: animateWorkspaceNavigation }"
+          class="portal-card"
+          :class="[`portal-card--${workspace.key}`, { 'portal-card--blocked': workspace.blocked }]"
+        >
+          <div class="portal-card__art" aria-hidden="true">
+            <span class="portal-card__ring"></span>
+            <span class="portal-card__tile portal-card__tile--back"></span>
+            <span class="portal-card__tile portal-card__tile--front">
+              <span class="material-icons">{{ workspace.icon }}</span>
+            </span>
+          </div>
+          <div class="portal-card__body">
+            <h2>{{ workspace.title }}</h2>
+            <p>{{ workspace.description }}</p>
+            <span class="portal-card__action">
+              {{ workspace.blocked ? $t('Workspace locked') : workspace.open }}
+              <span v-if="!workspace.blocked" class="material-icons" aria-hidden="true">arrow_forward</span>
+            </span>
+            <span v-if="workspace.locked && !workspace.blocked" class="portal-card__lock-status">
+              <WorkspaceLockIcon />
+              {{ $t('Superadmin only') }}
+            </span>
+          </div>
+          <div v-if="workspace.blocked" class="portal-card__gate" aria-hidden="true">
+            <span class="portal-card__gate-badge"><WorkspaceLockIcon /></span>
+          </div>
+        </component>
+      </div>
     </nav>
 
     <PortalQuickAccess
@@ -203,6 +208,7 @@ const cards = computed(() => workspaces.map(workspace => {
 .portal-hero__spark--small { top: 68%; right: 63%; width: 0.38rem; }
 
 .portal-grid {
+  --orbit-radius: clamp(2.45rem, 6vw, 4.5rem);
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -210,12 +216,12 @@ const cards = computed(() => workspaces.map(workspace => {
   margin: -2rem clamp(0.75rem, 3vw, 2rem) 0;
 }
 
+.portal-card-orbit { display: grid; min-width: 0; }
+
 .portal-card {
   --ink: #1d47a4;
   --accent: #4077f3;
   --wash: #e8f0ff;
-  --delay: 125ms;
-  --entry-offset: 0rem;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -233,14 +239,12 @@ const cards = computed(() => workspaces.map(workspace => {
   --ink: #087064;
   --accent: #148d7d;
   --wash: #dcf7ed;
-  --delay: 235ms;
 }
 
 .portal-card--project {
   --ink: #a04419;
   --accent: #cd662a;
   --wash: #fff0e2;
-  --delay: 345ms;
 }
 
 .portal-card:is(:hover, :focus-visible) {
@@ -413,23 +417,38 @@ const cards = computed(() => workspaces.map(workspace => {
     animation: portal-content-enter 430ms var(--ease-smooth) backwards;
   }
 
-  .portal-card {
-    animation: portal-card-enter 500ms var(--ease-smooth) var(--delay) backwards;
+  .portal-card-orbit {
+    --orbit-phase: -138deg;
+    --orbit-end: calc(var(--orbit-phase) + .58turn);
+    animation: portal-card-spiral 680ms cubic-bezier(.28, .2, .2, 1) var(--orbit-delay, 0ms) backwards;
   }
 
-  .portal-card__tile--front {
-    animation: portal-content-enter 440ms var(--ease-smooth) calc(var(--delay) + 60ms) backwards;
+  .portal-card-orbit--task {
+    --orbit-phase: -92deg;
+    --orbit-delay: 28ms;
+  }
+
+  .portal-card-orbit--project {
+    --orbit-phase: -46deg;
+    --orbit-delay: 56ms;
   }
 }
 
-@media (min-width: 768px) {
-  .portal-card--ticket { --entry-offset: -.55rem; }
-  .portal-card--project { --entry-offset: .55rem; }
-}
+/* Counter-rotation keeps the cards upright as their centers spiral inward. */
+@keyframes portal-card-spiral {
+  from {
+    opacity: .4;
+    transform: scaleY(.625) rotate(var(--orbit-phase)) translateX(var(--orbit-radius))
+      rotate(calc(0deg - var(--orbit-phase))) scaleY(1.6) scale(.92);
+  }
 
-@keyframes portal-card-enter {
-  from { opacity: 0; translate: var(--entry-offset) 1.35rem; }
-  to { opacity: 1; translate: 0 0; }
+  28% { opacity: 1; }
+
+  to {
+    opacity: 1;
+    transform: scaleY(.625) rotate(var(--orbit-end)) translateX(0)
+      rotate(calc(0deg - var(--orbit-end))) scaleY(1.6) scale(1);
+  }
 }
 
 @keyframes portal-content-enter {
@@ -438,7 +457,7 @@ const cards = computed(() => workspaces.map(workspace => {
 }
 
 @media (max-width: 767px) {
-  .portal-grid { grid-template-columns: 1fr; }
+  .portal-grid { --orbit-radius: clamp(1.4rem, 5.2vw, 2.25rem); grid-template-columns: 1fr; }
   .portal-hero__art { left: 18%; opacity: 0.65; }
   .portal-card { flex-direction: row; }
   .portal-card__art { flex: 0 0 28%; }
