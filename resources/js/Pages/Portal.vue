@@ -14,12 +14,13 @@
       </div>
     </section>
 
-    <nav class="portal-grid" :aria-label="t('portal.title')">
+    <nav ref="portalGrid" class="portal-grid" :class="{ 'portal-grid--entering': entryOrigins }" :aria-label="t('portal.title')">
       <div
         v-for="workspace in cards"
         :key="workspace.key"
         class="portal-card-orbit"
         :class="`portal-card-orbit--${workspace.key}`"
+        :style="entryOrigins?.[workspace.key]"
       >
         <component
           :is="workspace.blocked ? 'div' : Link"
@@ -64,7 +65,7 @@
 
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3'
-import { computed, inject } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 import { useI18n } from '../i18n'
 import resolveRoute from '../utils/resolveRoute'
 import { prefersReducedMotion } from '../utils/appearance'
@@ -128,6 +129,37 @@ const cards = computed(() => workspaces.map(workspace => {
     href: resolveRoute(workspace.route, { locale: page.props.locale }),
   }
 }))
+
+const portalGrid = ref(null)
+const entryOrigins = ref(null)
+
+onMounted(() => {
+  if (!portalGrid.value || prefersReducedMotion()) return
+
+  const root = document.documentElement
+  const viewportWidth = root.clientWidth
+  const headerHeight = Number.parseFloat(getComputedStyle(root).getPropertyValue('--topbar-h')) || 72
+  const gutter = Math.min(28, Math.max(12, viewportWidth * .018))
+  const bounds = Array.from(portalGrid.value.children, card => card.getBoundingClientRect())
+  const totalWidth = bounds.reduce((width, card) => width + card.width, 0)
+  const scale = Math.min(.66, (viewportWidth - 4 * gutter) / totalWidth)
+
+  entryOrigins.value = Object.fromEntries(cards.value.map(({ key }, index) => {
+    const { left, top, width, height } = bounds[index]
+    const rise = Math.max(1, top - headerHeight - gutter + height * (1 - scale) / 2)
+    const origin = { '--entry-top': `${-rise}px`, '--entry-scale': scale }
+
+    if (key !== 'task') {
+      const edgeCenter = gutter + width * scale / 2
+      const startX = key === 'ticket' ? edgeCenter : viewportWidth - edgeCenter
+      const radius = Math.max(1, Math.abs(left + width / 2 - startX))
+      origin['--entry-radius'] = `${radius}px`
+      origin['--entry-aspect'] = rise / radius
+    }
+
+    return [key, origin]
+  }))
+})
 </script>
 
 <style scoped>
@@ -208,7 +240,6 @@ const cards = computed(() => workspaces.map(workspace => {
 .portal-hero__spark--small { top: 68%; right: 63%; width: 0.38rem; }
 
 .portal-grid {
-  --orbit-radius: clamp(2.45rem, 6vw, 4.5rem);
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -417,38 +448,46 @@ const cards = computed(() => workspaces.map(workspace => {
     animation: portal-content-enter 430ms var(--ease-smooth) backwards;
   }
 
-  .portal-card-orbit {
-    --orbit-phase: -138deg;
-    --orbit-end: calc(var(--orbit-phase) + .58turn);
-    animation: portal-card-spiral 680ms cubic-bezier(.28, .2, .2, 1) var(--orbit-delay, 0ms) backwards;
+  .portal-grid--entering .portal-card-orbit {
+    animation: portal-card-sweep 1200ms cubic-bezier(.72, .06, .92, 1) backwards;
   }
 
-  .portal-card-orbit--task {
-    --orbit-phase: -92deg;
-    --orbit-delay: 28ms;
+  .portal-card-orbit--ticket {
+    --entry-angle: 180deg;
+    --entry-tilt: -10deg;
   }
 
   .portal-card-orbit--project {
-    --orbit-phase: -46deg;
-    --orbit-delay: 56ms;
+    --entry-angle: 0deg;
+    --entry-tilt: 10deg;
   }
+
+  .portal-grid--entering .portal-card-orbit--task { animation-name: portal-card-drop; }
 }
 
-/* Counter-rotation keeps the cards upright as their centers spiral inward. */
-@keyframes portal-card-spiral {
+/* The outer cards trace mirrored quarter ellipses and arrive horizontally. */
+@keyframes portal-card-sweep {
   from {
-    opacity: .4;
-    transform: scaleY(.625) rotate(var(--orbit-phase)) translateX(var(--orbit-radius))
-      rotate(calc(0deg - var(--orbit-phase))) scaleY(1.6) scale(.92);
+    opacity: .55;
+    transform: translateY(var(--entry-top)) scaleY(var(--entry-aspect))
+      rotate(var(--entry-angle)) translateX(var(--entry-radius)) rotate(calc(0deg - var(--entry-angle)))
+      scaleY(calc(1 / var(--entry-aspect))) rotate(var(--entry-tilt)) scale(var(--entry-scale));
   }
 
-  28% { opacity: 1; }
+  42% { opacity: 1; }
 
   to {
     opacity: 1;
-    transform: scaleY(.625) rotate(var(--orbit-end)) translateX(0)
-      rotate(calc(0deg - var(--orbit-end))) scaleY(1.6) scale(1);
+    transform: translateY(var(--entry-top)) scaleY(var(--entry-aspect))
+      rotate(90deg) translateX(var(--entry-radius)) rotate(-90deg)
+      scaleY(calc(1 / var(--entry-aspect))) rotate(0deg) scale(1);
   }
+}
+
+@keyframes portal-card-drop {
+  from { opacity: .55; transform: translateY(var(--entry-top)) scale(var(--entry-scale)); }
+  42% { opacity: 1; }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes portal-content-enter {
@@ -457,7 +496,7 @@ const cards = computed(() => workspaces.map(workspace => {
 }
 
 @media (max-width: 767px) {
-  .portal-grid { --orbit-radius: clamp(1.4rem, 5.2vw, 2.25rem); grid-template-columns: 1fr; }
+  .portal-grid { grid-template-columns: 1fr; }
   .portal-hero__art { left: 18%; opacity: 0.65; }
   .portal-card { flex-direction: row; }
   .portal-card__art { flex: 0 0 28%; }
