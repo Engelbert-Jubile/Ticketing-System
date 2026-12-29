@@ -91,6 +91,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPointer
   --safe-right: max(clamp(.85rem, 3vw, 2rem), env(safe-area-inset-right, 0px));
   --safe-bottom: max(clamp(.85rem, 3vw, 2rem), env(safe-area-inset-bottom, 0px));
   --surface: #123e50;
+  --foreground: #fff;
   --accent: #a2fbf0;
   --border: #c6ffff35;
   position: fixed;
@@ -114,12 +115,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPointer
   position: relative;
   border: 1px solid var(--border);
   background: var(--surface);
-  color: #f5fffe;
+  color: var(--foreground);
   box-shadow: 0 10px 30px -14px #041624bb;
 }
 
 .quick-access__launcher {
   grid-area: 2 / 1;
+  z-index: 1;
   justify-self: end;
   display: flex;
   align-items: center;
@@ -156,10 +158,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPointer
   overscroll-behavior: contain;
   visibility: hidden;
   border-radius: 1.25rem;
-  opacity: 0;
 }
 
-.is-open .quick-access__panel { pointer-events: auto; visibility: visible; opacity: 1; }
+.is-open .quick-access__panel { pointer-events: auto; visibility: visible; }
 
 .quick-access__list { display: grid; gap: .25rem; padding: .55rem; }
 
@@ -171,13 +172,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPointer
   min-height: 2.75rem;
   padding: .35rem .65rem;
   border-radius: .75rem;
-  color: inherit;
+  color: var(--foreground);
   font-size: .875rem;
   font-weight: 650;
   text-decoration: none;
 }
 
-.quick-access__link:is(:hover, :focus-visible, [data-loading]) { background: #a2fbf026; color: #fff; }
+.quick-access__link:is(:hover, :focus-visible, [data-loading]) { background: #a2fbf026; }
 .quick-access__link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .quick-access__label { overflow-wrap: anywhere; }
 .quick-access__arrow { color: var(--accent); font-size: .95rem; }
@@ -194,6 +195,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPointer
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .quick-access {
+    --popup-duration: 440ms;
+    --popup-transform: translateY(calc(var(--panel-gap) + var(--launcher-size) / 2)) scale(.06);
+  }
+
+  .quick-access.is-open { --popup-transform: translateY(0) scale(1); }
+
   .quick-access__shapes { display: block; }
 
   .quick-access__shape {
@@ -204,12 +212,32 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPointer
   .quick-access__shape--panel {
     inset: 0 0 var(--panel-offset);
     border-radius: 1.25rem;
-    transform: translateY(calc(var(--panel-gap) + var(--launcher-size) / 2)) scale(.06);
-    transform-origin: calc(100% - var(--launcher-size) / 2) bottom;
-    transition: transform 460ms var(--ease-smooth);
   }
 
-  .is-open .quick-access__shape--panel { transform: none; }
+  .quick-access__shape--panel,
+  .quick-access__panel {
+    transform: var(--popup-transform);
+    transform-origin: calc(100% - var(--launcher-size) / 2) bottom;
+    transition: transform var(--popup-duration) var(--ease-smooth);
+  }
+
+  .quick-access__panel {
+    transition: transform var(--popup-duration) var(--ease-smooth), visibility 0s var(--popup-duration);
+  }
+
+  .is-open .quick-access__panel { transition-delay: 0s; }
+
+  .quick-access__list {
+    opacity: 0;
+    transition: opacity 140ms ease;
+  }
+
+  .is-open .quick-access__list {
+    opacity: 1;
+    transition-delay: calc(var(--popup-duration) / 3);
+  }
+
+  .is-open .quick-access__list:focus-within { transition: none; }
 
   .quick-access__shape--launcher,
   .quick-access__shape--drop { aspect-ratio: 1; border-radius: 50%; }
@@ -223,22 +251,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPointer
     right: calc((var(--launcher-size) - var(--drop-size)) / 2);
     bottom: calc((var(--launcher-size) - var(--drop-size)) / 2);
     width: var(--drop-size);
-    transition: transform 420ms var(--ease-smooth) var(--drop-delay);
+    transition: transform calc(var(--popup-duration) - var(--drop-delay)) var(--ease-smooth) var(--drop-delay);
   }
 
   .quick-access__shape--small { --drop-size: 1.3rem; --drop-delay: 95ms; --drop-travel: -3.75rem; }
   .is-open .quick-access__shape--drop { transform: translateY(var(--drop-travel)); }
-
-  .quick-access__panel {
-    background: transparent;
-    transform: translateY(.4rem);
-    transition: opacity 150ms ease, transform 260ms var(--ease-smooth), visibility 0s 150ms;
-  }
-
-  .is-open .quick-access__panel {
-    transform: none;
-    transition-delay: 150ms, 100ms, 0s;
-  }
 
   .quick-access__launcher,
   .quick-access__link { transition: background-color 180ms ease, border-color 180ms ease; }
@@ -249,6 +266,5 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPointer
   .is-open .quick-access__bolt { transform: scale(.75) rotate(35deg); }
 }
 
-:global(html[data-reduced-motion]) .quick-access__shapes { display: none; }
-:global(html[data-reduced-motion]) .quick-access__panel { background: var(--surface); }
+html[data-reduced-motion] .quick-access__shapes { display: none; }
 </style>

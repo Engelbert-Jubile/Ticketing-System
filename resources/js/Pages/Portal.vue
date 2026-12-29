@@ -71,11 +71,9 @@ const { t } = useI18n()
 const navigationItems = inject('navigationItems', null)
 
 const shortcutOrder = [
-  { key: 'work' },
   { key: 'users.report' },
   { key: 'account.profile', icon: 'person' },
   { key: 'knowledge' },
-  { key: 'users.create', icon: 'person_add' },
   { key: 'unit-reports' },
   { key: 'reports' },
   { key: 'settings' },
