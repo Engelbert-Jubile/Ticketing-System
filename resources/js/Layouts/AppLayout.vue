@@ -621,6 +621,7 @@ const navItems = computed(() => {
   return items
 })
 
+provide('navigationItems', navItems)
 
 const documentTitle = computed(() => {
   if (isPortal.value) return t('portal.title')
