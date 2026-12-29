@@ -5,6 +5,7 @@
 import { initTicketCreate } from './Pages/ticketCreate';
 import { initTaskCreate } from './Pages/taskCreate';
 import { initProjectCreate } from './Pages/projectCreate';
+import { fetchWithActionFeedback } from './action-feedback';
 import { applyThemePreferences, cacheThemePreferences, normalizeThemePreferences, startThemeWipe } from './utils/appearance';
 
 // ---------------------------------------------------------
@@ -469,7 +470,8 @@ window.layout = function layout() {
       });
       try {
         if (transition) await transition.updateCallbackDone;
-        const response = await fetch(context.save_url, {
+        const sendRequest = Object.hasOwn(changes, 'reduced_motion') ? fetchWithActionFeedback : fetch;
+        const response = await sendRequest(context.save_url, {
           method: 'PATCH', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
           body: JSON.stringify({ user_id: context.user_id, ...changes }),

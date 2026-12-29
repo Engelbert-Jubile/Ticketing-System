@@ -48,7 +48,7 @@ function trackButton(button) {
 
   async function complete(succeeded, signal) {
     if (succeeded && !document.hidden && !signal?.aborted) {
-      const reduceMotion = prefersReducedMotion();
+      const reduceMotion = prefersReducedMotion({ respectAccount: button.dataset.actionFeedback !== 'system-motion' });
       const remaining = 220 - (performance.now() - startedAt);
       if (remaining > 0 && !reduceMotion) {
         await wait(remaining);

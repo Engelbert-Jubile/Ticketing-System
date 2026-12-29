@@ -617,6 +617,7 @@
               <a href="{{ route('account.change-password') }}" class="block px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-blue-50 hover:text-blue-600 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white">Change Password</a>
               <button type="button" role="switch" :aria-checked="reducedMotion.toString()" :aria-disabled="themeBusy.toString()"
                 class="account-motion-switch px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-blue-50 hover:text-blue-600 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white"
+                data-action-feedback="system-motion"
                 data-save-error="{{ __('Unable to save your motion preference. Please try again.') }}"
                 @click="toggleReducedMotion($el.dataset.saveError)">
                 <span>{{ __('Reduce motion') }}</span>

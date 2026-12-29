@@ -1108,13 +1108,18 @@ textarea {
 
 /* Account and system motion preferences */
 html[data-reduced-motion],
-html[data-reduced-motion] *,
-html[data-reduced-motion] *::before,
-html[data-reduced-motion] *::after {
-  transition-duration: 0ms !important;
-  transition-delay: 0ms !important;
-  animation: none !important;
-  scroll-behavior: auto !important;
+html[data-reduced-motion] :where(:not(
+  [data-action-feedback='system-motion'][data-action-state],
+  [data-action-feedback='system-motion'][data-action-state] *
+)) {
+  &,
+  &::before,
+  &::after {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 html[data-reduced-motion] {

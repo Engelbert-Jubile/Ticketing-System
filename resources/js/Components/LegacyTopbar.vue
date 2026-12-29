@@ -183,6 +183,7 @@
                     type="button"
                     role="switch"
                     class="dropdown-account__link account-motion-switch"
+                    data-action-feedback="system-motion"
                     :aria-checked="reducedMotion"
                     :aria-disabled="themeBusy"
                     @click="emit('toggle-reduced-motion')"

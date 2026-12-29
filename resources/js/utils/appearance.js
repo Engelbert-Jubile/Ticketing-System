@@ -30,8 +30,8 @@ export function applyThemePreferences(preferences, root = document.documentEleme
   return value;
 }
 
-export function prefersReducedMotion() {
-  return document.documentElement.dataset.reducedMotion === 'true'
+export function prefersReducedMotion({ respectAccount = true } = {}) {
+  return (respectAccount && document.documentElement.dataset.reducedMotion === 'true')
     || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
