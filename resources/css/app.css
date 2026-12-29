@@ -1058,7 +1058,69 @@ textarea {
   }
 }
 
-/* Respect reduced-motion to cut expensive animations on low-power/mobile contexts */
+.account-motion-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+}
+
+.account-motion-switch:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.account-motion-switch[aria-disabled='true'] {
+  cursor: wait;
+}
+
+.account-motion-switch__track {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 0.125rem;
+  border-radius: 9999px;
+  background: #64748b;
+  transition: background-color 150ms ease;
+}
+
+.account-motion-switch__track::before {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: white;
+  transition: transform 150ms ease;
+}
+
+.account-motion-switch[aria-checked='true'] .account-motion-switch__track {
+  background: #2563eb;
+}
+
+.account-motion-switch[aria-checked='true'] .account-motion-switch__track::before {
+  transform: translateX(1rem);
+}
+
+/* Account and system motion preferences */
+html[data-reduced-motion],
+html[data-reduced-motion] *,
+html[data-reduced-motion] *::before,
+html[data-reduced-motion] *::after {
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-reduced-motion] {
+  view-transition-name: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

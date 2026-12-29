@@ -1,6 +1,10 @@
 export const normalizeAppearance = value => value === 'glassy' ? 'glassy' : 'default';
 export function normalizeThemePreferences(value) {
-  return { appearance: normalizeAppearance(value?.appearance), color_mode: value?.color_mode === 'dark' ? 'dark' : 'light' };
+  return {
+    appearance: normalizeAppearance(value?.appearance),
+    color_mode: value?.color_mode === 'dark' ? 'dark' : 'light',
+    ...(value?.reduced_motion === true ? { reduced_motion: true } : {}),
+  };
 }
 export function themeStorageKey(userId) {
   const id = Number(userId);
@@ -17,7 +21,18 @@ export function applyThemePreferences(preferences, root = document.documentEleme
   root.classList.toggle('dark', value.color_mode === 'dark');
   root.classList.toggle('light', value.color_mode === 'light');
   root.style.colorScheme = value.color_mode;
+  const hadReducedMotion = root.dataset.reducedMotion === 'true';
+  if (value.reduced_motion) root.dataset.reducedMotion = 'true';
+  else delete root.dataset.reducedMotion;
+  if (hadReducedMotion !== Boolean(value.reduced_motion)) {
+    window.dispatchEvent(new Event('tickora:motion-updated'));
+  }
   return value;
+}
+
+export function prefersReducedMotion() {
+  return document.documentElement.dataset.reducedMotion === 'true'
+    || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 let activeThemeWipe;
@@ -25,7 +40,7 @@ let activeThemeWipe;
 export function startThemeWipe(trigger, updateTheme) {
   activeThemeWipe?.skipTransition();
 
-  if (!trigger || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!trigger || !document.startViewTransition || prefersReducedMotion()) {
     updateTheme();
     return;
   }

@@ -87,6 +87,7 @@ import { Link } from '@inertiajs/vue3'
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 import AnimatedNumber from './AnimatedNumber.vue'
 import { useI18n } from '../i18n'
+import { prefersReducedMotion } from '../utils/appearance'
 
 const props = defineProps({
   ratings: { type: Object, required: true },
@@ -100,6 +101,7 @@ const averageFormat = computed(() => new Intl.NumberFormat(locale.value, {
   maximumFractionDigits: 1,
 }))
 const average = computed(() => averageFormat.value.format(props.ratings.average))
+const reducedMotion = ref(prefersReducedMotion())
 const animatedAverage = computed(() => props.ratings.average * props.countProgress)
 const countFormat = computed(() => new Intl.NumberFormat(locale.value))
 const formatReviewCount = value => label('count', { count: countFormat.value.format(Math.round(value)) })
@@ -109,8 +111,7 @@ const headingId = listId + '-heading'
 const list = ref(null)
 const paused = ref(false)
 const touching = ref(false)
-const prefersReducedMotion = ref(false)
-const looping = computed(() => props.ratings.recent.length > 1 && !prefersReducedMotion.value)
+const looping = computed(() => props.ratings.recent.length > 1 && !reducedMotion.value)
 const visibleRows = computed(() => Math.max(1, Math.min(2, props.ratings.recent.length - 1)))
 const timePerRating = computed(() => Math.max(4500, 12000 / Math.max(1, props.ratings.recent.length)))
 const cycleDuration = computed(() => props.ratings.recent.length * timePerRating.value)
@@ -123,15 +124,19 @@ function initials(name) {
 }
 
 function syncMotionPreference() {
-  prefersReducedMotion.value = motionPreference.matches
+  reducedMotion.value = prefersReducedMotion()
 }
 
 onMounted(() => {
   motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
   syncMotionPreference()
+  window.addEventListener('tickora:motion-updated', syncMotionPreference)
   motionPreference.addEventListener('change', syncMotionPreference)
 })
-onUnmounted(() => motionPreference?.removeEventListener('change', syncMotionPreference))
+onUnmounted(() => {
+  window.removeEventListener('tickora:motion-updated', syncMotionPreference)
+  motionPreference?.removeEventListener('change', syncMotionPreference)
+})
 
 function seekByPixels(pixels) {
   const rows = list.value.children

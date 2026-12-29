@@ -18,6 +18,11 @@
       root.classList.toggle('light', !dark);
       root.style.colorScheme = dark ? 'dark' : 'light';
       root.dataset.appearance = appearance;
+      var reducedMotion = Boolean(key) && preferences.reduced_motion === true;
+      var hadReducedMotion = root.dataset.reducedMotion === 'true';
+      if (reducedMotion) root.dataset.reducedMotion = 'true';
+      else delete root.dataset.reducedMotion;
+      if (reducedMotion !== hadReducedMotion) window.dispatchEvent(new CustomEvent('tickora:motion-updated'));
       window.dispatchEvent(new CustomEvent('tickora:theme-updated', { detail: context }));
     }
     restoreTheme();

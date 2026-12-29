@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\WorkItemNotifier;
 use App\Support\SecurityPolicy;
+use App\Support\UserTheme;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -134,14 +135,21 @@ class AccountController extends Controller
     {
         $validated = $request->validate([
             'user_id' => ['required', 'integer'],
-            'appearance' => ['required', 'in:default,glassy'],
-            'color_mode' => ['required', 'in:light,dark'],
+            'appearance' => ['required_without:reduced_motion', 'in:default,glassy'],
+            'color_mode' => ['required_without:reduced_motion', 'in:light,dark'],
+            'reduced_motion' => ['sometimes', 'boolean:strict'],
         ]);
 
         // A stale tab/request must never save the previous account's theme to a new login.
         abort_unless((int) $validated['user_id'] === (int) $request->user()->getKey(), 409);
-        $preferences = \App\Support\UserTheme::normalize($validated);
-        $request->user()->forceFill(['theme_preferences' => $preferences])->save();
+        $user = $request->user();
+        $preferences = $user->getConnection()->transaction(function () use ($user, $validated) {
+            $account = $user->newQuery()->lockForUpdate()->findOrFail($user->getKey());
+            $preferences = UserTheme::normalize(array_replace(UserTheme::forUser($account), $validated));
+            $account->forceFill(['theme_preferences' => $preferences])->save();
+
+            return $preferences;
+        }, 3);
 
         return response()->json(['theme_preferences' => $preferences]);
     }

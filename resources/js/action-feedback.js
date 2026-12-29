@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from './utils/appearance';
+
 const controlSelector = 'button, input[type="submit"], [role="button"]';
 const submitSelector = 'button:not([type]):enabled, button[type="submit"]:enabled, input[type="submit"]:enabled';
 const mutationMethods = new Set(['post', 'put', 'patch', 'delete']);
@@ -46,7 +48,7 @@ function trackButton(button) {
 
   async function complete(succeeded, signal) {
     if (succeeded && !document.hidden && !signal?.aborted) {
-      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const reduceMotion = prefersReducedMotion();
       const remaining = 220 - (performance.now() - startedAt);
       if (remaining > 0 && !reduceMotion) {
         await wait(remaining);

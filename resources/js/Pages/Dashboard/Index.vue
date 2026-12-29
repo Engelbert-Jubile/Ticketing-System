@@ -297,6 +297,7 @@ import GeminiChatWidget from '../../Components/GeminiChatWidget.vue'
 import MenuPageHeader from '../../Components/MenuPageHeader.vue'
 import TicketRatingFeed from '../../Components/TicketRatingFeed.vue'
 import { useI18n } from '../../i18n'
+import { prefersReducedMotion } from '../../utils/appearance'
 import resolveRoute from '../../utils/resolveRoute'
 
 const props = defineProps({
@@ -344,8 +345,7 @@ let countFrame
 
 function countDashboardStats() {
   cancelAnimationFrame(countFrame)
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  if (reducedMotion.matches || !props.summary.total) {
+  if (prefersReducedMotion() || !props.summary.total) {
     countProgress.value = 1
     return
   }
@@ -353,7 +353,7 @@ function countDashboardStats() {
   const start = performance.now()
   countProgress.value = 0
   const update = now => {
-    const progress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, now - start) / 800)
+    const progress = prefersReducedMotion() ? 1 : Math.min(1, Math.max(0, now - start) / 800)
     const step = Math.floor(progress * 36) / 36
     countProgress.value = step * (2 - step)
     if (progress < 1) countFrame = requestAnimationFrame(update)

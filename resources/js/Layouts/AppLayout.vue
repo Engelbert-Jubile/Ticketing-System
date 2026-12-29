@@ -24,10 +24,12 @@
       :is-desktop="isDesktop"
       :theme="theme"
       :theme-busy="themeBusy"
+      :reduced-motion="reducedMotion"
       :locale-busy="localeBusy"
       @update-locale="updateLocale"
       @toggle-sidebar="toggleSidebar"
       @toggle-theme="toggleTheme"
+      @toggle-reduced-motion="toggleReducedMotion"
       @mark-all-notifications="markAllNotifications"
       @mark-notification="markNotification"
       @delete-notification="deleteNotification"
@@ -136,7 +138,7 @@ import RequiredTicketReview from '../Components/RequiredTicketReview.vue'
 import FlashNotifications from '../Components/FlashNotifications.vue'
 import resolveRoute from '../utils/resolveRoute'
 import { useI18n } from '../i18n'
-import { applyThemePreferences, cacheThemePreferences, normalizeThemePreferences, startThemeWipe } from '../utils/appearance'
+import { applyThemePreferences, cacheThemePreferences, normalizeThemePreferences, prefersReducedMotion, startThemeWipe } from '../utils/appearance'
 
 const page = usePage()
 const { t, setLocale } = useI18n()
@@ -359,7 +361,7 @@ watch([workspaceNav, workspaceTabs], ([nav], _, onCleanup) => {
 
 watch(activeWorkspaceTab, (tab, previous) => {
   const content = workspaceContent.value
-  if (!tab || !previous || !content?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!tab || !previous || !content?.animate || prefersReducedMotion()) return
 
   content.getAnimations().forEach(animation => animation.cancel())
   content.animate([
@@ -404,11 +406,13 @@ const sidebarOpen = ref(false)
 const sidebarLocked = ref(false)
 const initialTheme = normalizeThemePreferences(authUser.value?.theme_preferences)
 const theme = ref(initialTheme.color_mode)
+const reducedMotion = ref(Boolean(initialTheme.reduced_motion))
 const themeBusy = ref(false), themeError = ref('')
 let savedTheme = initialTheme, themeSavePromise = null, themeMounted = true
 const renderTheme = preferences => {
   const normalized = applyThemePreferences(preferences)
   theme.value = normalized.color_mode
+  reducedMotion.value = Boolean(normalized.reduced_motion)
   if (window.tickoraTheme) window.tickoraTheme.preferences = normalized
 }
 renderTheme(initialTheme)
@@ -417,11 +421,11 @@ const syncAccountTheme = event => {
   savedTheme = normalizeThemePreferences(event.detail.preferences)
   renderTheme(savedTheme)
 }
-const saveTheme = (preferences, trigger) => {
+const saveTheme = (changes, trigger) => {
   if (themeBusy.value || !authUser.value?.id) return themeSavePromise
   const userId = authUser.value.id
-  const next = normalizeThemePreferences(preferences)
   const previous = savedTheme
+  const next = normalizeThemePreferences({ ...previous, ...changes })
   const url = window.tickoraTheme?.save_url || resolveRouteName('account.theme.update')
   themeBusy.value = true
   themeError.value = ''
@@ -434,7 +438,7 @@ const saveTheme = (preferences, trigger) => {
     try {
       if (transition) await transition.updateCallbackDone
       if (!themeMounted || authUser.value?.id !== userId) return
-      const { data } = await axios.patch(url, { user_id: userId, ...next })
+      const { data } = await axios.patch(url, { user_id: userId, ...changes })
       if (!themeMounted || authUser.value?.id !== userId) return
       savedTheme = normalizeThemePreferences(data.theme_preferences)
       renderTheme(savedTheme)
@@ -443,14 +447,20 @@ const saveTheme = (preferences, trigger) => {
       if (!themeMounted || authUser.value?.id !== userId) return
       transition?.skipTransition()
       renderTheme(previous)
-      themeError.value = uiText('Unable to save your theme. Please try again.')
+      themeError.value = uiText(Object.hasOwn(changes, 'reduced_motion')
+        ? 'Unable to save your motion preference. Please try again.'
+        : 'Unable to save your theme. Please try again.')
     } finally {
       if (authUser.value?.id === userId) themeBusy.value = false
     }
   })()
   return themeSavePromise
 }
-const toggleTheme = trigger => saveTheme({ ...savedTheme, color_mode: theme.value === 'dark' ? 'light' : 'dark' }, trigger)
+const toggleTheme = trigger => saveTheme({
+  appearance: savedTheme.appearance,
+  color_mode: theme.value === 'dark' ? 'light' : 'dark',
+}, trigger)
+const toggleReducedMotion = () => saveTheme({ reduced_motion: !reducedMotion.value })
 const headerColor = computed(() => authUser.value?.header_color ?? null)
 const isDesktop = ref(false)
 const shellStyle = computed(() => ({

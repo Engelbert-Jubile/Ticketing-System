@@ -178,6 +178,18 @@
                 <div class="dropdown-account__body">
                   <Link :href="accountProfileUrl" class="dropdown-account__link" @click="closeAccount">{{ t('topbar.profile') }}</Link>
                   <Link :href="accountPasswordUrl" class="dropdown-account__link" @click="closeAccount">{{ t('topbar.changePassword') }}</Link>
+                  <button
+                    v-if="user"
+                    type="button"
+                    role="switch"
+                    class="dropdown-account__link account-motion-switch"
+                    :aria-checked="reducedMotion"
+                    :aria-disabled="themeBusy"
+                    @click="emit('toggle-reduced-motion')"
+                  >
+                    <span>{{ t('Reduce motion') }}</span>
+                    <span class="account-motion-switch__track" aria-hidden="true"></span>
+                  </button>
                 </div>
                 <div class="dropdown-account__footer">
                   <button type="button" class="dropdown-account__logout" @click="logout">{{ t('topbar.logout') }}</button>
@@ -223,6 +235,7 @@ const props = defineProps({
   notificationBusy: { type: Boolean, default: false },
   notificationError: { type: String, default: '' },
   themeBusy: { type: Boolean, default: false },
+  reducedMotion: { type: Boolean, default: false },
   localeBusy: { type: Boolean, default: false },
   user: {
     type: Object,
@@ -269,6 +282,7 @@ const props = defineProps({
 const emit = defineEmits([
   'toggle-sidebar',
   'toggle-theme',
+  'toggle-reduced-motion',
   'update-locale',
   'mark-all-notifications',
   'mark-notification',
@@ -923,6 +937,10 @@ watch([notificationsOpen, accountOpen], () => {
   font-weight: 500;
   color: inherit;
   transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.dropdown-account__link.account-motion-switch {
+  display: flex;
 }
 
 .dropdown-account__link:hover {

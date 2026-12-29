@@ -55,13 +55,14 @@ import { Link, usePage } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { useI18n } from '../i18n'
 import resolveRoute from '../utils/resolveRoute'
+import { prefersReducedMotion } from '../utils/appearance'
 import WorkspaceLockIcon from '../Components/WorkspaceLockIcon.vue'
 
 const page = usePage()
 const { t } = useI18n()
 
 function animateWorkspaceNavigation(transition) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (prefersReducedMotion()) {
     transition.skipTransition()
   }
 }

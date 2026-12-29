@@ -225,6 +225,8 @@ window.layout = function layout() {
   return {
     sidebarOpen: false,
     sidebarLocked: false,
+    themeBusy: false,
+    reducedMotion: false,
     isDesktop: false,
     hoverGate: false,
     hoverCapable: window.matchMedia('(hover: hover)').matches,
@@ -443,32 +445,45 @@ window.layout = function layout() {
 
     // ---------- Theme ----------
     applyStoredTheme() {
-      applyThemePreferences(window.tickoraTheme?.preferences);
+      const preferences = applyThemePreferences(window.tickoraTheme?.preferences);
+      this.reducedMotion = Boolean(preferences.reduced_motion);
     },
-    async toggleTheme(trigger) {
+    toggleTheme(trigger) {
+      const preferences = normalizeThemePreferences(window.tickoraTheme?.preferences);
+      return this.saveTheme({
+        appearance: preferences.appearance,
+        color_mode: preferences.color_mode === 'dark' ? 'light' : 'dark',
+      }, trigger);
+    },
+    toggleReducedMotion(errorMessage) {
+      return this.saveTheme({ reduced_motion: !this.reducedMotion }, null, errorMessage);
+    },
+    async saveTheme(changes, trigger, errorMessage) {
       const context = window.tickoraTheme;
       if (!context?.user_id || !context.save_url || this.themeBusy) return;
       this.themeBusy = true;
       const previous = normalizeThemePreferences(context.preferences);
-      const next = { ...previous, color_mode: previous.color_mode === 'dark' ? 'light' : 'dark' };
       const transition = startThemeWipe(trigger, () => {
-        context.preferences = applyThemePreferences(next);
+        context.preferences = normalizeThemePreferences({ ...previous, ...changes });
+        this.applyStoredTheme();
       });
       try {
         if (transition) await transition.updateCallbackDone;
         const response = await fetch(context.save_url, {
           method: 'PATCH', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
-          body: JSON.stringify({ user_id: context.user_id, ...next }),
+          body: JSON.stringify({ user_id: context.user_id, ...changes }),
         });
         if (!response.ok) throw new Error('save-failed');
         const data = await response.json();
-        context.preferences = applyThemePreferences(data.theme_preferences);
+        context.preferences = normalizeThemePreferences(data.theme_preferences);
+        this.applyStoredTheme();
         cacheThemePreferences(context.user_id, context.preferences);
       } catch (_) {
         transition?.skipTransition();
-        context.preferences = applyThemePreferences(previous);
-        window.alert(document.documentElement.lang === 'id' ? 'Tema belum tersimpan. Silakan coba lagi.' : 'Unable to save your theme. Please try again.');
+        context.preferences = previous;
+        this.applyStoredTheme();
+        window.alert(errorMessage || (document.documentElement.lang === 'id' ? 'Tema belum tersimpan. Silakan coba lagi.' : 'Unable to save your theme. Please try again.'));
       } finally { this.themeBusy = false; }
     },
 

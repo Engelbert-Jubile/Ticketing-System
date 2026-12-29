@@ -14,6 +14,7 @@ class UserTheme
         return [
             'appearance' => ($preferences['appearance'] ?? null) === 'glassy' ? 'glassy' : 'default',
             'color_mode' => ($preferences['color_mode'] ?? null) === 'dark' ? 'dark' : 'light',
+            ...(($preferences['reduced_motion'] ?? false) === true ? ['reduced_motion' => true] : []),
         ];
     }
 

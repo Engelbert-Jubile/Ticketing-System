@@ -75,6 +75,10 @@
       root.classList.toggle('dark', dark);
       root.classList.toggle('light', !dark);
       root.style.colorScheme = dark ? 'dark' : 'light';
+      if (root.dataset.reducedMotion === 'true') {
+        delete root.dataset.reducedMotion;
+        window.dispatchEvent(new CustomEvent('tickora:motion-updated'));
+      }
       window.dispatchEvent(new CustomEvent('tickora:theme-updated', { detail: context }));
     };
     applyPublicTheme();
