@@ -14,44 +14,38 @@
       </div>
     </section>
 
-    <nav ref="portalGrid" class="portal-grid" :class="{ 'portal-grid--entering': entryOrigins }" :aria-label="t('portal.title')">
-      <div
+    <nav class="portal-grid" :aria-label="t('portal.title')">
+      <component
+        :is="workspace.blocked ? 'div' : Link"
         v-for="workspace in cards"
         :key="workspace.key"
-        class="portal-card-orbit"
-        :class="`portal-card-orbit--${workspace.key}`"
-        :style="entryOrigins?.[workspace.key]"
+        v-bind="workspace.blocked ? { role: 'link', 'aria-disabled': 'true', tabindex: 0 } : { href: workspace.href, viewTransition: animateWorkspaceNavigation }"
+        class="portal-card"
+        :class="[`portal-card--${workspace.key}`, { 'portal-card--blocked': workspace.blocked }]"
       >
-        <component
-          :is="workspace.blocked ? 'div' : Link"
-          v-bind="workspace.blocked ? { role: 'link', 'aria-disabled': 'true', tabindex: 0 } : { href: workspace.href, viewTransition: animateWorkspaceNavigation }"
-          class="portal-card"
-          :class="[`portal-card--${workspace.key}`, { 'portal-card--blocked': workspace.blocked }]"
-        >
-          <div class="portal-card__art" aria-hidden="true">
-            <span class="portal-card__ring"></span>
-            <span class="portal-card__tile portal-card__tile--back"></span>
-            <span class="portal-card__tile portal-card__tile--front">
-              <span class="material-icons">{{ workspace.icon }}</span>
-            </span>
-          </div>
-          <div class="portal-card__body">
-            <h2>{{ workspace.title }}</h2>
-            <p>{{ workspace.description }}</p>
-            <span class="portal-card__action">
-              {{ workspace.blocked ? $t('Workspace locked') : workspace.open }}
-              <span v-if="!workspace.blocked" class="material-icons" aria-hidden="true">arrow_forward</span>
-            </span>
-            <span v-if="workspace.locked && !workspace.blocked" class="portal-card__lock-status">
-              <WorkspaceLockIcon />
-              {{ $t('Superadmin only') }}
-            </span>
-          </div>
-          <div v-if="workspace.blocked" class="portal-card__gate" aria-hidden="true">
-            <span class="portal-card__gate-badge"><WorkspaceLockIcon /></span>
-          </div>
-        </component>
-      </div>
+        <div class="portal-card__art" aria-hidden="true">
+          <span class="portal-card__ring"></span>
+          <span class="portal-card__tile portal-card__tile--back"></span>
+          <span class="portal-card__tile portal-card__tile--front">
+            <span class="material-icons">{{ workspace.icon }}</span>
+          </span>
+        </div>
+        <div class="portal-card__body">
+          <h2>{{ workspace.title }}</h2>
+          <p>{{ workspace.description }}</p>
+          <span class="portal-card__action">
+            {{ workspace.blocked ? $t('Workspace locked') : workspace.open }}
+            <span v-if="!workspace.blocked" class="material-icons" aria-hidden="true">arrow_forward</span>
+          </span>
+          <span v-if="workspace.locked && !workspace.blocked" class="portal-card__lock-status">
+            <WorkspaceLockIcon />
+            {{ $t('Superadmin only') }}
+          </span>
+        </div>
+        <div v-if="workspace.blocked" class="portal-card__gate" aria-hidden="true">
+          <span class="portal-card__gate-badge"><WorkspaceLockIcon /></span>
+        </div>
+      </component>
     </nav>
 
     <PortalQuickAccess
@@ -65,7 +59,7 @@
 
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3'
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from '../i18n'
 import resolveRoute from '../utils/resolveRoute'
 import { prefersReducedMotion } from '../utils/appearance'
@@ -129,37 +123,6 @@ const cards = computed(() => workspaces.map(workspace => {
     href: resolveRoute(workspace.route, { locale: page.props.locale }),
   }
 }))
-
-const portalGrid = ref(null)
-const entryOrigins = ref(null)
-
-onMounted(() => {
-  if (!portalGrid.value || prefersReducedMotion()) return
-
-  const root = document.documentElement
-  const viewportWidth = root.clientWidth
-  const headerHeight = Number.parseFloat(getComputedStyle(root).getPropertyValue('--topbar-h')) || 72
-  const gutter = Math.min(28, Math.max(12, viewportWidth * .018))
-  const bounds = Array.from(portalGrid.value.children, card => card.getBoundingClientRect())
-  const totalWidth = bounds.reduce((width, card) => width + card.width, 0)
-  const scale = Math.min(.66, (viewportWidth - 4 * gutter) / totalWidth)
-
-  entryOrigins.value = Object.fromEntries(cards.value.map(({ key }, index) => {
-    const { left, top, width, height } = bounds[index]
-    const rise = Math.max(1, top - headerHeight - gutter + height * (1 - scale) / 2)
-    const origin = { '--entry-top': `${-rise}px`, '--entry-scale': scale }
-
-    if (key !== 'task') {
-      const edgeCenter = gutter + width * scale / 2
-      const startX = key === 'ticket' ? edgeCenter : viewportWidth - edgeCenter
-      const radius = Math.max(1, Math.abs(left + width / 2 - startX))
-      origin['--entry-radius'] = `${radius}px`
-      origin['--entry-aspect'] = rise / radius
-    }
-
-    return [key, origin]
-  }))
-})
 </script>
 
 <style scoped>
@@ -246,8 +209,6 @@ onMounted(() => {
   gap: clamp(0.85rem, 2.5vw, 1.75rem);
   margin: -2rem clamp(0.75rem, 3vw, 2rem) 0;
 }
-
-.portal-card-orbit { display: grid; min-width: 0; }
 
 .portal-card {
   --ink: #1d47a4;
@@ -441,58 +402,6 @@ onMounted(() => {
 .dark .portal-card__action, .dark .portal-card__lock-status { color: var(--wash); }
 .dark .portal-card__art {
   background: radial-gradient(ellipse at 50% 105%, color-mix(in srgb, var(--accent) 50%, #172438), transparent 74%), #1b2b43;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .portal-hero__content {
-    animation: portal-content-enter 430ms var(--ease-smooth) backwards;
-  }
-
-  .portal-grid--entering .portal-card-orbit {
-    animation: portal-card-sweep 500ms cubic-bezier(.72, .06, .92, 1) backwards;
-  }
-
-  .portal-card-orbit--ticket {
-    --entry-angle: 180deg;
-    --entry-tilt: -10deg;
-  }
-
-  .portal-card-orbit--project {
-    --entry-angle: 0deg;
-    --entry-tilt: 10deg;
-  }
-
-  .portal-grid--entering .portal-card-orbit--task { animation-name: portal-card-drop; }
-}
-
-/* The outer cards trace mirrored quarter ellipses and arrive horizontally. */
-@keyframes portal-card-sweep {
-  from {
-    opacity: .55;
-    transform: translateY(var(--entry-top)) scaleY(var(--entry-aspect))
-      rotate(var(--entry-angle)) translateX(var(--entry-radius)) rotate(calc(0deg - var(--entry-angle)))
-      scaleY(calc(1 / var(--entry-aspect))) rotate(var(--entry-tilt)) scale(var(--entry-scale));
-  }
-
-  42% { opacity: 1; }
-
-  to {
-    opacity: 1;
-    transform: translateY(var(--entry-top)) scaleY(var(--entry-aspect))
-      rotate(90deg) translateX(var(--entry-radius)) rotate(-90deg)
-      scaleY(calc(1 / var(--entry-aspect))) rotate(0deg) scale(1);
-  }
-}
-
-@keyframes portal-card-drop {
-  from { opacity: .55; transform: translateY(var(--entry-top)) scale(var(--entry-scale)); }
-  42% { opacity: 1; }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes portal-content-enter {
-  from { opacity: 0; translate: 0 .55rem; }
-  to { opacity: 1; translate: 0 0; }
 }
 
 @media (max-width: 767px) {
