@@ -843,17 +843,17 @@ class TicketController extends Controller
         $this->lifecycle->closeExpired($confirmationScope, onlyUnworkedOrConfirmation: true);
 
         $tickets = $ticketsQuery
-            ->select(['id', 'ticket_no', 'title', 'description', 'status', 'updated_at', 'requester_id', 'agent_id', 'assigned_id'])
             ->with('assignedUsers:id')
             ->whereIn('status', $statusScope)
             ->latest('updated_at')
             ->limit(200)
             ->get()
-            ->map(fn (Ticket $ticket) => $this->transformTicketOnProgress($ticket, $origin, $actor))
+            ->map(fn (Ticket $ticket) => $this->transformTicketTableRow($ticket, $origin, $actor))
             ->values();
 
         return Inertia::render('Tickets/OnProgress', [
-            'tickets' => $tickets,
+            'items' => ['data' => $tickets],
+            ...$this->ticketTableOptions(),
         ]);
     }
 
@@ -873,14 +873,6 @@ class TicketController extends Controller
         if ($request->expectsJson() && $request->header('X-Report-Page') === 'items') {
             return response()->json(['items' => $tickets]);
         }
-
-        $statusOptions = collect($this->statuses())
-            ->map(fn (string $status) => [
-                'value' => $status,
-                'label' => WorkflowStatus::label($status),
-            ])
-            ->values()
-            ->all();
 
         $summary = $this->ticketReportSummary($filters, $actor);
         $collaborationTicket = null;
@@ -911,16 +903,26 @@ class TicketController extends Controller
                 'from' => $filters['from'],
                 'to' => $filters['to'],
             ],
-            'statusOptions' => $statusOptions,
+            ...$this->ticketTableOptions(),
+            'collaborationTicket' => $collaborationTicket,
+            'summary' => $summary,
+            'items' => $tickets,
+        ]);
+    }
+
+    private function ticketTableOptions(): array
+    {
+        return [
+            'statusOptions' => collect($this->statuses())->map(fn (string $status) => [
+                'value' => $status,
+                'label' => WorkflowStatus::label($status),
+            ])->values()->all(),
             'priorityOptions' => collect($this->priorities())->map(fn (string $priority) => [
                 'value' => $priority,
                 'label' => $this->reportValueLabel($priority),
             ])->all(),
             'minDeadline' => now()->toDateString(),
-            'collaborationTicket' => $collaborationTicket,
-            'summary' => $summary,
-            'items' => $tickets,
-        ]);
+        ];
     }
 
     public function downloadReport(Request $request)
@@ -1083,13 +1085,42 @@ class TicketController extends Controller
         return $query->orderByDesc('created_at')->orderByDesc('id');
     }
 
-    private function transformTicketReportRow(Ticket $ticket, string $origin, ?User $viewer): array
+    private function transformTicketTableRow(Ticket $ticket, string $origin, ?User $viewer): array
     {
         $status = WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW);
+        $deadline = $ticket->deadline();
+        $canEdit = $viewer && $ticket->canBeEditedBy($viewer);
+
+        return [
+            'id' => $ticket->id,
+            'ticket_no' => $ticket->ticket_no,
+            'title' => $ticket->title,
+            'status' => $status,
+            'status_label' => WorkflowStatus::label($status),
+            'priority' => $ticket->priority,
+            'due_display' => $this->formatDate($deadline?->copy(), 'd M Y H:i', config('app.timezone')),
+            'due_date' => $deadline?->toDateString(),
+            'editable' => [
+                'statuses' => $canEdit ? $this->allowedTicketStatuses($viewer, $ticket) : [],
+                'priority' => $canEdit && $status !== WorkflowStatus::DONE && $this->lifecycle->canEditPriority($ticket, $viewer),
+                'deadline' => $canEdit && $this->lifecycle->canEditDeadline($ticket, $viewer),
+            ],
+            'links' => [
+                'show' => $this->ticketReportDetailUrl($ticket, $origin),
+                'update' => $canEdit ? routeLocale('tickets.update', ['ticket' => $ticket->id], false) : null,
+                'delete' => $ticket->trashed() ? null : routeLocale('tickets.destroy', [
+                    'ticket' => $ticket->id,
+                ]),
+            ],
+        ];
+    }
+
+    private function transformTicketReportRow(Ticket $ticket, string $origin, ?User $viewer): array
+    {
+        $row = $this->transformTicketTableRow($ticket, $origin, $viewer);
         $tz = config('app.timezone');
         [, $completedAt] = SlaClock::dates($ticket, 'ticket');
         $sla = $ticket->sla;
-        $canEdit = $viewer && $ticket->canBeEditedBy($viewer);
 
         $requesterName = $this->userDisplayName($ticket->requester);
         $agentName = $this->userDisplayName($ticket->agent);
@@ -1113,26 +1144,14 @@ class TicketController extends Controller
             : [];
 
         return [
-            'id' => $ticket->id,
-            'ticket_no' => $ticket->ticket_no,
-            'title' => $ticket->title,
+            ...$row,
             'description' => $this->renderDescription($ticket),
-            'priority' => $ticket->priority,
             'priority_label' => ucfirst($ticket->priority ?? '—'),
-            'status' => $status,
-            'status_label' => WorkflowStatus::label($status),
-            'status_badge' => WorkflowStatus::badgeClass($status),
+            'status_badge' => WorkflowStatus::badgeClass($row['status']),
             'status_id' => $ticket->status_id,
-            'status_id_label' => WorkflowStatus::label($status),
+            'status_id_label' => $row['status_label'],
             'reason' => $ticket->reason,
             'letter_no' => $ticket->letter_no,
-            'due_display' => $this->formatDate($ticket->deadline(), 'd M Y H:i', $tz),
-            'due_date' => $ticket->deadline()?->toDateString(),
-            'editable' => [
-                'statuses' => $canEdit ? $this->allowedTicketStatuses($viewer, $ticket) : [],
-                'priority' => $canEdit && $status !== WorkflowStatus::DONE && $this->lifecycle->canEditPriority($ticket, $viewer),
-                'deadline' => $canEdit && $this->lifecycle->canEditDeadline($ticket, $viewer),
-            ],
             'completed_display' => $this->formatDate($completedAt, 'd M Y H:i', $tz),
             'worked_on_display' => $this->workedOnDisplay($ticket, $tz),
             'feedback_rating' => $ticket->feedback_rating !== null ? (int) $ticket->feedback_rating : null,
@@ -1148,13 +1167,6 @@ class TicketController extends Controller
             'assignee' => $assigneeName ? ['name' => $assigneeName] : null,
             'assigned_users' => $assignedUsers,
             'attachments' => $attachments,
-            'links' => [
-                'show' => $this->ticketReportDetailUrl($ticket, $origin),
-                'update' => $canEdit ? routeLocale('tickets.update', ['ticket' => $ticket->id], false) : null,
-                'delete' => $ticket->trashed() ? null : routeLocale('tickets.destroy', [
-                    'ticket' => $ticket->id,
-                ]),
-            ],
         ];
     }
 
@@ -1402,49 +1414,6 @@ class TicketController extends Controller
                 'delete' => route('tickets.destroy', ['locale' => app()->getLocale(),
                     'ticket' => $ticket->id]),
             ],
-        ];
-    }
-
-    private function transformTicketOnProgress(Ticket $ticket, string $origin, ?User $actor): array
-    {
-        $status = WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW);
-        $statusLabel = WorkflowStatus::label($status);
-        $normalizedOrigin = $this->normalizeInternalUrl($origin);
-
-        $allowedStatuses = $actor ? $this->allowedTicketStatuses($actor, $ticket) : [];
-        $statusActions = collect([
-            WorkflowStatus::IN_PROGRESS,
-            WorkflowStatus::CONFIRMATION,
-            WorkflowStatus::REVISION,
-            WorkflowStatus::DONE,
-            WorkflowStatus::NEW,
-        ])->intersect($allowedStatuses)
-            ->map(fn (string $candidate) => [
-                'value' => $candidate,
-                'label' => WorkflowStatus::label($candidate),
-                'url' => route('tickets.status.change', [
-                    'locale' => app()->getLocale(),
-                    'ticket' => $ticket->id,
-                    'status' => $candidate,
-                ]),
-            ])
-            ->values()
-            ->all();
-
-        return [
-            'id' => $ticket->id,
-            'title' => $ticket->title,
-            'description' => strip_tags((string) $ticket->description),
-            'status' => $status,
-            'status_label' => $statusLabel,
-            'updated_diff' => $ticket->updated_at?->diffForHumans(),
-            'links' => [
-                'show' => $this->ticketReportDetailUrl($ticket),
-                'edit' => $actor && $ticket->canBeEditedBy($actor)
-                    ? routeLocale('tickets.edit', ['ticket' => $ticket->id, 'from' => $normalizedOrigin])
-                    : null,
-            ],
-            'status_actions' => $statusActions,
         ];
     }
 

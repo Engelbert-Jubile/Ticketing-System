@@ -1,7 +1,20 @@
 <template>
   <div class="work-item-report mx-auto max-w-7xl space-y-5 px-4 py-6">
     <Head :title="heading" />
-    <MenuPageHeader :workspace="kind" :icon="archived ? 'delete_outline' : 'bar_chart'" :title="heading">
+    <MenuPageHeader v-if="inProgress" icon="pending_actions" :title="heading"
+      :description="$t('Daftar ticket yang sedang diproses.')">
+      <div class="flex flex-wrap items-center gap-2">
+        <Link :href="resolveRoute('tickets.report')" class="menu-page-action">
+          <span class="material-icons !text-base" aria-hidden="true">list</span>
+          {{ $t('Semua Ticket') }}
+        </Link>
+        <button type="button" class="menu-page-action disabled:opacity-60" :disabled="refreshing" @click="refresh">
+          <span class="material-icons !text-base" aria-hidden="true">{{ refreshing ? 'hourglass_top' : 'refresh' }}</span>
+          {{ $t('Segarkan') }}
+        </button>
+      </div>
+    </MenuPageHeader>
+    <MenuPageHeader v-else :workspace="kind" :icon="archived ? 'delete_outline' : 'bar_chart'" :title="heading">
       <div class="flex flex-wrap items-center gap-2">
         <button v-if="kind === 'ticket'" type="button" class="menu-page-action" aria-controls="ticket-collaboration"
           :aria-expanded="collaboration?.isOpen ?? false" @click="collaboration?.toggleDrawer($event)">
@@ -19,7 +32,7 @@
         </a>
       </div>
     </MenuPageHeader>
-    <form class="grid gap-3 rounded-2xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end" @submit.prevent="apply">
+    <form v-if="!inProgress" class="grid gap-3 rounded-2xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end" @submit.prevent="apply">
       <label class="min-w-0 text-sm">{{ $t('Kata Kunci') }}
         <input v-model="form.q" type="search" class="mt-1 w-full rounded-lg border-slate-300 bg-transparent text-sm dark:border-slate-600" />
       </label>
@@ -37,7 +50,7 @@
       </label>
       <button type="submit" class="btn-filter-apply">{{ $t('Terapkan') }}</button>
     </form>
-    <dl class="grid grid-cols-3 gap-3">
+    <dl v-if="!inProgress" class="grid grid-cols-3 gap-3">
       <div v-for="metric in metrics" :key="metric.key" class="rounded-xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
         <dt class="text-sm text-slate-500 dark:text-slate-400">{{ metric.label }}</dt>
         <dd class="text-xl font-bold">{{ summary[metric.key] ?? 0 }}</dd>
@@ -46,7 +59,7 @@
     <OrganizationReport v-if="summary.organization" :data="summary.organization" show-status />
     <div id="work-item-report-list" class="scroll-mt-[calc(var(--topbar-h,72px)+1rem)] rounded-2xl border bg-white dark:border-slate-700 dark:bg-slate-900">
       <div ref="tableScroll" class="max-h-[min(55dvh,36rem)] overflow-auto rounded-t-2xl"
-        tabindex="0" role="region" :aria-label="heading">
+        tabindex="0" role="region" :aria-label="heading" :aria-busy="refreshing || undefined">
         <table class="w-full text-left text-sm">
           <thead class="sticky top-0 z-10 bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <tr>
@@ -55,12 +68,12 @@
               <th scope="col" class="px-4 py-3">Status</th>
               <th v-if="kind !== 'project'" scope="col" class="px-4 py-3">{{ $t('Prioritas') }}</th>
               <th scope="col" class="px-4 py-3">{{ $t('Deadline') }}</th>
-              <template v-if="kind === 'ticket'">
+              <template v-if="kind === 'ticket' && !inProgress">
                 <th scope="col" class="px-4 py-3">{{ $t('Selesai') }}</th>
                 <th scope="col" class="px-4 py-3">SLA</th>
               </template>
-              <th v-else scope="col" class="px-4 py-3">{{ $t('Dibuat') }}</th>
-              <th v-if="kind === 'ticket'" scope="col" class="px-4 py-3">{{ $t('Penilaian') }}</th>
+              <th v-else-if="kind !== 'ticket'" scope="col" class="px-4 py-3">{{ $t('Dibuat') }}</th>
+              <th v-if="kind === 'ticket' && !inProgress" scope="col" class="px-4 py-3">{{ $t('Penilaian') }}</th>
               <th v-if="!archived" scope="col" class="px-4 py-3">{{ $t('Aksi') }}</th>
             </tr>
           </thead>
@@ -101,7 +114,7 @@
                 </button>
                 <template v-else>{{ item.due_display || '—' }}</template>
               </td>
-              <template v-if="kind === 'ticket'">
+              <template v-if="kind === 'ticket' && !inProgress">
                 <td class="whitespace-nowrap px-4 py-3">{{ item.completed_display || '—' }}</td>
                 <td class="whitespace-nowrap px-4 py-3">
                   <span v-if="item.sla_label" class="status-pill status-pill--sm" data-variant="sla"
@@ -109,8 +122,8 @@
                   <span v-else>—</span>
                 </td>
               </template>
-              <td v-else class="whitespace-nowrap px-4 py-3">{{ item.created_display || '—' }}</td>
-              <td v-if="kind === 'ticket'" class="whitespace-nowrap px-4 py-3">
+              <td v-else-if="kind !== 'ticket'" class="whitespace-nowrap px-4 py-3">{{ item.created_display || '—' }}</td>
+              <td v-if="kind === 'ticket' && !inProgress" class="whitespace-nowrap px-4 py-3">
                 <Link v-if="item.feedback_rating != null" :href="item.links.show + '#ticket-review'"
                   :aria-label="$t(':count dari 5 bintang', { count: item.feedback_rating })"
                   class="inline-flex items-center font-medium text-indigo-700 hover:underline dark:text-indigo-300">
@@ -145,16 +158,19 @@
               </td>
             </tr>
             <tr v-if="!items.data.length">
-              <td :colspan="kind === 'ticket' ? (archived ? 8 : 9) : kind === 'task' ? 7 : 6" class="p-6 text-center text-slate-500 dark:text-slate-300">
-                {{ $t(hasFilters ? 'No records match these filters. Try another keyword or clear the filters.' : archived ? 'No archived records. Return to the active report to see available items.' : 'No work items yet. Open the workspace to create or review your work.') }}
-                <button v-if="hasFilters" type="button" class="ml-2 font-semibold text-indigo-700 dark:text-indigo-300" @click="resetFilters">{{ $t('Clear filters') }}</button>
-                <Link v-else :href="archived ? reportLinks?.toggleArchive : resolveRoute(kind + 's.create')" class="ml-2 font-semibold text-indigo-700 dark:text-indigo-300">{{ $t(archived ? 'Active report' : 'Create work item') }}</Link>
+              <td :colspan="inProgress ? 6 : kind === 'ticket' ? (archived ? 8 : 9) : kind === 'task' ? 7 : 6" class="p-6 text-center text-slate-500 dark:text-slate-300">
+                <template v-if="inProgress">{{ $t('Tidak ada ticket yang sedang diproses.') }}</template>
+                <template v-else>
+                  {{ $t(hasFilters ? 'No records match these filters. Try another keyword or clear the filters.' : archived ? 'No archived records. Return to the active report to see available items.' : 'No work items yet. Open the workspace to create or review your work.') }}
+                  <button v-if="hasFilters" type="button" class="ml-2 font-semibold text-indigo-700 dark:text-indigo-300" @click="resetFilters">{{ $t('Clear filters') }}</button>
+                  <Link v-else :href="archived ? reportLinks?.toggleArchive : resolveRoute(kind + 's.create')" class="ml-2 font-semibold text-indigo-700 dark:text-indigo-300">{{ $t(archived ? 'Active report' : 'Create work item') }}</Link>
+                </template>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <ReportPagination :pagination="items" :label="heading" target="work-item-report-list" />
+      <ReportPagination v-if="!inProgress" :pagination="items" :label="heading" target="work-item-report-list" />
     </div>
 
     <template v-if="kind === 'ticket'">
@@ -228,8 +244,9 @@ defineOptions({ layout: AppLayout })
 const props = defineProps({
   kind: { type: String, required: true },
   items: { type: Object, required: true },
-  summary: { type: Object, required: true },
+  summary: { type: Object, default: () => ({}) },
   statusOptions: { type: Array, required: true },
+  inProgress: Boolean,
   filters: { type: Object, default: () => ({}) },
   archived: { type: Boolean, default: false },
   reportLinks: { type: Object, default: null },
@@ -238,7 +255,10 @@ const props = defineProps({
   collaborationTicket: Object,
 })
 const { t } = useI18n()
-const heading = computed(() => t(props.archived ? 'Tiket Dihapus' : { ticket: 'Laporan Tiket', task: 'Laporan Task', project: 'Laporan Project' }[props.kind]))
+const heading = computed(() => {
+  if (props.inProgress) return t('Tickets - In Progress')
+  return t(props.archived ? 'Tiket Dihapus' : { ticket: 'Laporan Tiket', task: 'Laporan Task', project: 'Laporan Project' }[props.kind])
+})
 const metrics = computed(() => [
   { key: 'total', label: t('Total Data') },
   { key: 'in_progress', label: t('In Progress') },
@@ -249,6 +269,7 @@ const form = reactive({ q: '', status: '', from: '', to: '', ...props.filters })
 const hasFilters = computed(() => ['q', 'status', 'from', 'to'].some(key => props.filters[key]))
 const report = computed(() => props.kind + 's.report')
 const downloadUrl = computed(() => props.reportLinks?.download ?? resolveRoute(report.value + '.download', props.filters))
+const refreshing = ref(false)
 const tableScroll = ref(null)
 watch(() => props.items.current_page, () => tableScroll.value?.scrollTo({ top: 0 }), { flush: 'post' })
 const updateDialog = ref(null)
@@ -280,6 +301,14 @@ function selectDiscussion(id) {
 function openDiscussion(item, event) {
   chosenDiscussion.value = item
   collaboration.value?.openDrawer(event)
+}
+
+function refresh() {
+  refreshing.value = true
+  router.reload({
+    only: ['items'],
+    onFinish: () => { refreshing.value = false },
+  })
 }
 
 function apply() {
