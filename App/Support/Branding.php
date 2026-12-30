@@ -15,7 +15,9 @@ final class Branding
 
     public const LOGO = 'branding/tickme-horizontal.png';
 
-    private const PRINT_LOGO_FALLBACK = 'branding/tickme-horizontal.jpg';
+    public const LOGO_JPEG = 'branding/tickme-horizontal.jpg';
+
+    public const EMAIL_LOGO_CID = 'tickme-logo@branding';
 
     public const STACKED_LOGO = 'branding/tickme-stacked.png';
 
@@ -82,7 +84,7 @@ final class Branding
     public static function printLogoDataUri(string $pngPath = self::LOGO): string
     {
         $supportsPng = function_exists('imagecreatefrompng');
-        $path = $supportsPng ? $pngPath : self::PRINT_LOGO_FALLBACK;
+        $path = $supportsPng ? $pngPath : self::LOGO_JPEG;
         $mime = $supportsPng ? 'image/png' : 'image/jpeg';
 
         return 'data:'.$mime.';base64,'.base64_encode(file_get_contents(public_path($path)));

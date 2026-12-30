@@ -9,10 +9,12 @@ use App\Livewire\Auth\Login;
 use App\Livewire\Auth\RegisterUser;
 use App\Models\SettingsAuditLog;
 use App\Services\PortalAudit;
+use App\Support\Branding;
 use App\Support\SessionExpiry;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;         // Komponen Login kita
@@ -20,6 +22,8 @@ use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\View\Compilers\BladeCompiler;
 use Illuminate\View\DynamicComponent;
 use Livewire\Livewire;  // Komponen RegisterUser kita
+use Symfony\Component\Mime\Part\DataPart;
+use Symfony\Component\Mime\Part\File;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -100,6 +104,17 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         URL::forceHttps(strtolower((string) parse_url(config('app.url'), PHP_URL_SCHEME)) === 'https');
+
+        Event::listen(MessageSending::class, static function (MessageSending $event): void {
+            $logo = public_path(Branding::LOGO_JPEG);
+            if (str_contains((string) $event->message->getHtmlBody(), 'src="cid:'.Branding::EMAIL_LOGO_CID.'"') && is_readable($logo)) {
+                $event->message->addPart(
+                    (new DataPart(new File($logo), 'tickme-logo.jpg', 'image/jpeg'))
+                        ->setContentId(Branding::EMAIL_LOGO_CID)
+                        ->asInline()
+                );
+            }
+        });
 
         SettingsAuditLog::creating(fn (SettingsAuditLog $log) => app(PortalAudit::class)->enrich($log));
         foreach (['created', 'updated', 'deleted'] as $eventName) {
