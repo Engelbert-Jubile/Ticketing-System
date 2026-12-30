@@ -293,6 +293,15 @@ class Ticket extends Model
             ->orWhere('legacy_ticket_no', $number));
     }
 
+    public function scopeForProgressList(Builder $query): Builder
+    {
+        return $query->where(function (Builder $tickets): void {
+            foreach ([WorkflowStatus::NEW, WorkflowStatus::IN_PROGRESS, WorkflowStatus::CONFIRMATION, WorkflowStatus::REVISION] as $status) {
+                $tickets->orWhere(fn (Builder $rows) => WorkflowStatus::filterStatus($rows, $status));
+            }
+        });
+    }
+
     public function scopeSearchReport(Builder $query, string $keyword): Builder
     {
         if ($keyword === '') {
@@ -375,6 +384,12 @@ class Ticket extends Model
         }
 
         $status = WorkflowStatus::normalize($status);
+
+        if (in_array($status, [WorkflowStatus::ON_HOLD, WorkflowStatus::CANCELLED], true)
+            && in_array($this->status, [WorkflowStatus::IN_PROGRESS, WorkflowStatus::CONFIRMATION, WorkflowStatus::REVISION], true)
+            && $this->isRequester($user)) {
+            return false;
+        }
 
         if ($this->userHasStatusOverride($user)) {
             return true;

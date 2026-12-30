@@ -251,7 +251,7 @@ class TicketController extends Controller
         return [
             'default' => __('Initial status').' · '.WorkflowStatus::label(app(\App\Services\WorkItemDefaults::class)->status('ticket')),
             'agent' => __('Status In Progress dan Confirmation hanya dapat diubah oleh agent atau assigned user.'),
-            'requester' => __('Status Revision, Done, Cancelled, dan On Hold hanya dapat diubah oleh Requester.'),
+            'requester' => __('Requester dapat memilih Revision atau Done pada tahap Confirmation. Setelah pekerjaan dimulai, buat tiket baru untuk permintaan baru.'),
             'admin' => __('Hanya Super Admin yang dapat mengubah seluruh status di luar aturan di atas.'),
         ];
     }
@@ -829,22 +829,15 @@ class TicketController extends Controller
 
     public function onProgress(Request $request): Response
     {
-        $statusScope = array_unique(array_merge(
-            WorkflowStatus::equivalents(WorkflowStatus::IN_PROGRESS),
-            WorkflowStatus::equivalents(WorkflowStatus::CONFIRMATION)
-        ));
-
         $origin = $this->pageOrigin($request, 'tickets.on-progress');
         $actor = $request->user();
 
         /** @var Builder $ticketsQuery */
-        $ticketsQuery = UnitVisibility::scopeTickets(Ticket::query(), $actor);
-        $confirmationScope = WorkflowStatus::filterStatus(clone $ticketsQuery, WorkflowStatus::CONFIRMATION);
-        $this->lifecycle->closeExpired($confirmationScope, onlyUnworkedOrConfirmation: true);
+        $ticketsQuery = UnitVisibility::scopeTickets(Ticket::forProgressList(), $actor);
+        $this->lifecycle->closeExpired($ticketsQuery, onlyUnworkedOrConfirmation: true);
 
         $tickets = $ticketsQuery
             ->with('assignedUsers:id')
-            ->whereIn('status', $statusScope)
             ->latest('updated_at')
             ->limit(200)
             ->get()

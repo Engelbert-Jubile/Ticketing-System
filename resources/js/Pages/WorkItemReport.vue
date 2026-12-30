@@ -2,7 +2,7 @@
   <div class="work-item-report mx-auto max-w-7xl space-y-5 px-4 py-6">
     <Head :title="heading" />
     <MenuPageHeader v-if="inProgress" icon="pending_actions" :title="heading"
-      :description="$t('Daftar ticket yang sedang diproses.')">
+      :description="$t('Tiket baru dan tiket yang sedang ditangani.')">
       <div class="flex flex-wrap items-center gap-2">
         <Link :href="resolveRoute('tickets.report')" class="menu-page-action">
           <span class="material-icons !text-base" aria-hidden="true">list</span>
@@ -159,7 +159,7 @@
             </tr>
             <tr v-if="!items.data.length">
               <td :colspan="inProgress ? 6 : kind === 'ticket' ? (archived ? 8 : 9) : kind === 'task' ? 7 : 6" class="p-6 text-center text-slate-500 dark:text-slate-300">
-                <template v-if="inProgress">{{ $t('Tidak ada ticket yang sedang diproses.') }}</template>
+                <template v-if="inProgress">{{ $t('Belum ada tiket baru atau tiket yang sedang ditangani.') }}</template>
                 <template v-else>
                   {{ $t(hasFilters ? 'No records match these filters. Try another keyword or clear the filters.' : archived ? 'No archived records. Return to the active report to see available items.' : 'No work items yet. Open the workspace to create or review your work.') }}
                   <button v-if="hasFilters" type="button" class="ml-2 font-semibold text-indigo-700 dark:text-indigo-300" @click="resetFilters">{{ $t('Clear filters') }}</button>
@@ -306,7 +306,7 @@ function openDiscussion(item, event) {
 function refresh() {
   refreshing.value = true
   router.reload({
-    only: ['items'],
+    only: ['items', 'sidebarMetrics'],
     onFinish: () => { refreshing.value = false },
   })
 }

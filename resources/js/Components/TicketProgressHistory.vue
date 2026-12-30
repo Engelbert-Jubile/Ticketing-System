@@ -93,7 +93,7 @@ const entries = computed(() => {
     iconClass: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-200',
   }))
   return [...statuses, ...deadlines, ...priorities]
-    .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || b.id - a.id)
+    .sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0) || a.id - b.id)
 })
 </script>
 

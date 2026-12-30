@@ -104,7 +104,7 @@ class HandleInertiaRequests extends Middleware
                 'unread_count' => 0,
                 'items' => [],
             ],
-            'sidebarMetrics' => $user ? $this->resolveSidebarMetrics($request, $user) : null,
+            'sidebarMetrics' => fn () => $user ? $this->resolveSidebarMetrics($request, $user) : null,
             'requiredTicketReviews' => fn () => $user && ! in_array('ticket', $workspaceAccess->restricted($user), true)
                 ? app(TicketLifecycle::class)->requiredReviews($user) : [],
             'ticketReviewTags' => $user ? TicketFeedback::QUICK_TAGS : [],
@@ -162,12 +162,7 @@ class HandleInertiaRequests extends Middleware
     private function countTicketsInProgress(Request $request): int
     {
         try {
-            $query = Ticket::query();
-            $query = UnitVisibility::scopeTickets($query, $request->user());
-
-            return $query
-                ->whereIn('status', $this->inProgressStatusScope())
-                ->count();
+            return UnitVisibility::scopeTickets(Ticket::forProgressList(), $request->user())->count();
         } catch (\Throwable $e) {
             return 0;
         }

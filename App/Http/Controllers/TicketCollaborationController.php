@@ -237,7 +237,7 @@ class TicketCollaborationController extends Controller
         $feedback = TicketFeedback::where('ticket_id', $ticket->id)->first();
 
         return [
-            'feedback' => $feedback?->forViewer($viewer),
+            'feedback' => $feedback?->forViewer($viewer, isReceiver: $ticket->isAgent($viewer)),
             'can_feedback' => $feedback === null && $ticket->canBeRatedBy($viewer),
         ];
     }

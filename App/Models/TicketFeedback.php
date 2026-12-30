@@ -29,10 +29,11 @@ class TicketFeedback extends Model
         return $this->belongsTo(User::class, 'user_id')->withTrashed();
     }
 
-    public function forViewer(?User $viewer): array
+    public function forViewer(?User $viewer, bool $isReceiver = false): array
     {
         $isSuperAdmin = RoleHelpers::userIsSuperAdmin($viewer);
-        $canReadDetails = $isSuperAdmin || ($viewer && (int) $this->user_id === (int) $viewer->id);
+        $canReadDetails = $isSuperAdmin || ($viewer && ((int) $this->user_id === (int) $viewer->id
+            || ($isReceiver && ! $this->hide_name)));
 
         return [
             'rating' => $this->rating,
