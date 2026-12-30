@@ -136,6 +136,7 @@ resources/js/Components/*
 !resources/js/Components/ProjectActionFields.vue
 !resources/js/composables/
 !resources/js/composables/useFormDraft.js
+!resources/js/composables/useTicketUpdates.js
 !resources/js/utils/
 resources/js/utils/*
 !resources/js/utils/workflowStatus.js

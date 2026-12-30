@@ -232,6 +232,7 @@ Route::middleware($emailVerificationEnabled
         Route::get('/', [TicketController::class, 'index'])->name('index');
         Route::post('/', [TicketController::class, 'store'])->name('store');
         Route::get('/in-progress', [TicketController::class, 'onProgress'])->name('on-progress');
+        Route::get('/updates', [TicketController::class, 'updates'])->name('updates');
         Route::get('/report', [TicketController::class, 'report'])->name('report');
         Route::get('/report/download', [TicketController::class, 'downloadReport'])->name('report.download');
         Route::get('/report/deleted-tickets', [TicketController::class, 'report'])->name('report.deleted');

@@ -1550,6 +1550,79 @@ test('ticket notifications record creation, confirmation and completion for the 
         ->and($outsider->notifications()->count())->toBe(0);
 });
 
+test('ticket live updates follow creation and same-second status changes for participants only', function () {
+    (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
+    (require database_path('migrations/2026_11_30_000001_add_ticket_deadline_and_confirmation_history.php'))->up();
+    (require database_path('migrations/2026_12_25_000001_expand_ticket_update_history.php'))->up();
+    Schema::table('tickets', fn ($table) => $table->string('letter_no')->nullable());
+    config(['cache.ticket_updates_store' => 'array']);
+    Notification::fake();
+    \Illuminate\Support\Facades\Storage::fake('public')->put('tmp/live-evidence.txt', 'Confirmation evidence');
+    $this->freezeTime();
+
+    $requester = workflowUserWithRole('user');
+    $receiver = workflowUserWithRole('user');
+    $outsider = workflowUserWithRole('user');
+    $locale = ['locale' => 'en'];
+    $updates = route('tickets.updates', $locale);
+    $progress = route('tickets.on-progress', $locale);
+    $pollHeaders = ['X-Background-Poll' => '1'];
+    $listHeaders = workflowInertiaHeaders() + $pollHeaders + [
+        'X-Inertia-Partial-Component' => 'Tickets/OnProgress',
+        'X-Inertia-Partial-Data' => 'items,sidebarMetrics',
+    ];
+    $version = fn (User $user) => $this->actingAs($user)->getJson($updates, $pollHeaders)->assertOk()->json('version');
+
+    $this->getJson($updates, $pollHeaders)->assertUnauthorized();
+    $receiverBefore = $version($receiver);
+    $outsiderBefore = $version($outsider);
+    $this->actingAs($receiver)->get($updates, ['Accept' => 'text/event-stream'])
+        ->assertOk()
+        ->assertHeader('Content-Type', 'text/event-stream; charset=utf-8')
+        ->assertHeader('X-Accel-Buffering', 'no');
+    $events = app(\App\Services\TicketUpdates::class);
+    $receiverStream = $events->events($receiver);
+    expect($receiverStream->current()->data)->toBe($receiverBefore);
+
+    $this->actingAs($requester)->post(route('tickets.store', $locale), [
+        'title' => 'Live update ticket',
+        'priority' => 'high',
+        'assigned_user_ids' => [$receiver->id],
+        'submission_token' => (string) \Illuminate\Support\Str::uuid(),
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $ticket = Ticket::where('title', 'Live update ticket')->sole();
+    $receiverStream->next();
+    expect($receiverStream->current()->data)->toBe($version($receiver))->not->toBe($receiverBefore);
+    $this->get($progress, $listHeaders)->assertOk()
+        ->assertJsonPath('props.items.data.0.status', WorkflowStatus::NEW)
+        ->assertJsonPath('props.sidebarMetrics.tickets_in_progress_count', 1);
+    $previous = $version($requester);
+    $requesterStream = $events->events($requester);
+    expect($requesterStream->current()->data)->toBe($previous);
+    $upload = \App\Models\TmpUpload::create([
+        'id' => (string) \Illuminate\Support\Str::uuid(),
+        'original_name' => 'live-evidence.txt',
+        'path' => 'tmp/live-evidence.txt',
+        'uploaded_by' => $receiver->id,
+    ]);
+
+    foreach ([WorkflowStatus::IN_PROGRESS => [], WorkflowStatus::CONFIRMATION => ['evidence' => [$upload->id]]] as $status => $data) {
+        $url = route('tickets.status.change', $locale + ['ticket' => $ticket->id, 'status' => $status]);
+        $this->actingAs($receiver)->patch($url, $data)->assertSessionHasNoErrors()->assertRedirect();
+        $requesterStream->next();
+        $current = $version($requester);
+        expect($requesterStream->current()->data)->toBe($current)->not->toBe($previous);
+        $this->get($progress, $listHeaders)->assertOk()
+            ->assertJsonPath('props.items.data.0.id', $ticket->id)
+            ->assertJsonPath('props.items.data.0.status', $status);
+        $previous = $current;
+    }
+
+    expect($version($outsider))->toBe($outsiderBefore);
+    $this->get($progress, $listHeaders)->assertOk()->assertJsonCount(0, 'props.items.data');
+});
+
 test('task edits notify a new status without repeating it for unrelated edits', function () {
     $owner = workflowUserWithRole('user');
     $task = Task::create([

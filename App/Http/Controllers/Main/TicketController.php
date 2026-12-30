@@ -797,6 +797,30 @@ class TicketController extends Controller
         return redirect()->to($backTo)->with('success', 'Ticket status updated to '.$label.'.');
     }
 
+    public function updates(Request $request, \App\Services\TicketUpdates $updates): \Symfony\Component\HttpFoundation\Response
+    {
+        $viewer = $request->user();
+
+        if (\App\Support\BackgroundPoll::isTicketStream($request)) {
+            // A single-worker development server must stay free to handle writes.
+            if (PHP_SAPI === 'cli-server' && (PHP_OS_FAMILY === 'Windows' || (int) getenv('PHP_CLI_SERVER_WORKERS') < 2)) {
+                return response()->noContent();
+            }
+
+            $response = response()->eventStream(
+                fn () => $updates->events($viewer),
+                endStreamWith: new \Illuminate\Http\StreamedEvent('reconnect', 'ok'),
+            );
+            $response->headers->set('Cache-Control', 'private, no-store, no-transform');
+
+            return $response;
+        }
+
+        return response()->json([
+            'version' => $updates->version($viewer),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function onProgress(Request $request): Response
     {
         $origin = $this->pageOrigin($request, 'tickets.on-progress');

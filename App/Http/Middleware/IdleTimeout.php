@@ -2,9 +2,10 @@
 
 namespace App\Http\Middleware;
 
-use Closure;
 use App\Services\SettingsService;
+use App\Support\BackgroundPoll;
 use App\Support\SessionExpiry;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -41,14 +42,18 @@ class IdleTimeout
             $request->session()->put('session_started_at', $now);
         }
 
-        $backgroundPoll = $request->routeIs('notifications.index', 'tickets.collaboration', 'settings.audit')
-            && $request->header('X-Background-Poll') === '1';
+        $backgroundPoll = BackgroundPoll::matches($request);
         if ($lastActivity === null || ! $backgroundPoll) {
             $request->session()->put('last_activity', $now);
             SessionExpiry::refresh($request);
         }
 
-        return $next($request);
+        $response = $next($request);
+        if ($backgroundPoll && $request->routeIs('tickets.*') && $response->isSuccessful()) {
+            $request->session()->reflash();
+        }
+
+        return $response;
     }
 
     private function resolveLocale(Request $request): string

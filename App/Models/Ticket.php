@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\TicketUpdates;
+
 use App\Domains\Project\Models\Status;
 use App\Support\RoleHelpers;
 use App\Support\SlaClock;
@@ -151,7 +153,9 @@ class Ticket extends Model
 
         static::saved(function (Ticket $ticket) {
             TicketStatusSync::handleTicketSaved($ticket);
+            TicketUpdates::afterCommit($ticket);
         });
+        static::deleted(fn (Ticket $ticket) => TicketUpdates::afterCommit($ticket));
     }
 
     public static function nextTicketNo(): string

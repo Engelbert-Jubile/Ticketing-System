@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AppSetting;
 use App\Models\SettingsAuditLog;
 use App\Models\User;
+use App\Support\BackgroundPoll;
 use App\Support\UserUnitOptions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -81,9 +82,7 @@ class PortalAudit
         $actor = $request->attributes->get('portal_audit_actor') ?? $request->user();
         $route = $request->route();
         $name = $route?->getName() ?? $route?->getActionName() ?? 'unmatched';
-        $isPoll = $request->header('X-Background-Poll') === '1'
-            && $status < 400
-            && $request->routeIs('notifications.index', 'tickets.collaboration', 'settings.audit');
+        $isPoll = $status < 400 && BackgroundPoll::matches($request);
         if ($isPoll || (! $actor && $status < 400 && ! $request->routeIs('login*', 'register*', 'password.*') && ! $request->is('livewire/update'))) {
             return;
         }

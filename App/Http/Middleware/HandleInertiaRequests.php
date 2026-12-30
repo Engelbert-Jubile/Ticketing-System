@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\BackgroundPoll;
+
 use App\Domains\Project\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
@@ -103,6 +105,8 @@ class HandleInertiaRequests extends Middleware
                 'items' => [],
             ],
             'sidebarMetrics' => fn () => $user ? $this->resolveSidebarMetrics($request, $user) : null,
+            'ticketUpdatesUrl' => fn () => $user && $request->routeIs(...BackgroundPoll::TICKET_PAGES)
+                ? routeLocale('tickets.updates', absolute: false) : null,
             'requiredTicketReviews' => fn () => $user && ! in_array('ticket', $workspaceAccess->restricted($user), true)
                 ? app(TicketLifecycle::class)->requiredReviews($user) : [],
             'ticketReviewTags' => $user ? TicketFeedback::QUICK_TAGS : [],

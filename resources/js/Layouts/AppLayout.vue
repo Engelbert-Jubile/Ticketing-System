@@ -137,10 +137,12 @@ import LegacyTopbar from '../Components/LegacyTopbar.vue'
 import RequiredTicketReview from '../Components/RequiredTicketReview.vue'
 import FlashNotifications from '../Components/FlashNotifications.vue'
 import resolveRoute from '../utils/resolveRoute'
+import { useTicketUpdates } from '../composables/useTicketUpdates'
 import { useI18n } from '../i18n'
 import { applyThemePreferences, cacheThemePreferences, normalizeThemePreferences, prefersReducedMotion, startThemeWipe } from '../utils/appearance'
 
 const page = usePage()
+useTicketUpdates(computed(() => page.props.ticketUpdatesUrl))
 const { t, setLocale } = useI18n()
 setLocale(page.props.locale || 'en')
 
