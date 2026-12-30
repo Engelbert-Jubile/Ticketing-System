@@ -1504,7 +1504,7 @@ test('the same ticket email follows each recipient language', function () {
     $logoCid = \App\Support\Branding::EMAIL_LOGO_CID;
     expect($englishMail->getHtmlBody())->toContain('src="cid:'.$logoCid.'"', 'width="240"', 'height="63"')
         ->not->toContain('/branding/tickme-horizontal');
-    expect($englishMail->getBody()->toString())->toContain('multipart/related', 'Content-Type: image/jpeg', 'Content-ID: <'.$logoCid.'>', 'Content-Disposition: inline');
+    expect($englishMail->getBody()->toString())->toContain('multipart/related', 'Content-Type: image/png', 'Content-ID: <'.$logoCid.'>', 'Content-Disposition: inline');
     expect($englishMail->getSubject())->toBe('New Ticket: Periksa perangkat')
         ->and($englishMail->getTextBody())->toContain('Priority: High', 'Aug 2027', 'View Ticket', '/en/tickets/')
         ->and($indonesianMail->getSubject())->toBe('Tiket Baru: Periksa perangkat')

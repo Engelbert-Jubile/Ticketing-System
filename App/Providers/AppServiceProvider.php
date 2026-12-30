@@ -106,10 +106,10 @@ class AppServiceProvider extends ServiceProvider
         URL::forceHttps(strtolower((string) parse_url(config('app.url'), PHP_URL_SCHEME)) === 'https');
 
         Event::listen(MessageSending::class, static function (MessageSending $event): void {
-            $logo = public_path(Branding::LOGO_JPEG);
+            $logo = public_path(Branding::LOGO);
             if (str_contains((string) $event->message->getHtmlBody(), 'src="cid:'.Branding::EMAIL_LOGO_CID.'"') && is_readable($logo)) {
                 $event->message->addPart(
-                    (new DataPart(new File($logo), 'tickme-logo.jpg', 'image/jpeg'))
+                    (new DataPart(new File($logo), 'tickme-logo.png', 'image/png'))
                         ->setContentId(Branding::EMAIL_LOGO_CID)
                         ->asInline()
                 );
