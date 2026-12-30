@@ -84,10 +84,17 @@ class TicketLifecycle
 
     public function canEditDeadline(Ticket $ticket, User $actor): bool
     {
-        return ($ticket->isRequester($actor) || $ticket->isAgent($actor))
-            && ! in_array($ticket->status, [WorkflowStatus::DONE, WorkflowStatus::CANCELLED], true)
-            && $ticket->created_at && now()->lte($ticket->created_at->copy()->addHours(48))
-            && (! $ticket->deadline() || now()->lt($ticket->deadline()));
+        if (in_array($ticket->status, [WorkflowStatus::DONE, WorkflowStatus::CANCELLED], true)
+            || (! $ticket->isRequester($actor) && ! $ticket->isAgent($actor))) {
+            return false;
+        }
+
+        $now = now();
+        $deadline = $ticket->deadline();
+
+        return $ticket->status === WorkflowStatus::IN_PROGRESS
+            || ($ticket->created_at && $now->lte($ticket->created_at->copy()->addHours(48))
+                && (! $deadline || $now->lt($deadline)));
     }
 
     public function changeDeadline(Ticket $ticket, User $actor, Carbon $deadline, ?string $reason = null): ?TicketDeadlineChange
@@ -97,7 +104,11 @@ class TicketLifecycle
             return null;
         }
         if (! $this->canEditDeadline($ticket, $actor)) {
-            throw ValidationException::withMessages(['due_at' => __('Deadline dapat diubah oleh requester atau penerima dalam 48 jam sejak tiket dibuat dan sebelum tenggat.')]);
+            $message = $ticket->status === WorkflowStatus::IN_PROGRESS
+                ? __('Deadline tiket In Progress hanya dapat diubah oleh requester atau penerima.')
+                : __('Deadline dapat diubah oleh requester atau penerima dalam 48 jam sejak tiket dibuat dan sebelum tenggat.');
+
+            throw ValidationException::withMessages(['due_at' => $message]);
         }
         if ($deadline->lt(now())) {
             throw ValidationException::withMessages(['due_at' => __('Deadline harus berada di masa mendatang.')]);
