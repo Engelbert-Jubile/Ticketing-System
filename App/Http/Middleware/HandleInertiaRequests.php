@@ -51,8 +51,6 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
         $workspaceAccess = app(WorkspaceAccess::class);
-        $announcement = $this->resolveAnnouncement();
-        $maintenance = $this->resolveMaintenance();
         $resolvedLocale = \App\Support\UserLocale::resolve($user);
 
         if ($resolvedLocale && $resolvedLocale !== app()->getLocale()) {
@@ -77,8 +75,8 @@ class HandleInertiaRequests extends Middleware
             'portalUrl' => fn () => portalEntryUrl($resolvedLocale ?? app()->getLocale(), absolute: false),
             'lockedWorkspaces' => fn () => $user ? $workspaceAccess->locked() : [],
             'globalLocale' => \App\Support\UserLocale::globalDefault(),
-            'announcement' => $announcement,
-            'maintenance' => $maintenance,
+            'announcement' => fn () => $this->resolveAnnouncement(),
+            'maintenance' => fn () => $this->resolveMaintenance(),
             'auth' => [
                 'user' => $user ? [
                     'id' => $user->id,
@@ -100,7 +98,7 @@ class HandleInertiaRequests extends Middleware
                     'can_view_workflows' => $user->can('view workflows'),
                 ] : null,
             ],
-            'notifications' => $user ? $this->mapNotifications($user) : [
+            'notifications' => fn () => $user ? $this->mapNotifications($user) : [
                 'unread_count' => 0,
                 'items' => [],
             ],

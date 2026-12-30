@@ -25,7 +25,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
@@ -64,41 +63,20 @@ class TicketController extends Controller
         return ['high', 'medium', 'low'];
     }
 
-    private function hasUserCode(): bool
-    {
-        return Schema::hasColumn('users', 'code');
-    }
-
     /** Daftar users dengan label defensif (selalu terisi) */
     private function usersList(?User $viewer = null)
     {
-        $cols = ['id'];
-        foreach (['first_name', 'last_name', 'name', 'full_name', 'username', 'email'] as $c) {
-            if (Schema::hasColumn('users', $c)) {
-                $cols[] = $c;
-            }
-        }
-
-        $hasCodeColumn = $this->hasUserCode();
-        if ($hasCodeColumn) {
-            $cols[] = 'code';
-        }
-
-        $hasUnitColumn = Schema::hasColumn('users', 'unit');
-        if ($hasUnitColumn) {
-            $cols[] = 'unit';
-        }
-
-        $hasRoleColumn = Schema::hasColumn('users', 'role');
-        if ($hasRoleColumn) {
-            $cols[] = 'role';
-        }
+        $available = Schema::getColumnListing('users');
+        $cols = ['id', ...array_intersect(
+            ['first_name', 'last_name', 'name', 'full_name', 'username', 'email', 'code', 'unit', 'role'],
+            $available,
+        )];
 
         $orderCol = collect(['name', 'full_name', 'first_name', 'username', 'email'])
-            ->first(fn ($c) => Schema::hasColumn('users', $c)) ?? 'id';
+            ->first(fn ($c) => in_array($c, $available, true)) ?? 'id';
 
         $query = User::query()
-            ->select(array_values(array_unique($cols)))
+            ->select($cols)
             ->orderBy($orderCol)
             ->with('roles:id,name');
 
@@ -499,15 +477,7 @@ class TicketController extends Controller
         if (empty($attachIds)) {
             $attachIds = $request->input('attachment_ids');
         }
-        try {
-            Log::info('tickets.store.attachments_input', ['attachments' => $attachIds]);
-        } catch (\Throwable) {
-        }
         $this->attachments->adoptFromServerIds($attachIds, $ticket);
-        try {
-            Log::info('tickets.store.attachments_adopted', ['ticket_id' => $ticket->id]);
-        } catch (\Throwable) {
-        }
 
         app(WorkItemNotifier::class)->notifyTicketCreated($ticket, $request->user());
 

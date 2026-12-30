@@ -10,12 +10,16 @@ use App\Models\WorkflowInstance;
 use App\Notifications\WorkItemNotification;
 use App\Services\ReminderService;
 use App\Services\ReportExportService;
+use App\Services\WorkItemNotifier;
 use App\Support\SessionExpiry;
 use App\Support\WorkflowStatus;
 use Database\Seeders\WorkflowSeeder;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -1448,6 +1452,30 @@ test('workflow rejection sends confirmation to revision and records the requeste
         ->and($history->metadata['reason'])->toBe('Perlu menghubungi unit lain.');
     $this->withHeaders(workflowInertiaHeaders())->get(route('workflows.instances.show', $params))
         ->assertOk()->assertJsonFragment(['reason' => 'Perlu menghubungi unit lain.']);
+});
+
+test('work item email is delivered after the HTTP response is ready', function () {
+    Notification::fake();
+    config(['services.workitems.mail_domains' => '*']);
+    $requester = workflowUserWithRole('user');
+    $ticket = Ticket::create(['title' => 'Send after response', 'requester_id' => $requester->id]);
+
+    Route::post('/test/work-item-notification', function () use ($ticket, $requester) {
+        app(WorkItemNotifier::class)->notifyTicketCreated($ticket, $requester);
+
+        return response()->noContent();
+    });
+
+    $kernel = app(Kernel::class);
+    $request = Request::create('/test/work-item-notification', 'POST');
+    $response = $kernel->handle($request);
+    expect($response->getStatusCode())->toBe(204);
+    expect(Notification::sent($requester, WorkItemNotification::class))->toHaveCount(1);
+    Notification::assertSentTo($requester, WorkItemNotification::class, fn ($notification, $channels) => $channels === ['database']);
+
+    $kernel->terminate($request, $response);
+    expect(Notification::sent($requester, WorkItemNotification::class))->toHaveCount(2);
+    Notification::assertSentTo($requester, WorkItemNotification::class, fn ($notification, $channels) => $channels === ['mail']);
 });
 
 test('ticket notifications record creation, confirmation and completion for the participants', function () {

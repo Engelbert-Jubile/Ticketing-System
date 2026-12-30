@@ -9,7 +9,6 @@ import '../css/glassy.css';
 import '../css/auth-theme.css';
 import { createApp, h } from 'vue';
 import { createInertiaApp, router } from '@inertiajs/vue3';
-import { InertiaProgress } from '@inertiajs/progress';
 import axios from 'axios';
 import { ZiggyVue } from 'ziggy-js/dist/vue.m';
 import { Ziggy as generatedZiggy } from './ziggy';
@@ -33,6 +32,10 @@ const formatDocumentTitle = () => brandTitle;
 
 createInertiaApp({
   title: formatDocumentTitle,
+  progress: {
+    delay: 120,
+    color: '#2563eb',
+  },
   resolve: name => {
     const importPage = pages[`./Pages/${name}.vue`];
     if (!importPage) {
@@ -113,30 +116,14 @@ createInertiaApp({
   },
 });
 
-InertiaProgress.init({
-  delay: 120,
-  color: '#2563eb',
-  includeCSS: true,
-  showSpinner: false,
-})
-
-const finishProgress = () => document.body.classList.remove('is-inertia-loading');
-
 // expose router globally for legacy scripts
 if (typeof window !== 'undefined') {
   window.Inertia = router;
 }
 
-router.on('start', () => {
-  document.body.classList.add('is-inertia-loading');
-});
-
-router.on('finish', finishProgress);
 router.on('error', event => {
-  finishProgress();
   const status = event?.detail?.response?.status;
   if (status === 403) {
     window.location.assign('/403');
   }
 });
-router.on('cancel', finishProgress);

@@ -241,28 +241,11 @@
     animation: action-feedback-check 180ms var(--ease-smooth, ease-out) both;
   }
 
-  [data-action-state="restoring"] {
-    animation: action-feedback-restore 180ms var(--ease-smooth, ease-out) both;
-  }
-
-  [data-action-state="restoring"] > :not(.sr-only) {
-    animation: action-feedback-label 180ms ease-out both;
-  }
 }
 
 @keyframes action-feedback-morph {
   from { clip-path: inset(0 round var(--action-radius, .75rem)); }
   to { clip-path: var(--action-circle); }
-}
-
-@keyframes action-feedback-restore {
-  from { clip-path: inset(0 var(--action-inset) round 100vmax); }
-  to { clip-path: inset(0 round var(--action-radius, .75rem)); }
-}
-
-@keyframes action-feedback-label {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 @keyframes action-feedback-spin {

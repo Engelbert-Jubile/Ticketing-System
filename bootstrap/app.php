@@ -22,6 +22,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->trimStrings(except: ['smtp_password']);
         // ✅ Global middleware (untuk semua request)
         $middleware->use([
+            \Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks::class,
             \Illuminate\Http\Middleware\HandleCors::class,
             \App\Http\Middleware\TrustProxies::class,
             \App\Http\Middleware\SecurityHeaders::class,

@@ -34,7 +34,6 @@
         "@fullcalendar/list": "6.1.14",
         "@fullcalendar/timegrid": "6.1.14",
         "@fullcalendar/timeline": "6.1.14",
-        "@inertiajs/progress": "^0.2.7",
         "@inertiajs/vue3": "^2.2.15",
         "@popperjs/core": "2.11.8",
         "@simonwep/pickr": "1.9.1",

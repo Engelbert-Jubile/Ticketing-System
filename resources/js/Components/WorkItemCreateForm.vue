@@ -284,7 +284,6 @@ function submit() {
     return;
   }
   form.post(resolveRoute('tickets.store'), {
-    forceFormData: true,
     preserveScroll: false,
     preserveState: true,
     onError: errors => {

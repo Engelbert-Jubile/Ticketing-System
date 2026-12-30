@@ -17,6 +17,9 @@ class AttachmentService
     public function adoptFromServerIds(array|string|null $serverIds, Model $attachable): void
     {
         $ids = is_array($serverIds) ? $serverIds : (empty($serverIds) ? [] : [$serverIds]);
+        if ($ids === []) {
+            return;
+        }
         try {
             Log::info('attachments.adopt.start', [
                 'ids' => $ids,

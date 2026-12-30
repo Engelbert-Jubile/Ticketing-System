@@ -14,6 +14,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Throwable;
 
+use function Illuminate\Support\defer;
+
 class WorkItemNotifier
 {
     private string $tz;
@@ -226,6 +228,7 @@ class WorkItemNotifier
         }
         $actorName = $actor?->display_name ?? $actor?->name ?? null;
         $actorUnit = $actor?->unit ? trim((string) $actor->unit) : null;
+        $deferMail = $sendMail && app()->bound('request') && request()->route() !== null;
 
         foreach ($recipients->unique('id') as $user) {
             $allowMail = $sendMail && $this->shouldSendMail($user);
@@ -234,11 +237,20 @@ class WorkItemNotifier
             $data['actor_unit'] = $actorUnit;
 
             try {
-                if (method_exists($user, 'notifyNow')) {
-                    $user->notifyNow(new WorkItemNotification($event, $data, $allowMail));
-                } else {
-                    $user->notify(new WorkItemNotification($event, $data, $allowMail));
+                $notification = new WorkItemNotification($event, $data, $allowMail);
+                if (! $allowMail || ! $deferMail) {
+                    $user->notifyNow($notification);
+                    continue;
                 }
+
+                $user->notifyNow($notification, ['database']);
+                defer(static function () use ($user, $notification): void {
+                    try {
+                        $user->notifyNow($notification, ['mail']);
+                    } catch (Throwable $e) {
+                        report($e);
+                    }
+                }, always: true);
             } catch (Throwable $e) {
                 report($e);
             }

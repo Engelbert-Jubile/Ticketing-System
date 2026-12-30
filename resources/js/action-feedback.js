@@ -1,16 +1,14 @@
-import { prefersReducedMotion } from './utils/appearance';
-
 const controlSelector = 'button, input[type="submit"], [role="button"]';
 const submitSelector = 'button:not([type]):enabled, button[type="submit"]:enabled, input[type="submit"]:enabled';
 const mutationMethods = new Set(['post', 'put', 'patch', 'delete']);
 const pendingButtons = new WeakMap();
+const successButtons = new WeakMap();
 const inertiaActions = new WeakMap();
 const nativeActions = new Set();
 let currentButton = null;
 let clearButtonTimer;
 
 const isMutation = method => mutationMethods.has(method?.toLowerCase());
-const wait = duration => new Promise(resolve => setTimeout(resolve, duration));
 
 function rememberButton(button) {
   currentButton = button;
@@ -21,6 +19,7 @@ function rememberButton(button) {
 function trackButton(button) {
   if (!button?.isConnected || button.dataset.actionFeedback === 'off') return;
   if (pendingButtons.has(button)) return pendingButtons.get(button);
+  successButtons.get(button)?.();
 
   const bounds = button.getBoundingClientRect();
   const { width, height } = bounds;
@@ -28,15 +27,10 @@ function trackButton(button) {
 
   const { position, borderRadius, backgroundColor, backgroundImage, color } = getComputedStyle(button);
   const ownsBusy = !button.hasAttribute('aria-busy');
-  const startedAt = performance.now();
   const isInput = button.tagName === 'INPUT';
   const initialValue = isInput ? button.value : '';
 
-  let completion;
-  const finish = (succeeded = false, signal) => {
-    completion ??= complete(succeeded, signal);
-    return completion;
-  };
+  let finished = false;
   pendingButtons.set(button, finish);
   button.toggleAttribute('data-action-static', position === 'static');
   button.style.setProperty('--action-width', `${width}px`);
@@ -46,43 +40,45 @@ function trackButton(button) {
   button.dataset.actionState = 'loading';
   if (ownsBusy) button.setAttribute('aria-busy', 'true');
 
-  async function complete(succeeded, signal) {
-    if (succeeded && !document.hidden && !signal?.aborted) {
-      const reduceMotion = prefersReducedMotion({ respectAccount: button.dataset.actionFeedback !== 'system-motion' });
-      const remaining = 220 - (performance.now() - startedAt);
-      if (remaining > 0 && !reduceMotion) {
-        await wait(remaining);
-      }
-      if (!signal?.aborted) {
-        const indicator = showSuccess(button, bounds, { backgroundColor, backgroundImage, color }, ownsBusy, isInput);
-        await wait(640);
-        indicator?.remove();
-        if (!indicator && button.isConnected && !isInput && !reduceMotion && !signal?.aborted) {
-          button.dataset.actionState = 'restoring';
-          await wait(180);
-        }
-      }
-    }
-
-    if (isInput && button.dataset.actionState === 'success') button.value = initialValue;
+  function finish(succeeded = false, signal) {
+    if (finished) return;
+    finished = true;
     pendingButtons.delete(button);
+    if (ownsBusy) button.removeAttribute('aria-busy');
+
+    if (succeeded && !document.hidden && !signal?.aborted) {
+      const indicator = showSuccess(button, bounds, { backgroundColor, backgroundImage, color }, isInput);
+      if (!indicator) {
+        const timer = setTimeout(clearFeedback, 400);
+        successButtons.set(button, () => {
+          clearTimeout(timer);
+          clearFeedback();
+        });
+        return;
+      }
+      setTimeout(() => indicator.remove(), 400);
+    }
+    clearFeedback();
+  }
+
+  function clearFeedback() {
+    successButtons.delete(button);
+    if (isInput && button.dataset.actionState === 'success') button.value = initialValue;
     delete button.dataset.actionState;
     button.removeAttribute('data-action-static');
     button.style.removeProperty('--action-width');
     button.style.removeProperty('--action-height');
     button.style.removeProperty('--action-radius');
     button.style.removeProperty('--action-inset');
-    if (ownsBusy) button.removeAttribute('aria-busy');
   }
 
   return finish;
 }
 
-function showSuccess(button, bounds, appearance, ownsBusy, isInput) {
+function showSuccess(button, bounds, appearance, isInput) {
   const { top, right, bottom, left } = button.getBoundingClientRect();
   if (button.isConnected && bottom > 0 && right > 0 && top < window.innerHeight && left < window.innerWidth) {
     button.dataset.actionState = 'success';
-    if (ownsBusy) button.setAttribute('aria-busy', 'false');
     if (isInput) button.value = '✓';
     return;
   }
@@ -151,13 +147,13 @@ function pageSucceeded({ props } = {}) {
 
 document.addEventListener('inertia:start', ({ detail: { visit } }) => {
   if (!isMutation(visit.method)) return;
-  const finish = trackButton(currentButton);
+  const finish = trackCurrentButton();
   if (!finish) return;
 
   inertiaActions.set(visit, finish);
   const onSuccess = visit.onSuccess;
-  visit.onSuccess = async page => {
-    await finish(pageSucceeded(page));
+  visit.onSuccess = page => {
+    finish(pageSucceeded(page));
     return onSuccess?.(page);
   };
 });
@@ -168,18 +164,9 @@ document.addEventListener('inertia:finish', ({ detail: { visit } }) => {
 });
 
 function actionSucceeded({ config, data, headers, status }) {
-  if (status < 200 || status >= 300) return false;
-  if (!config.headers.get('X-Inertia')) {
-    return !headers.get('Content-Type')?.includes('text/html')
-      && data?.success !== false && data?.ok !== false && !data?.error && !Object.keys(data?.errors ?? {}).length;
-  }
-
-  if (!headers.get('X-Inertia')) return false;
-  try {
-    return pageSucceeded(typeof data === 'string' ? JSON.parse(data) : data);
-  } catch {
-    return false;
-  }
+  return status >= 200 && status < 300 && !config.signal?.aborted
+    && !headers.get('Content-Type')?.includes('text/html')
+    && data?.success !== false && data?.ok !== false && !data?.error && !Object.keys(data?.errors ?? {}).length;
 }
 
 export function trackAxiosActions(axios) {
@@ -190,24 +177,20 @@ export function trackAxiosActions(axios) {
     return config;
   }, undefined, {
     synchronous: true,
-    runWhen: config => isMutation(config.method),
+    runWhen: config => isMutation(config.method) && !config.headers.get('X-Inertia'),
   });
 
-  // If Inertia shares this client, play the check before any page or scroll change.
-  axios.interceptors.response.use(async response => {
+  axios.interceptors.response.use(response => {
     const { config } = response;
     const finish = actions.get(config);
     if (finish) {
       actions.delete(config);
-      const succeeded = actionSucceeded(response);
-      if (succeeded || !config.headers.get('X-Inertia')) {
-        await finish(succeeded, config.signal);
-      }
+      finish(actionSucceeded(response), config.signal);
     }
     return response;
   }, error => {
     const { config } = error;
-    if (!config?.headers.get('X-Inertia')) actions.get(config)?.();
+    actions.get(config)?.();
     actions.delete(config);
     return Promise.reject(error);
   });
@@ -217,7 +200,7 @@ export async function fetchWithActionFeedback(url, options) {
   const finish = isMutation(options?.method) ? trackCurrentButton() : undefined;
   try {
     const response = await fetch(url, options);
-    await finish?.(response.ok && !response.redirected, options?.signal);
+    finish?.(response.ok && !response.redirected, options?.signal);
     return response;
   } catch (error) {
     finish?.();

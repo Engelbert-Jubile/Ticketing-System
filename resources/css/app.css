@@ -1169,14 +1169,6 @@ input, textarea {
   transition: none !important;
 }
 
-body.is-inertia-loading {
-  cursor: progress;
-}
-
-body.is-inertia-loading .app-main {
-  pointer-events: none;
-}
-
 /* GPU-safe auth surfaces/inputs to avoid Chromium caret compositing glitches */
 .auth-gpu-safe-surface {
   -webkit-backdrop-filter: none !important;
