@@ -1,5 +1,17 @@
 @include('reports.pdf.record-heading', ['number' => $project['project_no'] ?? null, 'subject' => $title])
 
+@php
+    $statusLabels = [];
+    foreach (\App\Support\WorkflowStatus::all() as $status) {
+        $label = \App\Support\WorkflowStatus::label($status);
+        foreach ([...\App\Support\WorkflowStatus::equivalents($status), \App\Support\WorkflowStatus::code($status)] as $value) {
+            $statusLabels[strtolower($value)] = $label;
+        }
+    }
+    $statusLabel = fn ($value) => filled($value) ? ($statusLabels[strtolower($value)] ?? $value) : '—';
+    $optionLabel = fn ($value) => filled($value) ? __(\Illuminate\Support\Str::headline($value)) : '—';
+@endphp
+
 <h2>{{ __('report_pdf.timeline') }}</h2>
 <table role="presentation" class="fields">
     <tr>
@@ -59,7 +71,7 @@
                 <tr>
                     <td>{{ $row['title'] ?: '—' }}</td>
                     <td>{{ $row['week'] ?: '—' }}</td>
-                    <td>{{ $row['status'] ?: '—' }}</td>
+                    <td>{{ $statusLabel($row['status']) }}</td>
                     <td>{{ $row['note'] ?: '—' }}</td>
                 </tr>
             @endforeach
@@ -88,7 +100,7 @@
                             <div class="secondary">{{ strip_tags($action['description']) }}</div>
                         @endif
                     </td>
-                    <td>{{ $action['status_id'] ?? '—' }}</td>
+                    <td>{{ $statusLabel($action['status_id'] ?? null) }}</td>
                     <td>{{ $action['progress'] !== null ? $action['progress'].'%' : '—' }}</td>
                     <td>{{ $action['start'] ?? '—' }}</td>
                     <td>{{ $action['end'] ?? '—' }}</td>
@@ -101,7 +113,7 @@
                                 <div class="secondary">{{ strip_tags($sub['description']) }}</div>
                             @endif
                         </td>
-                        <td>{{ $sub['status_id'] ?? '—' }}</td>
+                        <td>{{ $statusLabel($sub['status_id'] ?? null) }}</td>
                         <td>{{ $sub['progress'] !== null ? $sub['progress'].'%' : '—' }}</td>
                         <td>{{ $sub['start'] }}</td>
                         <td>{{ $sub['end'] }}</td>
@@ -128,12 +140,12 @@
             @foreach($deliverables as $deliverable)
                 <tr>
                     <td>{{ $deliverable['name'] ?? '—' }}</td>
-                    <td>{{ $deliverable['status_id'] ?? '—' }}</td>
+                    <td>{{ $statusLabel($deliverable['status_id'] ?? null) }}</td>
                     <td>{{ $deliverable['completed'] ?? '—' }}</td>
                     <td>
                         {{ $deliverable['verified'] ?? '—' }}
                         @if(!empty($deliverable['verified_by_label']))
-                            <div class="secondary">{{ $deliverable['verified_by_label'] }}</div>
+                            <div class="secondary">{{ __($deliverable['verified_by_label']) }}</div>
                         @endif
                     </td>
                     <td>{{ strip_tags($deliverable['description'] ?? '—') }}</td>
@@ -188,9 +200,9 @@
                             <div class="secondary">{{ strip_tags($risk['description']) }}</div>
                         @endif
                     </td>
-                    <td>{{ $risk['status_id'] ?? '—' }}</td>
-                    <td>{{ $risk['impact'] ?? '—' }}</td>
-                    <td>{{ $risk['likelihood'] ?? '—' }}</td>
+                    <td>{{ $statusLabel($risk['status_id'] ?? null) }}</td>
+                    <td>{{ $optionLabel($risk['impact'] ?? null) }}</td>
+                    <td>{{ $optionLabel($risk['likelihood'] ?? null) }}</td>
                     <td>{{ strip_tags($risk['mitigation'] ?? '—') }}</td>
                 </tr>
             @endforeach

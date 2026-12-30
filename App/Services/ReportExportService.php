@@ -66,6 +66,6 @@ class ReportExportService
             $canvas->text($right - $fonts->getTextWidth($label, $font, 8), $canvas->get_height() - 35, $label, $font, 8, [0.28, 0.34, 0.42]);
         });
 
-        return $pdf->download($filename);
+        return $pdf->download($filename)->header('Content-Language', app()->getLocale());
     }
 }

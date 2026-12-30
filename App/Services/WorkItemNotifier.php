@@ -407,14 +407,15 @@ class WorkItemNotifier
             $item instanceof Task => ['task', 'taskSlug', $item->public_slug ?? 'task-tsk'.base_convert((string) $item->id, 10, 36)],
             default => ['project', 'project', $item->public_slug],
         };
-        $url = $key
-            ? route($type.'s.show', ['locale' => $locale, $parameter => $key])
-            : route($type.'s.report', ['locale' => $locale]);
+        $route = $type.($key ? 's.show' : 's.report');
+        $parameters = $key ? [$parameter => $key] : [];
 
         return [
             'type_label' => ucfirst($type),
             'title' => $item->title,
-            'url' => $url,
+            'url' => route($route, ['locale' => $locale] + $parameters),
+            'mail_route' => $route,
+            'mail_route_parameters' => $parameters,
             'subject_type' => $type,
             'subject_id' => $item->id,
             'subject_reference' => $item->getAttribute($type.'_no'),
@@ -427,22 +428,19 @@ class WorkItemNotifier
      */
     private function buildTicketPayload(Ticket $ticket, string $event, ?User $actor = null): array
     {
-        $status = WorkflowStatus::label(WorkflowStatus::normalize($ticket->status ?? WorkflowStatus::NEW));
-        $priority = ucfirst(strtolower((string) ($ticket->priority ?? 'normal')));
-
         $details = [
-            'Judul' => $ticket->title,
-            'Nomor Ticket' => $ticket->ticket_no ?? '—',
-            'Status' => $status,
-            'Prioritas' => $priority,
-            'Jatuh Tempo' => $this->formatDateTime($ticket->deadline()),
+            'title' => $ticket->title,
+            'number' => $ticket->ticket_no ?? '—',
+            'status' => $ticket->status,
+            'priority' => $ticket->priority ?? 'normal',
+            'deadline' => $ticket->deadline(),
         ];
 
         if ($ticket->requester) {
-            $details['Requester'] = $ticket->requester->display_name;
+            $details['requester'] = $ticket->requester->display_name;
         }
         if ($ticket->agent) {
-            $details['Agent'] = $ticket->agent->display_name;
+            $details['agent'] = $ticket->agent->display_name;
         }
         $ticketPics = $ticket->assignedUsers
             ? $ticket->assignedUsers
@@ -453,17 +451,10 @@ class WorkItemNotifier
                 ->all()
             : [];
         if (! empty($ticketPics)) {
-            $details['PIC'] = implode(', ', $ticketPics);
+            $details['assignees'] = implode(', ', $ticketPics);
         } else {
-            $details['PIC'] = '-';
+            $details['assignees'] = '-';
         }
-
-        $intro = match ($event) {
-            'assigned' => 'Anda baru saja ditetapkan sebagai penanggung jawab ticket berikut.',
-            'reminder' => 'Ini adalah pengingat otomatis untuk ticket berikut.',
-            'cancelled' => 'Ticket berikut telah dibatalkan dan tidak memerlukan tindak lanjut lanjutan.',
-            default => 'Ticket berikut telah dibuat dan memerlukan perhatian Anda.',
-        };
 
         $dbTitle = match ($event) {
             'assigned' => 'Ticket Assigned',
@@ -479,29 +470,12 @@ class WorkItemNotifier
             default => 'Ticket "' . $ticket->title . '" telah dibuat.',
         };
 
-        $mailSubject = match ($event) {
-            'assigned' => 'Penugasan Ticket: ' . $ticket->title,
-            'reminder' => 'Reminder Ticket: ' . $ticket->title,
-            'cancelled' => 'Ticket Cancelled: ' . $ticket->title,
-            default => 'Ticket Baru: ' . $ticket->title,
-        };
-
-        $remark = match ($event) {
-            'reminder' => 'Harap selesaikan atau perbarui status ticket ini jika sudah ditangani.',
-            'cancelled' => 'Pemberitahuan ini dikirim satu kali sebagai arsip pembatalan.',
-            default => null,
-        };
-
         return [
             ...$this->workItemContext($ticket),
             'icon' => $event === 'assigned' ? 'assignment_ind' : 'confirmation_number',
             'db_title' => $dbTitle,
             'db_message' => $dbMessage,
-            'mail_subject' => $mailSubject,
-            'mail_intro' => $intro,
-            'mail_remark' => $remark,
-            'details' => $details,
-            'related' => [],
+            'mail_fields' => $details,
         ];
     }
 
@@ -510,20 +484,19 @@ class WorkItemNotifier
      */
     private function buildTaskPayload(Task $task, string $event, ?User $actor = null): array
     {
-        $status = WorkflowStatus::label(WorkflowStatus::normalize($task->status ?? WorkflowStatus::NEW));
         $details = [
-            'Judul' => $task->title,
-            'Nomor Task' => $task->task_no ?? '-',
-            'Status' => $status,
-            'Prioritas' => ucfirst(strtolower((string) ($task->priority ?? 'normal'))),
-            'Jatuh Tempo' => $this->formatDateTime($task->due_at),
+            'title' => $task->title,
+            'number' => $task->task_no ?? '-',
+            'status' => $task->status,
+            'priority' => $task->priority ?? 'normal',
+            'deadline' => $task->due_at,
         ];
 
         if ($task->requester) {
-            $details['Requester'] = $task->requester->display_name;
+            $details['requester'] = $task->requester->display_name;
         }
         if ($task->assignee) {
-            $details['Agent'] = $task->assignee->display_name;
+            $details['agent'] = $task->assignee->display_name;
         }
         $picNames = collect();
 
@@ -551,16 +524,7 @@ class WorkItemNotifier
             ->values()
             ->all();
 
-        $details['PIC'] = ! empty($picList) ? implode(', ', $picList) : '-';
-
-        $related = [];
-
-        $intro = match ($event) {
-            'assigned' => 'Anda baru saja ditetapkan sebagai penanggung jawab task berikut.',
-            'reminder' => 'Ini adalah pengingat otomatis untuk task berikut.',
-            'cancelled' => 'Task berikut telah dibatalkan.',
-            default => 'Task berikut telah dibuat.',
-        };
+        $details['assignees'] = ! empty($picList) ? implode(', ', $picList) : '-';
 
         $dbTitle = match ($event) {
             'assigned' => 'Task Assigned',
@@ -576,29 +540,12 @@ class WorkItemNotifier
             default => 'Task "' . $task->title . '" telah dibuat.',
         };
 
-        $mailSubject = match ($event) {
-            'assigned' => 'Penugasan Task: ' . $task->title,
-            'reminder' => 'Reminder Task: ' . $task->title,
-            'cancelled' => 'Task Cancelled: ' . $task->title,
-            default => 'Task Baru: ' . $task->title,
-        };
-
-        $remark = match ($event) {
-            'reminder' => 'Harap selesaikan atau perbarui status task ini jika sudah ditangani.',
-            'cancelled' => 'Tindak lanjut dihentikan karena task ini dibatalkan.',
-            default => null,
-        };
-
         return [
             ...$this->workItemContext($task),
             'icon' => $event === 'assigned' ? 'assignment' : 'checklist',
             'db_title' => $dbTitle,
             'db_message' => $dbMessage,
-            'mail_subject' => $mailSubject,
-            'mail_intro' => $intro,
-            'mail_remark' => $remark,
-            'details' => $details,
-            'related' => $related,
+            'mail_fields' => $details,
         ];
     }
 
@@ -607,16 +554,14 @@ class WorkItemNotifier
      */
     private function buildProjectPayload(Project $project, string $event, ?User $actor = null): array
     {
-        $status = WorkflowStatus::label(WorkflowStatus::normalize($project->status ?? WorkflowStatus::NEW));
         $details = [
-            'Judul' => $project->title,
-            'Nomor Project' => $project->project_no ?? '—',
-            'Status' => $status,
-            'Mulai' => $this->formatDate($project->start_date),
-            'Selesai' => $this->formatDate($project->end_date),
+            'title' => $project->title,
+            'number' => $project->project_no ?? '—',
+            'status' => $project->status,
+            'start' => $project->start_date,
+            'end' => $project->end_date,
         ];
 
-        $related = [];
         $projectPics = collect($project->pics ?? []);
         $agentName = $projectPics
             ->first(fn($pic) => strtolower((string) ($pic->role_type ?? '')) === 'agent')
@@ -628,19 +573,12 @@ class WorkItemNotifier
             ->values()
             ->all();
 
-        $details['Agent'] = $agentName ?: '-';
+        $details['agent'] = $agentName ?: '-';
         if (! empty($picNames)) {
-            $details['PIC'] = implode(', ', $picNames);
+            $details['assignees'] = implode(', ', $picNames);
         } else {
-            $details['PIC'] = '-';
+            $details['assignees'] = '-';
         }
-
-        $intro = match ($event) {
-            'assigned' => 'Anda baru saja ditetapkan sebagai PIC pada project berikut.',
-            'reminder' => 'Ini adalah pengingat otomatis untuk project berikut.',
-            'cancelled' => 'Project berikut telah dibatalkan.',
-            default => 'Project berikut telah dibuat.',
-        };
 
         $dbTitle = match ($event) {
             'assigned' => 'Project Assigned',
@@ -656,29 +594,12 @@ class WorkItemNotifier
             default => 'Project "' . $project->title . '" telah dibuat.',
         };
 
-        $mailSubject = match ($event) {
-            'assigned' => 'Penugasan Project: ' . $project->title,
-            'reminder' => 'Reminder Project: ' . $project->title,
-            'cancelled' => 'Project Cancelled: ' . $project->title,
-            default => 'Project Baru: ' . $project->title,
-        };
-
-        $remark = match ($event) {
-            'reminder' => 'Harap tinjau progres project ini dan lakukan pembaruan status bila perlu.',
-            'cancelled' => 'Pemberitahuan tunggal ini mengonfirmasi pembatalan project.',
-            default => null,
-        };
-
         return [
             ...$this->workItemContext($project),
             'icon' => $event === 'assigned' ? 'work' : 'work_outline',
             'db_title' => $dbTitle,
             'db_message' => $dbMessage,
-            'mail_subject' => $mailSubject,
-            'mail_intro' => $intro,
-            'mail_remark' => $remark,
-            'details' => $details,
-            'related' => $related,
+            'mail_fields' => $details,
         ];
     }
 
@@ -691,24 +612,21 @@ class WorkItemNotifier
             ?: ('User #' . $user->id);
 
         $details = [
-            'Username' => $user->username ?? $user->email ?? $display,
-            'Perubahan' => now($this->tz)->format('d M Y H:i'),
+            'username' => $user->username ?? $user->email ?? $display,
+            'changed_at' => now($this->tz),
         ];
 
         return [
             'type_label' => 'Akun',
             'title' => 'Perubahan Password',
-            'url' => route('account.change-password'),
+            'url' => route('account.change-password', ['locale' => $user->preferredLocale()]),
+            'mail_route' => 'account.change-password',
             'icon' => 'lock',
             'db_title' => 'Password Diperbarui',
             'db_message' => 'Password akun Anda telah diperbarui.',
             'subject_type' => 'account',
             'subject_id' => $user->id,
-            'mail_subject' => 'Konfirmasi Perubahan Password',
-            'mail_intro' => 'Password akun Anda telah berhasil diperbarui.',
-            'mail_remark' => 'Jika Anda tidak melakukan perubahan ini, segera hubungi administrator.',
-            'details' => $details,
-            'related' => [],
+            'mail_fields' => $details,
         ];
     }
 
@@ -744,20 +662,4 @@ class WorkItemNotifier
         }
     }
 
-    private function formatDate($value): ?string
-    {
-        if (! $value) {
-            return null;
-        }
-
-        try {
-            if ($value instanceof Carbon) {
-                return $value->copy()->timezone($this->tz)->format('d M Y');
-            }
-
-            return Carbon::parse($value)->timezone($this->tz)->format('d M Y');
-        } catch (\Throwable) {
-            return (string) $value;
-        }
-    }
 }

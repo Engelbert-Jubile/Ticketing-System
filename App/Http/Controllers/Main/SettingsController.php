@@ -377,8 +377,10 @@ class SettingsController extends Controller
             if (! $mailer) {
                 return response()->json(['message' => 'Save an SMTP host before sending a test email.'], 422);
             }
-            Mail::mailer($mailer)->raw('Test email from '.Branding::name().' Settings.', function ($message) use ($recipient) {
-                $message->to($recipient)->subject(Branding::name().' SMTP Test');
+            $locale = (User::where('email', $recipient)->first() ?? $request->user())?->preferredLocale();
+            $brand = ['app' => Branding::name()];
+            Mail::mailer($mailer)->raw(__('Test email from :app Settings.', $brand, $locale), function ($message) use ($recipient, $brand, $locale) {
+                $message->to($recipient)->subject(__(':app SMTP Test', $brand, $locale));
             });
         } catch (\Throwable $e) {
             return response()->json(['message' => __('SMTP delivery failed. Check the saved host, transport security, credentials, and sender.')], 502);
@@ -579,14 +581,6 @@ class SettingsController extends Controller
         $status = $validated['status'] ?? null;
         $role = $validated['role'] ?? null;
 
-        $filters = [
-            'Query' => $q ?: '-',
-            'Status' => $status ?: '-',
-            'Role' => $role ?: '-',
-            'From' => $from ?: '-',
-            'To' => $to ?: '-',
-        ];
-
         [$columns, $rows, $title, $filename] = $this->buildExportPayload(
             $type,
             $q,
@@ -598,7 +592,16 @@ class SettingsController extends Controller
         );
 
         if ($format === 'pdf') {
-            return $reports->downloadPdf($title, $columns, $rows, ['filters' => $filters], $filename.'.pdf');
+            $filters = [
+                __('report_pdf.keyword') => $q ?: '—',
+                __('report_pdf.status') => $status ? WorkflowStatus::label($status) : __('report_pdf.all'),
+                __('Role') => $role ? __(RoleHelpers::displayLabel($role)) : __('report_pdf.all'),
+                __('report_pdf.period') => $reports->periodLabel($from ? Carbon::parse($from) : null, $to ? Carbon::parse($to) : null),
+            ];
+            $columns = array_map(fn (array $column) => ['label' => __($column['label'])] + $column, $columns);
+            $rows = $this->localizePdfExportRows($type, $rows);
+
+            return $reports->downloadPdf(__($title), $columns, $rows, ['filters' => $filters], $filename.'.pdf');
         }
         if ($format === 'xlsx') {
             return $excel->download(array_column($columns, 'label'), $rows, $filename.'.xlsx');
@@ -752,6 +755,31 @@ class SettingsController extends Controller
             }
         } catch (\Throwable) {
         }
+    }
+
+    private function localizePdfExportRows(string $type, array $rows): array
+    {
+        $labels = match ($type) {
+            'tickets', 'tasks' => [3],
+            'users' => [2],
+            'units' => [1],
+            'workflows' => [2, 4],
+            'knowledge' => [1, 2],
+            default => [],
+        };
+
+        return array_map(function (array $row) use ($type, $labels) {
+            if (in_array($type, ['tickets', 'tasks', 'projects'], true) && filled($row[2]) && $row[2] !== '-') {
+                $row[2] = WorkflowStatus::label($row[2]);
+            }
+            foreach ($labels as $column) {
+                if (filled($row[$column])) {
+                    $row[$column] = __(ucfirst($row[$column]));
+                }
+            }
+
+            return $row;
+        }, $rows);
     }
 
     private function buildExportPayload(

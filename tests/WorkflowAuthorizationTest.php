@@ -1478,6 +1478,37 @@ test('work item email is delivered after the HTTP response is ready', function (
     Notification::assertSentTo($requester, WorkItemNotification::class, fn ($notification, $channels) => $channels === ['mail']);
 });
 
+test('the same ticket email follows each recipient language', function () {
+    (require database_path('migrations/2026_10_12_000001_add_preferred_locale_to_users_table.php'))->up();
+    config(['mail.default' => 'array', 'mail.mailers.array.transport' => 'array', 'services.workitems.mail_domains' => '*']);
+    $english = workflowUserWithRole('user');
+    $english->forceFill(['preferred_locale' => 'en'])->save();
+    $indonesian = workflowUserWithRole('user');
+    $indonesian->forceFill(['preferred_locale' => 'id'])->save();
+    $ticket = Ticket::create([
+        'title' => 'Periksa perangkat',
+        'requester_id' => $english->id,
+        'assigned_id' => $indonesian->id,
+        'due_at' => now()->setDate(2027, 8, 2),
+        'priority' => 'high',
+    ]);
+
+    app()->setLocale('en');
+    app(WorkItemNotifier::class)->notifyTicketCreated($ticket, $english);
+
+    $transport = \Illuminate\Support\Facades\Mail::mailer('array')->getSymfonyTransport();
+    $emails = $transport->messages()->map(fn ($sent) => $sent->getOriginalMessage())
+        ->keyBy(fn ($email) => $email->getTo()[0]->getAddress());
+    $englishMail = $emails[$english->email];
+    $indonesianMail = $emails[$indonesian->email];
+    expect($englishMail->getSubject())->toBe('New Ticket: Periksa perangkat')
+        ->and($englishMail->getTextBody())->toContain('Priority: High', 'Aug 2027', 'View Ticket', '/en/tickets/')
+        ->and($indonesianMail->getSubject())->toBe('Tiket Baru: Periksa perangkat')
+        ->and($indonesianMail->getTextBody())->toContain('Prioritas: Tinggi', 'Agt 2027', 'Lihat Tiket', '/id/tickets/', 'Jika tombol')
+        ->and($indonesianMail->getHtmlBody())->toContain('Pengelolaan tiket', 'Jika tombol')
+        ->and(app()->getLocale())->toBe('en');
+});
+
 test('ticket notifications record creation, confirmation and completion for the participants', function () {
     (require database_path('migrations/2026_11_27_000001_separate_work_items_and_track_ticket_lifecycle.php'))->up();
     \Illuminate\Support\Facades\Storage::fake('public')->put('tmp/evidence.txt', 'Confirmation evidence');

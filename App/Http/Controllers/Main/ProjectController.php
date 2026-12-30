@@ -178,7 +178,7 @@ class ProjectController extends Controller
             ['label' => __('Judul'), 'width' => 26],
             ['label' => __('report_pdf.status'), 'width' => 10],
             ['label' => __('report_pdf.start'), 'width' => 11],
-            ['label' => __('report_pdf.deadline'), 'width' => 12],
+            ['label' => __('report_pdf.end'), 'width' => 12],
             ['label' => __('report_pdf.created'), 'width' => 13],
             ['label' => __('report_pdf.updated'), 'width' => 13],
         ];
@@ -241,7 +241,7 @@ class ProjectController extends Controller
         })->values()->all();
 
         return [
-            'title' => $detail['title'] ?? 'Detail Project',
+            'title' => $detail['title'] ?? __('report_pdf.project_detail'),
             'project' => $detail,
             'description' => $description,
             'timeline' => $detail['timeline'] ?? [],
@@ -1486,7 +1486,7 @@ class ProjectController extends Controller
                 $dt = $dt->timezone($tz);
             }
 
-            return $dt->format($format);
+            return $dt->locale(app()->getLocale())->translatedFormat($format);
         } catch (\Throwable) {
             return (string) $value;
         }
@@ -1521,7 +1521,9 @@ class ProjectController extends Controller
 
         $number = (float) $value;
 
-        return 'Rp '.number_format($number, 0, ',', '.');
+        $indonesian = app()->getLocale() === 'id';
+
+        return 'Rp '.number_format($number, 0, $indonesian ? ',' : '.', $indonesian ? '.' : ',');
     }
 
     private function generateProjectNo(): string

@@ -85,6 +85,9 @@ error_log
 assets/
 fonts/
 html/
+!/resources/views/vendor/mail/html/
+/resources/views/vendor/mail/html/*
+!/resources/views/vendor/mail/html/header.blade.php
 html-starter/
 js/
 !public/js/

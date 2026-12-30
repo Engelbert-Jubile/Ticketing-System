@@ -1,4 +1,4 @@
 @props(['url'])
 {{ config('app.name') }}
-{{ config('app.tagline') }}
+{{ __(config('app.tagline')) }}
 {{ $url }}

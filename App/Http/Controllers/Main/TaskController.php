@@ -1342,7 +1342,7 @@ final class TaskController extends Controller
                 $dt = $dt->timezone($tz);
             }
 
-            return $dt->format($format);
+            return $dt->locale(app()->getLocale())->translatedFormat($format);
         } catch (\Throwable $e) {
             return (string) $value;
         }

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\RoleHelpers;
 use Illuminate\Auth\MustVerifyEmail as MustVerifyEmailTrait;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -73,7 +74,7 @@ use Spatie\Permission\Traits\HasRoles;
  *
  * @mixin \Eloquent
  */
-class User extends Authenticatable implements MustVerifyEmail
+class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
 {
     use HasFactory, HasRoles, Notifiable {
         HasRoles::assignRole as protected traitAssignRole;
@@ -129,6 +130,11 @@ class User extends Authenticatable implements MustVerifyEmail
         }
 
         return (string) $this->email;
+    }
+
+    public function preferredLocale(): string
+    {
+        return \App\Support\UserLocale::resolve($this);
     }
 
     public function sendEmailVerificationNotification(): void

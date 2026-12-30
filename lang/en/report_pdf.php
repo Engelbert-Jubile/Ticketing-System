@@ -31,7 +31,7 @@ return [
     'subject' => 'Subject',
     'status' => 'Status',
     'priority' => 'Priority',
-    'priority_value' => ['high' => 'High', 'medium' => 'Medium', 'low' => 'Low'],
+    'priority_value' => ['critical' => 'Critical', 'high' => 'High', 'medium' => 'Medium', 'normal' => 'Normal', 'low' => 'Low'],
     'assignee' => 'Assigned to',
     'owner' => 'Project owner',
     'created' => 'Created on',

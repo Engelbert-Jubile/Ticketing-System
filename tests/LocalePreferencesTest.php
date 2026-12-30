@@ -79,9 +79,9 @@ test('language belongs only to the authenticated account and survives a new sess
     expect($alice->fresh()->preferred_locale)->toBe('id')->and($bob->fresh()->preferred_locale)->toBeNull()
         ->and(UserLocale::globalDefault())->toBe('en');
     $this->flushSession();
-    $this->actingAs($alice->fresh())->withHeaders(localeHeaders())->get('/en/dashboard/account/profile')
+    $this->actingAs($alice->fresh())->withHeaders(localeHeaders())->get(route('account.profile', ['locale' => 'en']))
         ->assertOk()->assertJsonPath('props.locale', 'id')->assertJsonPath('props.auth.user.preferred_locale', 'id');
-    $this->actingAs($bob->fresh())->withHeaders(localeHeaders())->get('/id/dashboard/account/profile')
+    $this->actingAs($bob->fresh())->withHeaders(localeHeaders())->get(route('account.profile', ['locale' => 'id']))
         ->assertOk()->assertJsonPath('props.locale', 'en')->assertJsonPath('props.auth.user.preferred_locale', null);
 });
 
@@ -142,3 +142,28 @@ test('existing notifications translate for each viewer while preserving the work
     expect(\App\Support\NotificationText::display($original))->toBe($original)
         ->and(\App\Support\NotificationText::display('Custom message: Belajar Hardware'))->toBe('Custom message: Belajar Hardware');
 });
+
+test('PDF downloads use the account language even when the URL has a different locale', function (string $locale, string $otherLocale, string $title, string $heading) {
+    $admin = User::factory()->create(['preferred_locale' => $locale]);
+    $admin->assignRole(Role::findOrCreate('superadmin', 'web'));
+
+    $export = app(\App\Services\ReportExportService::class);
+    $this->partialMock(\App\Services\ReportExportService::class)
+        ->shouldReceive('downloadPdf')->once()->andReturnUsing(function ($reportTitle, $columns, $rows, $meta, $filename) use ($export, $locale, $title, $heading) {
+            expect(app()->getLocale())->toBe($locale)
+                ->and($reportTitle)->toBe($title)
+                ->and($columns[0]['label'])->toBe($heading);
+
+            return $export->downloadPdf($reportTitle, $columns, $rows, $meta, $filename);
+        });
+
+    $this->actingAs($admin)->get(route('settings.export', [
+        'locale' => $otherLocale, 'type' => 'users', 'format' => 'pdf',
+    ]))->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Language', $locale)
+        ->assertDownload('users-export.pdf');
+})->with([
+    ['en', 'id', 'Users Export', 'Name'],
+    ['id', 'en', 'Ekspor pengguna', 'Nama'],
+]);

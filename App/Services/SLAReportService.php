@@ -231,7 +231,9 @@ return trim($user->display_name ?: $user->first_name.' '.$user->last_name ?: $us
             return ['raw' => null, 'display' => '—', 'diff' => null];
         }
 
-return ['raw' => $v->toDateTimeString(), 'display' => $v->translatedFormat('d M Y H:i'), 'diff' => $v->diffForHumans()];
+        $localized = $v->copy()->locale(app()->getLocale());
+
+        return ['raw' => $v->toDateTimeString(), 'display' => $localized->translatedFormat('d M Y H:i'), 'diff' => $localized->diffForHumans()];
     }
 
     protected function formatDurationMinutes(?float $m): string

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 
 class PasswordRecoveryNotification extends ResetPassword
 {
@@ -13,6 +14,8 @@ class PasswordRecoveryNotification extends ResetPassword
 
     protected function resetUrl($notifiable)
     {
-        return route('password.reset', ['locale' => $this->resetLocale, 'token' => $this->token, 'email' => $notifiable->getEmailForPasswordReset()]);
+        $locale = $notifiable instanceof HasLocalePreference ? $notifiable->preferredLocale() : $this->resetLocale;
+
+        return route('password.reset', ['locale' => $locale, 'token' => $this->token, 'email' => $notifiable->getEmailForPasswordReset()]);
     }
 }
