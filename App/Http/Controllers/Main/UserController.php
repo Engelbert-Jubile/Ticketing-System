@@ -110,8 +110,15 @@ class UserController extends Controller
         $reportPaths = [routeLocale('users.report', absolute: false), routeLocale('users.index', absolute: false)];
         $backUrl = is_string($from) && in_array(explode('?', $from, 2)[0], $reportPaths, true) ? $from : $reportPaths[0];
 
+        $canUpdate = $request->user()->can('update', $user);
+        $canDelete = $request->user()->can('delete', $user);
+
         return Inertia::render('Users/Show', [
             'user' => $this->transformUserDetail($user) + [
+                'links' => [
+                    'edit' => $canUpdate ? routeLocale('users.edit', ['user' => $user->id]) : null,
+                    'destroy' => $canDelete ? routeLocale('users.destroy', ['user' => $user->id]) : null,
+                ],
                 'position' => $user->position,
                 'phone_wa' => $user->phone_wa,
                 'address' => $user->address,
@@ -120,8 +127,8 @@ class UserController extends Controller
                 'photo_url' => $this->directoryPhotoUrl($user),
             ],
             'can' => [
-                'update' => $request->user()->can('update', $user),
-                'delete' => $request->user()->can('delete', $user),
+                'update' => $canUpdate,
+                'delete' => $canDelete,
             ],
             'meta' => [
                 'backUrl' => $backUrl,
@@ -382,6 +389,9 @@ class UserController extends Controller
 
     private function transformUserSummary(User $user, User $viewer, string $from): array
     {
+        $canView = $viewer->can('view', $user);
+        $canUpdate = $canView && $viewer->can('update', $user);
+        $canDelete = $canView && $viewer->can('delete', $user);
         $roles = $user->roles->map(function ($role) {
             $canonical = RoleHelpers::canonical($role->name) ?? $role->name;
 
@@ -398,18 +408,18 @@ class UserController extends Controller
             'name' => trim($user->first_name.' '.($user->last_name ?? '')) ?: null,
             'email' => $user->email,
             'initials' => strtoupper(substr($user->username ?? $user->email, 0, 1)),
-            'photo_url' => $this->directoryPhotoUrl($user),
+            'photo_url' => $canView ? $this->directoryPhotoUrl($user) : null,
             'avatar_template' => $user->avatar_template ?? 'male',
             'roles' => $roles,
             'unit' => $user->unit,
             'links' => [
-                'show' => routeLocale('users.show', ['user' => $user->id, 'from' => $from]),
-                'edit' => $viewer->can('update', $user) ? routeLocale('users.edit', ['user' => $user->id]) : null,
-                'destroy' => $viewer->can('delete', $user) ? routeLocale('users.destroy', ['user' => $user->id]) : null,
+                'show' => $canView ? routeLocale('users.show', ['user' => $user->id, 'from' => $from]) : null,
+                'edit' => $canUpdate ? routeLocale('users.edit', ['user' => $user->id]) : null,
+                'destroy' => $canDelete ? routeLocale('users.destroy', ['user' => $user->id]) : null,
             ],
             'can' => [
-                'update' => $viewer->can('update', $user),
-                'delete' => $viewer->can('delete', $user),
+                'update' => $canUpdate,
+                'delete' => $canDelete,
             ],
         ];
     }
@@ -443,10 +453,6 @@ class UserController extends Controller
             'role' => $primaryRole,
             'unit' => $user->unit,
             'name' => trim($user->first_name.' '.($user->last_name ?? '')),
-            'links' => [
-                'edit' => routeLocale('users.edit', ['user' => $user->id]),
-                'destroy' => routeLocale('users.destroy', ['user' => $user->id]),
-            ],
         ];
     }
 

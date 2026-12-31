@@ -141,7 +141,10 @@ class HandleInertiaRequests extends Middleware
             $request->routeIs('projects.*') => 'project',
             default => $request->route('workspaceDashboard'),
         };
-        $metrics = ['can_manage_users' => $user->can('viewAny', User::class)];
+        $metrics = [
+            'can_view_users' => $user->can('viewAny', User::class),
+            'can_manage_users' => $user->can('create', User::class),
+        ];
 
         $restricted = app(WorkspaceAccess::class)->restricted($user);
         foreach ($counters as $type => $count) {

@@ -1,6 +1,10 @@
 <template>
   <div class="mx-auto max-w-6xl space-y-6 px-4 py-6 lg:px-0">
-    <MenuPageHeader icon="groups" :title="$t('User Report')" :description="$t('Kelola akun pengguna dan hak akses di sistem.')" />
+    <MenuPageHeader
+      icon="groups"
+      :title="canManageUsers ? $t('User Report') : $t('nav.userList')"
+      :description="canManageUsers ? $t('Kelola akun pengguna dan hak akses di sistem.') : $t('View users in your unit or plant.')"
+    />
 
     <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900" :aria-busy="isFiltering">
       <div class="grid gap-3 sm:items-center" :class="unitOptions
@@ -88,7 +92,7 @@
               <th class="px-4 py-3 text-left">Email</th>
               <th class="px-4 py-3 text-left">{{ $t('Unit / Plant') }}</th>
               <th class="px-4 py-3 text-left">{{ $t("Role") }}</th>
-              <th class="px-4 py-3 text-right">{{ $t("Actions") }}</th>
+              <th v-if="canManageUsers" class="px-4 py-3 text-right">{{ $t("Actions") }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 bg-white dark:divide-slate-700 dark:bg-slate-900/60">
@@ -101,7 +105,7 @@
                   </div>
                   <div>
                     <div class="font-semibold text-slate-900 dark:text-slate-100">{{ user.username }}</div>
-                    <Link :href="user.links.show" class="text-xs text-blue-600 hover:underline dark:text-blue-400">Detail</Link>
+                    <Link v-if="user.links.show" :href="user.links.show" class="text-xs text-blue-600 hover:underline dark:text-blue-400">Detail</Link>
                   </div>
                 </div>
               </td>
@@ -121,7 +125,7 @@
                   </span>
                 </div>
               </td>
-              <td class="px-4 py-3 text-right">
+              <td v-if="canManageUsers" class="px-4 py-3 text-right">
                 <Dropdown v-if="user.can.update || user.can.delete" align="right" width-class="w-44" teleport>
                   <template #trigger>
                     <span class="material-icons text-base">more_vert</span>
@@ -150,7 +154,7 @@
               </td>
             </tr>
             <tr v-if="!rows.length">
-              <td colspan="6" class="px-4 py-10 text-center text-slate-400">{{ $t("Tidak ada data.") }}</td>
+              <td :colspan="canManageUsers ? 6 : 5" class="px-4 py-10 text-center text-slate-400">{{ $t("Tidak ada data.") }}</td>
             </tr>
           </tbody>
         </table>
@@ -456,7 +460,7 @@ function handleKeydown(event) {
 
 const flash = computed(() => page.props.flash || {});
 
-const can = computed(() => props.can || {});
+const canManageUsers = computed(() => page.props.sidebarMetrics?.can_manage_users === true);
 
 const users = computed(() => props.users || { data: [], links: [] });
 

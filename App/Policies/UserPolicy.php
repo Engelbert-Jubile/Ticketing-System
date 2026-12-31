@@ -24,23 +24,18 @@ class UserPolicy
         return null; // lanjut ke method spesifik
     }
 
-    /**
-     * Lihat daftar user
-     * admin & superadmin boleh (superadmin sudah lolos via before()).
-     */
     public function viewAny(User $actor): bool
     {
-        return $actor->hasRole('admin');
+        return $actor->hasAnyRole(['admin', 'user']);
     }
 
     /**
-     * Lihat detail user
-     * Admin hanya dapat melihat akun di Unit/Plant yang sama.
+     * Admin dan user dapat melihat detail akun dalam Unit/Plant yang sama.
      */
     public function view(User $actor, User $target): bool
     {
-        return $actor->is($target)
-            || ($actor->hasRole('admin') && filled($actor->unit) && $actor->unit === $target->unit);
+        return $this->viewAny($actor)
+            && ($actor->is($target) || (filled($actor->unit) && $actor->unit === $target->unit));
     }
 
     /**

@@ -876,17 +876,19 @@
           x-transition:enter="transition ease-out duration-150"
           x-transition:leave="transition ease-in duration-100"
           class="mt-1 space-y-1 pl-10">
+          @can('create', \App\Models\User::class)
           <li>
             <a href="{{ $usersCreate }}"
               @click.prevent="clearActives(); badgePing('menu.users'); setSel('{{ $usersCreate }}'); navTo('{{ $usersCreate }}', $event, 'pulse', 320)"
               class="{{ $linkBase }} {{ request()->routeIs('users.create') ? $linkActive.' is-active' : '' }}"
               :class="sel === '{{ $usersCreate }}' ? '{{ $linkActive }} is-active' : ''">Create User</a>
           </li>
+          @endcan
           <li>
             <a href="{{ $usersReport }}"
               @click.prevent="clearActives(); badgePing('menu.users'); setSel('{{ $usersReport }}'); navTo('{{ $usersReport }}', $event, 'pulse', 320)"
               class="{{ $linkBase }} {{ request()->routeIs('users.report') ? $linkActive.' is-active' : '' }}"
-              :class="sel === '{{ $usersReport }}' ? '{{ $linkActive }} is-active' : ''">Report</a>
+              :class="sel === '{{ $usersReport }}' ? '{{ $linkActive }} is-active' : ''">{{ __('User List') }}</a>
           </li>
         </ul>
       </li>

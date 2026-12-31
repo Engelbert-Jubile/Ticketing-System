@@ -220,6 +220,7 @@ const sidebarMetrics = computed(() => page.props.sidebarMetrics ?? {
   tickets_in_progress_count: 0,
   tasks_in_progress_count: 0,
   projects_in_progress_count: 0,
+  can_view_users: false,
   can_manage_users: false,
 })
 const badgeValue = value => {
@@ -556,19 +557,19 @@ const navItems = computed(() => {
     })
   }
 
-  if (metrics.can_manage_users) {
+  if (metrics.can_view_users) {
     items.push({
       type: 'group',
       key: 'users',
       label: t('nav.users'),
       icon: 'people',
       children: [
-        {
+        ...(metrics.can_manage_users ? [{
           key: 'users.create',
           label: t('nav.createUser'),
           href: resolveRouteName('users.create'),
           match: path => path === '/users/create',
-        },
+        }] : []),
         {
           key: 'users.report',
           label: t('nav.userList'),
