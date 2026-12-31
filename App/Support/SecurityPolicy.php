@@ -10,22 +10,6 @@ use Symfony\Component\HttpFoundation\IpUtils;
 
 class SecurityPolicy
 {
-    public static function dummyAccountsEnabled(): bool
-    {
-        if (! config('features.email_verification', true)) {
-            return false;
-        }
-
-        if (app()->environment('local', 'testing', 'dev', 'aws-dev', 'development', 'staging')) {
-            return true;
-        }
-
-        // AWS-dev runs in production mode. Use the configured URL, never the request Host.
-        return app()->environment('production')
-            && config('features.aws_dev_dummy_accounts') === true
-            && strtolower((string) parse_url(config('app.url'), PHP_URL_HOST)) === 'tickora-dev.kftd.co.id';
-    }
-
     public static function requiresEmailVerification(User $user): bool
     {
         return config('features.email_verification', true)

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\SecurityPolicy;
 use App\Support\UserUnitOptions;
 use Illuminate\Console\Command;
+use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use SimpleXMLElement;
@@ -14,6 +15,8 @@ use ZipArchive;
 
 class ImportDummyAccounts extends Command
 {
+    use ConfirmableTrait;
+
     protected $signature = 'tickme:import-dummy {file : File XLSX registrasi Tickme}
         {--apply : Simpan baris yang lolos validasi}';
 
@@ -23,12 +26,6 @@ class ImportDummyAccounts extends Command
 
     public function handle(): int
     {
-        if (! SecurityPolicy::dummyAccountsEnabled()) {
-            $this->error('Impor hanya tersedia di lingkungan uji dengan fitur verifikasi email aktif.');
-
-            return self::FAILURE;
-        }
-
         $rows = $this->readWorkbook($this->argument('file'));
         $accepted = [];
         $issues = [];
@@ -101,6 +98,10 @@ class ImportDummyAccounts extends Command
             $this->line('Simulasi selesai. Tambahkan --apply untuk menyimpan.');
 
             return self::SUCCESS;
+        }
+
+        if (! $this->confirmToProceed('Impor akun dummy ke database '.DB::connection()->getDatabaseName().'. Pastikan ini database pengujian.')) {
+            return self::FAILURE;
         }
 
         DB::transaction(function () use ($accepted) {

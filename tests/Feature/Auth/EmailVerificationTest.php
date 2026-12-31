@@ -7,7 +7,6 @@ use App\Notifications\VerifyEmailNotification;
 use App\Services\ExcelExportService;
 use App\Services\Security\RecaptchaVerifier;
 use App\Services\SettingsService;
-use App\Support\SecurityPolicy;
 use App\Support\UserUnitOptions;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Artisan;
@@ -38,21 +37,6 @@ class EmailVerificationTest extends TestCase
         $this->mock(RecaptchaVerifier::class)->shouldReceive('isEnabled')->andReturnFalse();
     }
 
-    public function test_dummy_import_in_production_mode_requires_opt_in_and_the_aws_dev_host(): void
-    {
-        $this->app['env'] = 'production';
-        config(['app.url' => 'https://tickora-dev.kftd.co.id', 'features.aws_dev_dummy_accounts' => false]);
-        $this->assertFalse(SecurityPolicy::dummyAccountsEnabled());
-
-        config(['features.aws_dev_dummy_accounts' => true]);
-        $this->assertTrue(SecurityPolicy::dummyAccountsEnabled());
-        config(['app.url' => 'https://tickora.kftd.co.id']);
-        $this->assertFalse(SecurityPolicy::dummyAccountsEnabled());
-
-        config(['app.url' => 'https://tickora-dev.kftd.co.id', 'features.email_verification' => false]);
-        $this->assertFalse(SecurityPolicy::dummyAccountsEnabled());
-    }
-
     public function test_global_otp_switch_applies_to_imported_and_regular_accounts_and_can_be_reversed(): void
     {
         Artisan::call('migrate', ['--path' => [
@@ -77,6 +61,12 @@ class EmailVerificationTest extends TestCase
         try {
             $this->artisan('tickme:import-dummy', ['file' => $file])->assertSuccessful();
             $this->assertDatabaseCount('users', 1);
+            $this->app['env'] = 'production';
+            $this->artisan('tickme:import-dummy', ['file' => $file, '--apply' => true])
+                ->expectsConfirmation('Are you sure you want to run this command?', 'no')
+                ->assertFailed();
+            $this->assertDatabaseCount('users', 1);
+            $this->app['env'] = 'testing';
             $this->artisan('tickme:import-dummy', ['file' => $file, '--apply' => true])->assertSuccessful();
         } finally {
             unlink($file);

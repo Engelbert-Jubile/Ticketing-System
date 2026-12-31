@@ -9,6 +9,5 @@ return [
     'rebuild_indexes' => env('FEATURE_REBUILD_INDEXES', true),
     'system_actions_in_production' => env('FEATURE_SYSTEM_ACTIONS_PROD', false),
     'email_verification' => env('FEATURE_EMAIL_VERIFICATION', true),
-    'aws_dev_dummy_accounts' => env('FEATURE_AWS_DEV_DUMMY_ACCOUNTS', false),
 ];
 
