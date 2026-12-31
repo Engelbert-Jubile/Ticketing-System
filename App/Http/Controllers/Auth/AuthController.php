@@ -33,7 +33,7 @@ class AuthController extends Controller
             $rules['g-recaptcha-response'] = ['required', 'string'];
         }
 
-        $data = $request->validate($rules, [], ['unit' => __('Unit/Plant')]);
+        $data = $request->validate($rules, [], ['unit' => __('Head Office/Plant')]);
 
         $this->ensureRecaptcha($request);
 

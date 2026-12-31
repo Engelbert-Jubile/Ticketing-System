@@ -204,7 +204,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
             </div>
 
             <div class="space-y-1">
-              <label for="unitButton" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Unit/Plant') }}</label>
+              <label for="unitButton" class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Head Office/Plant') }}</label>
               <div class="unit-select relative" id="unitSelect" data-open="false" data-side="bottom">
                 <input id="unit" type="hidden" name="unit" value="{{ $selectedUnit }}" />
                 <span class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-zinc-600 dark:text-zinc-300">
@@ -218,7 +218,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
                 <button id="unitButton" type="button"
                   class="welcome-field pl-10 pr-10 text-start"
                   aria-expanded="false" aria-controls="unitMenu">
-                  <span id="unitButtonLabel" class="{{ $selectedUnit ? '' : 'text-slate-500' }}">{{ $selectedUnitLabel ?: __('Select Unit/Plant') }}</span>
+                  <span id="unitButtonLabel" class="{{ $selectedUnit ? '' : 'text-slate-500' }}">{{ $selectedUnitLabel ?: __('Select Head Office/Plant') }}</span>
                 </button>
 
                 <span class="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center pr-3 text-zinc-600 dark:text-zinc-300">
@@ -230,9 +230,9 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
                 <div id="unitMenu" inert
                   class="unit-menu absolute left-0 right-0 z-30">
                   <div class="unit-menu-head px-4 py-3">
-                    <p id="unitMenuLabel" class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Select Unit/Plant') }}</p>
+                    <p id="unitMenuLabel" class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Select Head Office/Plant') }}</p>
                     <div role="tablist" aria-labelledby="unitMenuLabel" class="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
-                      @foreach(['unit' => __('Unit'), 'plant' => __('Plant')] as $group => $label)
+                      @foreach(['unit' => __('Head Office: Unit'), 'plant' => __('Plant')] as $group => $label)
                       <button id="unitTab-{{ $group }}" type="button" role="tab" aria-controls="unitTabPanel"
                         aria-selected="{{ $group === 'unit' ? 'true' : 'false' }}" tabindex="{{ $group === 'unit' ? '0' : '-1' }}"
                         class="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 aria-selected:bg-white aria-selected:text-slate-900 aria-selected:shadow-sm dark:text-slate-300 dark:hover:text-slate-100 dark:aria-selected:bg-slate-700 dark:aria-selected:text-white"
@@ -641,7 +641,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
         });
         input.value = value || "";
         var hasValue = Boolean(value);
-        buttonLabel.textContent = selectedOption ? selectedOption.textContent.trim() : (value || @json(__('Select Unit/Plant')));
+        buttonLabel.textContent = selectedOption ? selectedOption.textContent.trim() : (value || @json(__('Select Head Office/Plant')));
         buttonLabel.classList.toggle("text-slate-500", !hasValue);
         options.forEach(function(optionButton) {
           var selected = optionButton === selectedOption;
@@ -876,7 +876,7 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
         if (unitInput && !unitInput.value) {
           e.preventDefault();
           if (unitClientError) {
-            unitClientError.textContent = @json(__('Please select a Unit/Plant.'));
+            unitClientError.textContent = @json(__('Please select a Head Office/Plant.'));
             unitClientError.classList.remove('hidden');
           }
           if (unitButton) unitButton.focus();

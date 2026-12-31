@@ -169,7 +169,7 @@ class UserController extends Controller
             'password' => ['required', 'confirmed', SecurityPolicy::passwordRule()],
             'role' => ['required', 'string', Rule::in(['user', 'admin', 'superadmin'])],
             'unit' => ['nullable', 'string', 'max:120', Rule::in(UserUnitOptions::assignableValues())],
-        ], [], ['unit' => __('Unit/Plant')]);
+        ], [], ['unit' => __('Head Office/Plant')]);
 
         // Batas kewenangan pemilih role
         $actor = $request->user();
@@ -187,7 +187,7 @@ class UserController extends Controller
         }
 
         if (! $actorIsSuper && empty($validated['unit'])) {
-            return back()->withErrors(['unit' => __('A Unit/Plant is required when an Admin/User creates an account.')])->withInput();
+            return back()->withErrors(['unit' => __('A Head Office/Plant is required when an Admin/User creates an account.')])->withInput();
         }
 
         // (Opsional) Pastikan hanya satu superadmin

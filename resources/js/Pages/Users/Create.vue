@@ -105,20 +105,20 @@
       </div>
 
       <div>
-        <label for="unit" class="block text-sm font-medium text-slate-700 dark:text-slate-200">{{ $t('Unit/Plant') }}</label>
+        <label for="unit" class="block text-sm font-medium text-slate-700 dark:text-slate-200">{{ $t('Head Office/Plant') }}</label>
         <WorkflowSelect
           id="unit"
           v-model="form.unit"
           :option-groups="unitGroups"
-          :aria-label="$t('Unit/Plant')"
-          :placeholder="$t('Select Unit/Plant')"
+          :aria-label="$t('Head Office/Plant')"
+          :placeholder="$t('Select Head Office/Plant')"
           :required="unitRequired"
           class="mt-1"
           searchable
         />
         <input type="hidden" name="unit" :value="form.unit" />
         <p v-if="form.errors.unit" class="mt-1 text-xs text-rose-500">{{ form.errors.unit }}</p>
-        <p v-else-if="unitRequired" class="mt-1 text-xs text-slate-500">{{ $t('A Unit/Plant is required when an Admin/User creates an account.') }}</p>
+        <p v-else-if="unitRequired" class="mt-1 text-xs text-slate-500">{{ $t('A Head Office/Plant is required when an Admin/User creates an account.') }}</p>
       </div>
 
       <div class="flex justify-end gap-2">
@@ -175,7 +175,7 @@ const unitGroups = computed(() => {
 
   return [
     {
-      label: translateUi('Unit'),
+      label: translateUi('Head Office: Unit'),
       options: unitRequired.value ? units : [{ value: '', label: '—' }, ...units],
       searchPlaceholder: translateUi('Search units...'),
       emptyText: translateUi('No units found'),
