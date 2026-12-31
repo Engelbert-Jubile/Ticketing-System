@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\ImportDummyAccounts;
 use App\Http\Middleware\Spatie\PermissionMiddleware;
 use App\Http\Middleware\Spatie\RoleMiddleware;
 use App\Http\Middleware\Spatie\RoleOrPermissionMiddleware;
@@ -13,6 +14,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 $app = Application::configure(basePath: dirname(__DIR__))
+    // Laravel discovers app/Console/Commands before useAppPath() sets the uppercase App directory.
+    ->withCommands([ImportDummyAccounts::class])
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
