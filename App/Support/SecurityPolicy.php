@@ -2,12 +2,50 @@
 
 namespace App\Support;
 
+use App\Models\User;
 use App\Services\SettingsService;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Symfony\Component\HttpFoundation\IpUtils;
 
 class SecurityPolicy
 {
+    public static function dummyAccountsEnabled(): bool
+    {
+        return app()->environment('local', 'testing', 'dev', 'aws-dev', 'development', 'staging')
+            && config('features.email_verification', true);
+    }
+
+    public static function skipsDummyOtp(User $user): bool
+    {
+        return $user->dummy_import_email !== null
+            && $user->dummy_import_email === $user->email
+            && self::dummyAccountsEnabled()
+            && $user->hasExactRoles(['user'])
+            && app(SettingsService::class)->get('security', 'dummy_otp_enabled', true) === false;
+    }
+
+    public static function requiresEmailVerification(User $user): bool
+    {
+        return config('features.email_verification', true)
+            && ! $user->hasVerifiedEmail()
+            && ! $user->hasRole('superadmin')
+            && ($user->dummy_import_email !== null || str_ends_with(strtolower(trim((string) $user->email)), '@kftd.co.id'))
+            && ! self::skipsDummyOtp($user);
+    }
+
+    public static function registrationRules(): array
+    {
+        return [
+            'username' => ['required', 'string', 'max:10', 'unique:users,username'],
+            'first_name' => ['required', 'string', 'max:255'],
+            'last_name' => ['nullable', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', self::emailDomainRule(), 'unique:users,email'],
+            'password' => ['required', 'confirmed', self::passwordRule()],
+            'unit' => ['required', 'string', 'max:120', Rule::in(UserUnitOptions::assignableValues())],
+        ];
+    }
+
     public static function passwordRule(?SettingsService $settings = null): Password
     {
         $settings = $settings ?? app(SettingsService::class);

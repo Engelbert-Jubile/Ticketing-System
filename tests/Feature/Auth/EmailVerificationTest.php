@@ -4,7 +4,9 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use App\Notifications\VerifyEmailNotification;
+use App\Services\ExcelExportService;
 use App\Services\Security\RecaptchaVerifier;
+use App\Services\SettingsService;
 use App\Support\UserUnitOptions;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Artisan;
@@ -32,6 +34,60 @@ class EmailVerificationTest extends TestCase
         $this->withoutVite();
         Notification::fake();
         $this->mock(RecaptchaVerifier::class)->shouldReceive('isEnabled')->andReturnFalse();
+    }
+
+    public function test_dummy_otp_switch_only_affects_newly_imported_accounts_and_can_be_reversed(): void
+    {
+        Artisan::call('migrate', ['--path' => [
+            'database/migrations/2026_01_10_000001_update_app_settings_table.php',
+            'database/migrations/2026_01_10_000002_add_cast_type_to_app_settings.php',
+            'database/migrations/2026_01_10_000003_rename_settings_audit_logs_to_audit_logs.php',
+            'database/migrations/2026_12_31_000001_add_dummy_import_email_to_users.php',
+        ]]);
+        $regular = User::factory()->create(['email' => 'regular@kftd.co.id', 'email_verified_at' => null]);
+        $password = 'DummyTest!2026';
+        $file = app(ExcelExportService::class)->download(
+            ['Username', 'First Name', 'Last Name', 'Email', 'Unit/Plant', 'Password', 'Confirm Password'],
+            [
+                ['dummy', 'Test', 'User', 'dummy@kftd.co.id', 'Penjualan Cabang', $password, $password],
+                ['other', 'Other', '', $regular->email, 'Logistik', $password, $password],
+                ['dummy', 'Branch', '', 'branch@gmail.com', 'Logistik Cabang', $password, $password],
+                ['dummy2', 'Other', '', 'other@kftd.biz', 'Penjualan', $password, $password],
+                ['unknown', 'Branch', '', 'unknown@kftd.co.id', 'Unknown', $password, $password],
+            ],
+            'test.xlsx'
+        )->getFile()->getPathname();
+        try {
+            $this->artisan('tickme:import-dummy', ['file' => $file])->assertSuccessful();
+            $this->assertDatabaseCount('users', 1);
+            $this->artisan('tickme:import-dummy', ['file' => $file, '--apply' => true])->assertSuccessful();
+        } finally {
+            unlink($file);
+        }
+
+        $this->assertDatabaseCount('users', 4);
+        $branch = User::where('username', 'dummy3')->firstOrFail();
+        $this->assertSame('UNIT LOGISTIK', $branch->unit);
+        $this->assertMatchesRegularExpression('/^tickme-test-[a-f0-9]{12}@kftd\.co\.id$/', $branch->email);
+        $this->assertSame(2, User::where('email', 'like', 'tickme-test-%@kftd.co.id')->count());
+        $dummy = User::where('email', 'dummy@kftd.co.id')->firstOrFail();
+        $this->assertSame('UNIT PENJUALAN', $dummy->unit);
+        $this->assertNull($regular->fresh()->dummy_import_email);
+        $settings = app(SettingsService::class);
+        $this->assertTrue($settings->get('security', 'dummy_otp_enabled'));
+        $settings->updateGroup('security', ['dummy_otp_enabled' => false], null);
+        $this->post('/en/login', ['email' => $dummy->email, 'password' => $password])
+            ->assertRedirect(portalEntryUrl('en'));
+        $this->post('/en/email/verification-notification')->assertRedirect(portalEntryUrl('en'));
+        Notification::assertNothingSent();
+        $this->assertFalse($dummy->fresh()->hasVerifiedEmail());
+        $this->actingAs($regular)->post('/en/email/verification-notification');
+        Notification::assertSentTo($regular, VerifyEmailNotification::class);
+
+        $settings->updateGroup('security', ['dummy_otp_enabled' => true], null);
+        $this->actingAs($dummy)->get('/en/portal')->assertRedirect('/en/email/verify');
+        $this->post('/en/email/verification-notification');
+        Notification::assertSentTo($dummy, VerifyEmailNotification::class);
     }
 
     public function test_registration_sends_a_code_and_accepts_it_from_the_authenticated_verification_form(): void

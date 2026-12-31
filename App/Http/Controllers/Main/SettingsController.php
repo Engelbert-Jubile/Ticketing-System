@@ -130,6 +130,7 @@ class SettingsController extends Controller
             ],
             'features' => [
                 'current_ip' => $request->ip(),
+                'dummy_accounts' => SecurityPolicy::dummyAccountsEnabled(),
                 'impersonation' => (bool) config('features.impersonation', false),
                 'ip_restrictions' => (bool) config('features.ip_restrictions', false),
                 'maintenance_controls' => (bool) config('features.maintenance_controls', true),
@@ -223,7 +224,11 @@ class SettingsController extends Controller
             && ! SecurityPolicy::ipMatchesPolicy($request->ip(), $candidate['ip_allowlist'] ?? [], $candidate['ip_blocklist'] ?? [])) {
             throw ValidationException::withMessages(['ip_allowlist' => __('The policy must allow your current address or enable superadmin bypass.')]);
         }
-        $settings->updateGroup('security', $request->except('require_2fa'), $request->user(), $request);
+        $payload = $request->except('require_2fa');
+        if (! SecurityPolicy::dummyAccountsEnabled()) {
+            unset($payload['dummy_otp_enabled']);
+        }
+        $settings->updateGroup('security', $payload, $request->user(), $request);
 
         return back()->with('success', 'Security settings updated.');
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\SecurityPolicy;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -20,25 +21,12 @@ class EnsureEmailIsVerified
             return $next($request);
         }
 
-        // Superadmin can bypass email verification.
-        if (method_exists($user, 'hasRole') && $user->hasRole('superadmin')) {
+        // Re-enabling OTP must also challenge existing dummy sessions.
+        if ($user->dummy_import_email === null && ! config('features.enforce_verified_routes', false)) {
             return $next($request);
         }
 
-        if (! (bool) config('features.email_verification', true)) {
-            return $next($request);
-        }
-
-        $email = strtolower(trim((string) $user->email));
-        if (! str_ends_with($email, '@kftd.co.id')) {
-            return $next($request);
-        }
-        if ($user->hasVerifiedEmail()) {
-            return $next($request);
-        }
-
-        // Soft mode: keep the verified middleware in route stacks but do not block access.
-        if (! (bool) config('features.enforce_verified_routes', false)) {
+        if (! SecurityPolicy::requiresEmailVerification($user)) {
             return $next($request);
         }
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Services\EmailVerificationCodes;
+use App\Support\SecurityPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -15,7 +16,7 @@ class VerifyEmailController extends Controller
 
     public function notice(Request $request, string $locale): Response|RedirectResponse
     {
-        if ($request->user()->hasVerifiedEmail()) {
+        if ($request->user()->hasVerifiedEmail() || SecurityPolicy::skipsDummyOtp($request->user())) {
             return redirect()->to(portalEntryUrl($locale));
         }
 
@@ -29,7 +30,7 @@ class VerifyEmailController extends Controller
     public function verify(Request $request, string $locale): RedirectResponse
     {
         $user = $request->user();
-        if ($user->hasVerifiedEmail()) {
+        if ($user->hasVerifiedEmail() || SecurityPolicy::skipsDummyOtp($user)) {
             return redirect()->to(portalEntryUrl($locale));
         }
 
@@ -49,7 +50,7 @@ class VerifyEmailController extends Controller
     public function resend(Request $request, string $locale): RedirectResponse
     {
         $user = $request->user();
-        if ($user->hasVerifiedEmail()) {
+        if ($user->hasVerifiedEmail() || SecurityPolicy::skipsDummyOtp($user)) {
             return redirect()->to(portalEntryUrl($locale));
         }
 

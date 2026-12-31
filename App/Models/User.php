@@ -107,6 +107,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     protected $hidden = [
+        'dummy_import_email',
         'password',
         'remember_token',
     ];

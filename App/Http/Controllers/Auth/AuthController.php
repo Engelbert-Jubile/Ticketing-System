@@ -8,13 +8,10 @@ use App\Services\EmailVerificationCodes;
 use App\Services\Security\RecaptchaVerifier;
 use App\Services\SettingsService;
 use App\Support\SecurityPolicy;
-use App\Support\UserUnitOptions;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Spatie\Permission\Models\Role;
@@ -30,14 +27,7 @@ class AuthController extends Controller
     public function register(Request $request): \Illuminate\Http\RedirectResponse
     {
         $locale = app()->getLocale() ?? config('app.locale', 'en');
-        $rules = [
-            'username' => ['required', 'string', 'max:10', 'unique:users,username'],
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['nullable', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', SecurityPolicy::emailDomainRule(), 'unique:users,email'],
-            'password' => ['required', 'confirmed', SecurityPolicy::passwordRule()],
-            'unit' => ['required', 'string', 'max:120', Rule::in(UserUnitOptions::assignableValues())],
-        ];
+        $rules = SecurityPolicy::registrationRules();
 
         if ($this->recaptcha->isEnabled()) {
             $rules['g-recaptcha-response'] = ['required', 'string'];
@@ -69,7 +59,7 @@ class AuthController extends Controller
         $user->assignRole('user');
 
 
-        if ($this->shouldRequireEmailVerification($user)) {
+        if (SecurityPolicy::requiresEmailVerification($user)) {
             Auth::guard('web')->login($user);
             $request->session()->regenerate();
 
@@ -172,7 +162,7 @@ class AuthController extends Controller
         $request->session()->forget('url.intended');
         RateLimiter::clear($throttleKey);
 
-        if ($this->shouldRequireEmailVerification($user)) {
+        if (SecurityPolicy::requiresEmailVerification($user)) {
             return $this->redirectToVerification($user, $locale);
         }
 
@@ -226,24 +216,6 @@ class AuthController extends Controller
         }
 
         return $redirect;
-    }
-
-    private function shouldRequireEmailVerification(User $user): bool
-    {
-        if (! (bool) config('features.email_verification', true)) {
-            return false;
-        }
-
-        if ($user->hasRole('superadmin')) {
-            return false;
-        }
-
-        $email = strtolower(trim((string) $user->email));
-        if (! str_ends_with($email, '@kftd.co.id')) {
-            return false;
-        }
-
-        return $user instanceof MustVerifyEmail && ! $user->hasVerifiedEmail();
     }
 }
 

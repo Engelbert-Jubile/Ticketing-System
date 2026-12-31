@@ -88,6 +88,11 @@ class SettingsSchema
                 ],
             ],
             'security' => [
+                'dummy_otp_enabled' => [
+                    'type' => 'boolean',
+                    'default' => true,
+                    'rules' => ['boolean'],
+                ],
                 'enforce_ip_restrictions' => [
                     'type' => 'boolean',
                     'default' => false,
