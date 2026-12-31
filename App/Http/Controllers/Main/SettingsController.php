@@ -206,7 +206,8 @@ class SettingsController extends Controller
     {
         $settings->updateGroup('portal_access', $request->only('locked_workspaces'), $request->user(), $request);
 
-        return back()->with('success', __('Portal access saved.'));
+        return redirect()->route('settings', ['locale' => $request->route('locale')])
+            ->with('success', __('Portal access saved.'));
     }
 
     public function updateSecurity(Request $request, SettingsService $settings): RedirectResponse
