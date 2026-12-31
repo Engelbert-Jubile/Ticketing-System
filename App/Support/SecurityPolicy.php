@@ -12,17 +12,18 @@ class SecurityPolicy
 {
     public static function dummyAccountsEnabled(): bool
     {
-        return app()->environment('local', 'testing', 'dev', 'aws-dev', 'development', 'staging')
-            && config('features.email_verification', true);
-    }
+        if (! config('features.email_verification', true)) {
+            return false;
+        }
 
-    public static function skipsDummyOtp(User $user): bool
-    {
-        return $user->dummy_import_email !== null
-            && $user->dummy_import_email === $user->email
-            && self::dummyAccountsEnabled()
-            && $user->hasExactRoles(['user'])
-            && app(SettingsService::class)->get('security', 'dummy_otp_enabled', true) === false;
+        if (app()->environment('local', 'testing', 'dev', 'aws-dev', 'development', 'staging')) {
+            return true;
+        }
+
+        // AWS-dev runs in production mode. Use the configured URL, never the request Host.
+        return app()->environment('production')
+            && config('features.aws_dev_dummy_accounts') === true
+            && strtolower((string) parse_url(config('app.url'), PHP_URL_HOST)) === 'tickora-dev.kftd.co.id';
     }
 
     public static function requiresEmailVerification(User $user): bool
@@ -30,8 +31,7 @@ class SecurityPolicy
         return config('features.email_verification', true)
             && ! $user->hasVerifiedEmail()
             && ! $user->hasRole('superadmin')
-            && ($user->dummy_import_email !== null || str_ends_with(strtolower(trim((string) $user->email)), '@kftd.co.id'))
-            && ! self::skipsDummyOtp($user);
+            && app(SettingsService::class)->get('security', 'email_otp_enabled', true) !== false;
     }
 
     public static function registrationRules(): array

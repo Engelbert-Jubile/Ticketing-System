@@ -112,7 +112,7 @@ class ImportDummyAccounts extends Command
                 $user->assignRole($role);
             }
         });
-        $this->info(count($accepted).' akun dummy dibuat. Atur OTP akun dummy di Settings > Security.');
+        $this->info(count($accepted).' akun dummy dibuat. Pengaturan OTP di Settings > Security berlaku global.');
 
         return self::SUCCESS;
     }

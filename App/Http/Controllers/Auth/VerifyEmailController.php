@@ -16,7 +16,7 @@ class VerifyEmailController extends Controller
 
     public function notice(Request $request, string $locale): Response|RedirectResponse
     {
-        if ($request->user()->hasVerifiedEmail() || SecurityPolicy::skipsDummyOtp($request->user())) {
+        if (! SecurityPolicy::requiresEmailVerification($request->user())) {
             return redirect()->to(portalEntryUrl($locale));
         }
 
@@ -30,7 +30,7 @@ class VerifyEmailController extends Controller
     public function verify(Request $request, string $locale): RedirectResponse
     {
         $user = $request->user();
-        if ($user->hasVerifiedEmail() || SecurityPolicy::skipsDummyOtp($user)) {
+        if (! SecurityPolicy::requiresEmailVerification($user)) {
             return redirect()->to(portalEntryUrl($locale));
         }
 
@@ -50,7 +50,7 @@ class VerifyEmailController extends Controller
     public function resend(Request $request, string $locale): RedirectResponse
     {
         $user = $request->user();
-        if ($user->hasVerifiedEmail() || SecurityPolicy::skipsDummyOtp($user)) {
+        if (! SecurityPolicy::requiresEmailVerification($user)) {
             return redirect()->to(portalEntryUrl($locale));
         }
 

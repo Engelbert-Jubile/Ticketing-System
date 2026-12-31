@@ -7,6 +7,7 @@ use App\Notifications\VerifyEmailNotification;
 use App\Services\ExcelExportService;
 use App\Services\Security\RecaptchaVerifier;
 use App\Services\SettingsService;
+use App\Support\SecurityPolicy;
 use App\Support\UserUnitOptions;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Artisan;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class EmailVerificationTest extends TestCase
@@ -36,7 +38,22 @@ class EmailVerificationTest extends TestCase
         $this->mock(RecaptchaVerifier::class)->shouldReceive('isEnabled')->andReturnFalse();
     }
 
-    public function test_dummy_otp_switch_only_affects_newly_imported_accounts_and_can_be_reversed(): void
+    public function test_dummy_import_in_production_mode_requires_opt_in_and_the_aws_dev_host(): void
+    {
+        $this->app['env'] = 'production';
+        config(['app.url' => 'https://tickora-dev.kftd.co.id', 'features.aws_dev_dummy_accounts' => false]);
+        $this->assertFalse(SecurityPolicy::dummyAccountsEnabled());
+
+        config(['features.aws_dev_dummy_accounts' => true]);
+        $this->assertTrue(SecurityPolicy::dummyAccountsEnabled());
+        config(['app.url' => 'https://tickora.kftd.co.id']);
+        $this->assertFalse(SecurityPolicy::dummyAccountsEnabled());
+
+        config(['app.url' => 'https://tickora-dev.kftd.co.id', 'features.email_verification' => false]);
+        $this->assertFalse(SecurityPolicy::dummyAccountsEnabled());
+    }
+
+    public function test_global_otp_switch_applies_to_imported_and_regular_accounts_and_can_be_reversed(): void
     {
         Artisan::call('migrate', ['--path' => [
             'database/migrations/2026_01_10_000001_update_app_settings_table.php',
@@ -74,20 +91,58 @@ class EmailVerificationTest extends TestCase
         $this->assertSame('UNIT PENJUALAN', $dummy->unit);
         $this->assertNull($regular->fresh()->dummy_import_email);
         $settings = app(SettingsService::class);
-        $this->assertTrue($settings->get('security', 'dummy_otp_enabled'));
-        $settings->updateGroup('security', ['dummy_otp_enabled' => false], null);
+        $this->assertTrue($settings->get('security', 'email_otp_enabled'));
+        $settings->updateGroup('security', ['email_otp_enabled' => false], null);
         $this->post('/en/login', ['email' => $dummy->email, 'password' => $password])
             ->assertRedirect(portalEntryUrl('en'));
         $this->post('/en/email/verification-notification')->assertRedirect(portalEntryUrl('en'));
         Notification::assertNothingSent();
         $this->assertFalse($dummy->fresh()->hasVerifiedEmail());
-        $this->actingAs($regular)->post('/en/email/verification-notification');
-        Notification::assertSentTo($regular, VerifyEmailNotification::class);
+        $this->actingAs($regular)->post('/en/email/verification-notification')->assertRedirect(portalEntryUrl('en'));
+        $this->get('/en/email/verify')->assertRedirect(portalEntryUrl('en'));
+        $this->post('/en/email/verify', ['otp' => '123456'])->assertRedirect(portalEntryUrl('en'));
+        $regular->sendEmailVerificationNotification();
+        Notification::assertNothingSent();
+        $this->assertFalse($regular->fresh()->hasVerifiedEmail());
 
-        $settings->updateGroup('security', ['dummy_otp_enabled' => true], null);
+        $settings->updateGroup('security', ['email_otp_enabled' => true], null);
+        $this->get('/en/portal')->assertRedirect('/en/email/verify');
+        $this->post('/en/email/verification-notification');
+        Notification::assertSentTo($regular, VerifyEmailNotification::class);
         $this->actingAs($dummy)->get('/en/portal')->assertRedirect('/en/email/verify');
         $this->post('/en/email/verification-notification');
         Notification::assertSentTo($dummy, VerifyEmailNotification::class);
+    }
+
+    public function test_superadmin_can_disable_email_otp_for_registration_and_login_in_production(): void
+    {
+        Artisan::call('migrate', ['--path' => [
+            'database/migrations/2026_01_10_000001_update_app_settings_table.php',
+            'database/migrations/2026_01_10_000002_add_cast_type_to_app_settings.php',
+            'database/migrations/2026_01_10_000003_rename_settings_audit_logs_to_audit_logs.php',
+        ]]);
+        $this->app['env'] = 'production';
+        $admin = User::factory()->create(['email_verified_at' => null]);
+        $admin->assignRole(Role::findOrCreate('superadmin', 'web'));
+        $this->withSession(['_token' => 'settings-test'])->withHeader('X-CSRF-TOKEN', 'settings-test');
+        $this->actingAs($admin)->post('/en/dashboard/settings/security', ['email_otp_enabled' => false])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertFalse(app(SettingsService::class)->get('security', 'email_otp_enabled'));
+        $this->app['auth']->guard()->logout();
+
+        $credentials = ['email' => 'global@kftd.co.id', 'password' => 'GlobalTest!2026'];
+        $this->post('/en/register', $credentials + [
+            'username' => 'global',
+            'first_name' => 'Global',
+            'password_confirmation' => $credentials['password'],
+            'unit' => UserUnitOptions::assignableValues()[0],
+        ])->assertSessionHasNoErrors()->assertRedirect('/en/login');
+        $this->post('/en/login', $credentials)->assertRedirect(portalEntryUrl('en'));
+        $this->withHeader('X-CSRF-TOKEN', csrf_token());
+        $this->post('/en/dashboard/settings/security', ['email_otp_enabled' => true])->assertForbidden();
+        $this->assertFalse(app(SettingsService::class)->get('security', 'email_otp_enabled'));
+        $this->assertFalse(User::where('email', $credentials['email'])->firstOrFail()->hasVerifiedEmail());
+        Notification::assertNothingSent();
     }
 
     public function test_registration_sends_a_code_and_accepts_it_from_the_authenticated_verification_form(): void

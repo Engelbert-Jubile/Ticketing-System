@@ -16,17 +16,7 @@ class EnsureEmailIsVerified
     {
         $user = $request->user();
 
-        // Let auth middleware handle guests.
-        if (! $user) {
-            return $next($request);
-        }
-
-        // Re-enabling OTP must also challenge existing dummy sessions.
-        if ($user->dummy_import_email === null && ! config('features.enforce_verified_routes', false)) {
-            return $next($request);
-        }
-
-        if (! SecurityPolicy::requiresEmailVerification($user)) {
+        if (! $user || ! SecurityPolicy::requiresEmailVerification($user)) {
             return $next($request);
         }
 

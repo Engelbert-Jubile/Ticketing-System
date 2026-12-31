@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Notifications\VerifyEmailNotification;
+use App\Support\SecurityPolicy;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ class EmailVerificationCodes
             $now = now()->timestamp;
             $previous = Cache::get($key);
 
-            if (! $recipient || $recipient->hasVerifiedEmail()
+            if (! $recipient || ! SecurityPolicy::requiresEmailVerification($recipient)
                 || ($previous['sent_at'] ?? 0) > $now - 60
                 || RateLimiter::tooManyAttempts($key.':send', 5)) {
                 return null;
@@ -82,7 +83,7 @@ class EmailVerificationCodes
 
             $verified = DB::transaction(function () use ($user, $code, $challenge) {
                 $recipient = User::query()->lockForUpdate()->findOrFail($user->getKey());
-                if ($recipient->hasVerifiedEmail() || ! hash_equals($challenge['digest'], $this->digest($recipient, $code))) {
+                if (! SecurityPolicy::requiresEmailVerification($recipient) || ! hash_equals($challenge['digest'], $this->digest($recipient, $code))) {
                     return null;
                 }
 

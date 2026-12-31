@@ -269,20 +269,21 @@
               </label>
             </div>
 
-            <div v-if="features.dummy_accounts" class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
-              <label class="flex cursor-pointer items-center justify-between gap-4">
+            <div class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
+              <label class="flex items-center justify-between gap-4" :class="features.email_verification ? 'cursor-pointer' : 'cursor-not-allowed'">
                 <span>
-                  <span class="block text-sm font-semibold">{{ t('settings.security.dummyOtp') }}</span>
-                  <span class="block text-xs text-slate-500 dark:text-slate-300">{{ t('settings.security.dummyOtpHelp') }}</span>
+                  <span class="block text-sm font-semibold">{{ t('settings.security.emailOtp') }}</span>
+                  <span class="block text-xs text-slate-500 dark:text-slate-300">{{ t('settings.security.emailOtpHelp') }}</span>
                 </span>
                 <span class="relative inline-flex shrink-0">
-                  <input v-model="securityForm.dummy_otp_enabled" type="checkbox" role="switch" class="peer sr-only" />
+                  <input v-model="securityForm.email_otp_enabled" type="checkbox" role="switch" class="peer sr-only" :disabled="!features.email_verification" />
                   <span class="h-6 w-11 rounded-full bg-slate-300 peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400"></span>
                   <span class="absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition peer-checked:translate-x-5"></span>
                 </span>
               </label>
-              <p v-if="!securityForm.dummy_otp_enabled" class="mt-2 text-xs text-amber-700 dark:text-amber-300">{{ t('settings.security.dummyOtpOff') }}</p>
-              <p v-if="securityForm.errors.dummy_otp_enabled" class="form-error">{{ securityForm.errors.dummy_otp_enabled }}</p>
+              <p v-if="!features.email_verification" class="mt-2 text-xs text-amber-700 dark:text-amber-300">{{ t('settings.security.emailOtpDisabled') }}</p>
+              <p v-else-if="!securityForm.email_otp_enabled" class="mt-2 text-xs text-amber-700 dark:text-amber-300">{{ t('settings.security.emailOtpOff') }}</p>
+              <p v-if="securityForm.errors.email_otp_enabled" class="form-error">{{ securityForm.errors.email_otp_enabled }}</p>
             </div>
 
             <div class="mt-6 flex flex-wrap items-center gap-3">
@@ -1094,7 +1095,7 @@ const resetGeneral = () => {
 };
 
 const securityForm = useForm({
-  dummy_otp_enabled: props.settings.security?.dummy_otp_enabled ?? true,
+  email_otp_enabled: features.value.email_verification && (props.settings.security?.email_otp_enabled ?? true),
   enforce_ip_restrictions: props.settings.security?.enforce_ip_restrictions ?? false,
   allow_superadmin_ip_bypass: props.settings.security?.allow_superadmin_ip_bypass ?? true,
   session_timeout_minutes: props.settings.security?.session_timeout_minutes ?? 30,
@@ -1151,7 +1152,10 @@ watch(emailDomainsText, value => {
 });
 
 const saveSecurity = () => {
-  securityForm.post(resolveRoute('settings.security.update'), {
+  securityForm.transform(data => {
+    const { email_otp_enabled, ...rest } = data;
+    return email_otp_enabled === securityInitial.value.email_otp_enabled ? rest : data;
+  }).post(resolveRoute('settings.security.update'), {
     preserveScroll: true,
     preserveState: true,
     onSuccess: () => {
