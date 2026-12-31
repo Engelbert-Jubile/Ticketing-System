@@ -3,7 +3,9 @@
     <MenuPageHeader icon="groups" :title="$t('User Report')" :description="$t('Kelola akun pengguna dan hak akses di sistem.')" />
 
     <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900" :aria-busy="isFiltering">
-      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)_auto] sm:items-center">
+      <div class="grid gap-3 sm:items-center" :class="unitOptions
+        ? 'sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,18rem)_12rem_auto]'
+        : 'sm:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)_auto]'">
         <div class="relative min-w-0">
           <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
             <span class="material-icons text-base">search</span>
@@ -21,6 +23,16 @@
             @keyup.enter.prevent="applySearch"
           />
         </div>
+
+        <SearchableSelect
+          v-if="unitOptions"
+          class="min-w-0"
+          :model-value="selectedUnit || '__all__'"
+          :options="unitChoices"
+          :aria-label="$t('Unit / Plant')"
+          :search-placeholder="$t('Search for a unit or plant')"
+          @update:model-value="value => selectedUnit = value === '__all__' ? '' : value"
+        />
 
         <div class="min-w-0">
           <MultiSelect
@@ -74,7 +86,7 @@
               <th class="px-4 py-3 text-left">{{ $t("User") }}</th>
               <th class="px-4 py-3 text-left hidden md:table-cell">{{ $t("Nama Lengkap") }}</th>
               <th class="px-4 py-3 text-left">Email</th>
-              <th class="px-4 py-3 text-left">Unit</th>
+              <th class="px-4 py-3 text-left">{{ $t('Unit / Plant') }}</th>
               <th class="px-4 py-3 text-left">{{ $t("Role") }}</th>
               <th class="px-4 py-3 text-right">{{ $t("Actions") }}</th>
             </tr>
@@ -97,7 +109,7 @@
               <td class="px-4 py-3">
                 <a :href="`mailto:${user.email}`" class="text-blue-600 hover:underline dark:text-blue-400">{{ user.email }}</a>
               </td>
-              <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{{ user.unit || '—' }}</td>
+              <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{{ user.unit || $t('No unit') }}</td>
               <td class="px-4 py-3">
                 <div class="flex flex-wrap gap-1">
                   <span
@@ -186,6 +198,7 @@ import { route as ziggyRoute } from 'ziggy-js';
 import { Ziggy } from '@/ziggy';
 import Dropdown from '@/Components/Dropdown.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
+import SearchableSelect from '@/Components/SearchableSelect.vue';
 import ProfileAvatar from '@/Components/ProfileAvatar.vue';
 import ReportPagination from '@/Components/ReportPagination.vue';
 
@@ -193,6 +206,7 @@ const props = defineProps({
   users: { type: Object, required: true },
   filters: { type: Object, default: () => ({}) },
   roles: { type: Array, default: () => [] },
+  unitOptions: { type: Object, default: null },
 });
 
 const page = usePage();
@@ -204,10 +218,19 @@ const route = (name, params = {}, absolute = false) => ziggyRoute(
 );
 
 const perPageOptions = [10, 15, 25, 50, 100];
+const unitChoices = computed(() => [
+  { value: '__all__', label: uiText('All units and plants') },
+  { value: '__none__', label: uiText('No unit') },
+  ...['unit', 'plant'].map(group => ({
+    label: uiText(group === 'plant' ? 'Plants' : 'Units'),
+    children: (props.unitOptions?.[group] ?? []).map(value => ({ value, label: value })),
+  })),
+]);
 
 const searchField = ref(null);
 const search = ref(props.filters.q || '');
 const searchInput = ref(search.value);
+const selectedUnit = ref(props.filters.unit || '');
 const selectedRoles = ref(Array.isArray(props.filters.roles) ? [...props.filters.roles] : []);
 const perPage = ref(Number(props.filters.per_page || 15));
 
@@ -218,19 +241,21 @@ const activeRequestId = ref(0);
 let requestCounter = 0;
 
 const normalizeFilters = filters => ({
+  unit: filters?.unit || '',
   q: typeof filters?.q === 'string' ? filters.q : '',
   roles: Array.isArray(filters?.roles) ? [...filters.roles] : [],
   per_page: Number(filters?.per_page || 15),
 });
 
 const arraysEqual = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
-const filtersEqual = (a, b) => a.q === b.q && a.per_page === b.per_page && arraysEqual(a.roles, b.roles);
+const filtersEqual = (a, b) => a.q === b.q && a.unit === b.unit && a.per_page === b.per_page && arraysEqual(a.roles, b.roles);
 
 const latestSubmitted = ref(normalizeFilters(props.filters));
 const pendingQuery = ref(null);
 
 function syncLocalFilters(nextFilters) {
   syncingFilters.value = true;
+  selectedUnit.value = nextFilters.unit;
   if (search.value !== nextFilters.q) {
     search.value = nextFilters.q;
   }
@@ -282,7 +307,7 @@ watch(
 );
 
 watch(
-  selectedRoles,
+  [selectedRoles, selectedUnit],
   () => {
     if (syncingFilters.value) {
       return;
@@ -297,14 +322,11 @@ function triggerFilters() {
   const params = {
     per_page: perPage.value,
     q: search.value?.trim() || undefined,
+    unit: selectedUnit.value || undefined,
     roles: selectedRoles.value.length ? [...selectedRoles.value] : undefined,
   };
 
-  const payload = normalizeFilters({
-    per_page: params.per_page,
-    q: params.q ?? '',
-    roles: params.roles ?? [],
-  });
+  const payload = normalizeFilters(params);
   if (pendingQuery.value && filtersEqual(payload, pendingQuery.value.filters)) {
     return;
   }

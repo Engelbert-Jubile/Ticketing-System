@@ -217,3 +217,4 @@ docs/workflow-language-update*.md
 /tests/Feature/Auth/SessionExpiryTest*.php
 /tests/Feature/TicketDeadlineClosureTest*.php
 /tests/Feature/WorkspaceAccessTest*.php
+/tests/Feature/UserReportTest*.php

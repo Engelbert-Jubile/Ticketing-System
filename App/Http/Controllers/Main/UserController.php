@@ -24,15 +24,31 @@ class UserController extends Controller
         $this->authorize('viewAny', User::class);
 
         $viewer = $request->user();
+        $allUnits = RoleHelpers::userIsSuperAdmin($viewer);
 
         $filters = [
             'q' => trim((string) $request->query('q', '')),
+            'unit' => $allUnits ? trim($request->string('unit')->toString()) : '',
             'roles' => $this->normalizeArrayFilter($request->query('roles', [])),
             'per_page' => $this->resolvePerPage((int) $request->query('per_page', 15)),
         ];
 
         $users = User::query()
             ->with('roles:id,name')
+            ->when(! $allUnits, function (Builder $query) use ($viewer) {
+                if (blank($viewer->unit)) {
+                    $query->whereKey($viewer->getKey());
+                } else {
+                    $query->where('unit', $viewer->unit);
+                }
+            })
+            ->when($filters['unit'] !== '', function (Builder $query) use ($filters) {
+                if ($filters['unit'] === '__none__') {
+                    $query->where(fn (Builder $q) => $q->whereNull('unit')->orWhere('unit', ''));
+                } else {
+                    $query->where('unit', $filters['unit']);
+                }
+            })
             ->when($filters['q'], function (Builder $query) use ($filters) {
                 $search = $filters['q'];
                 $query->where(function (Builder $builder) use ($search) {
@@ -68,13 +84,19 @@ class UserController extends Controller
                 'label' => strtoupper($role->name),
             ])->values();
 
+        $unitOptions = null;
+        if ($allUnits) {
+            $unitOptions = UserUnitOptions::groups();
+            $existing = User::query()->whereNotNull('unit')->where('unit', '<>', '')->distinct()->pluck('unit');
+            foreach ($existing->diff(UserUnitOptions::assignableValues()) as $value) {
+                $unitOptions[str_starts_with($value, 'KFTD ') ? 'plant' : 'unit'][] = $value;
+            }
+        }
+
         return Inertia::render('Users/Report', [
             'users' => $users,
-            'filters' => [
-                'q' => $filters['q'],
-                'roles' => $filters['roles'],
-                'per_page' => $filters['per_page'],
-            ],
+            'filters' => $filters,
+            'unitOptions' => $unitOptions,
             'roles' => $roleOptions,
         ]);
     }
@@ -206,7 +228,7 @@ class UserController extends Controller
         return Inertia::render('Users/Edit', [
             'user' => $this->transformUserDetail($user),
             'roles' => $this->formatRoleOptions($allowed),
-            'units' => UserUnitOptions::options(),
+            'units' => $viewerIsSuper ? UserUnitOptions::options() : [['value' => $viewer->unit, 'label' => $viewer->unit]],
             'can' => [
                 'delete' => $viewer->can('delete', $user),
             ],
@@ -225,6 +247,8 @@ class UserController extends Controller
     public function update(Request $request, string $locale, User $user)
     {
         $this->authorize('update', $user);
+        $actor = $request->user();
+        $actorIsSuper = RoleHelpers::userIsSuperAdmin($actor);
 
         if (! $request->filled('unit') || trim((string) $request->input('unit')) === '') {
             $request->merge(['unit' => null]);
@@ -237,11 +261,9 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => ['nullable', SecurityPolicy::passwordRule()],
             'role' => ['required', 'string', Rule::in(['user', 'admin', 'superadmin'])],
-            'unit' => ['nullable', 'string', 'max:120', Rule::in(UserUnitOptions::assignableValues())],
+            'unit' => ['nullable', 'string', 'max:120', Rule::in($actorIsSuper ? UserUnitOptions::assignableValues() : [$actor->unit])],
         ]);
 
-        $actor = $request->user();
-        $actorIsSuper = RoleHelpers::userIsSuperAdmin($actor);
         $roleValue = RoleHelpers::canonical($validated['role']);
         $validated['role'] = $roleValue ?? $validated['role'];
 

@@ -35,11 +35,12 @@ class UserPolicy
 
     /**
      * Lihat detail user
-     * admin boleh lihat siapa saja; user boleh lihat dirinya sendiri.
+     * Admin hanya dapat melihat akun di Unit/Plant yang sama.
      */
     public function view(User $actor, User $target): bool
     {
-        return $actor->hasRole('admin') || $actor->id === $target->id;
+        return $actor->is($target)
+            || ($actor->hasRole('admin') && filled($actor->unit) && $actor->unit === $target->unit);
     }
 
     /**
@@ -62,7 +63,7 @@ class UserPolicy
             return true;
         }
 
-        if ($actor->hasRole('admin')) {
+        if ($actor->hasRole('admin') && $this->view($actor, $target)) {
             return $target->hasRole('user') || $actor->id === $target->id;
         }
 
@@ -84,7 +85,7 @@ class UserPolicy
             return true;
         }
 
-        if ($actor->hasRole('admin')) {
+        if ($actor->hasRole('admin') && $this->view($actor, $target)) {
             return $target->hasRole('user') && $target->id !== $actor->id;
         }
 
