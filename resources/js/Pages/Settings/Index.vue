@@ -1441,7 +1441,9 @@ const loadHealth = async () => {
   healthLoading.value = true;
   healthError.value = '';
   try {
-    const response = await fetch(resolveRoute('settings.health'), { headers: { Accept: 'application/json' } });
+    const response = await fetch(resolveRoute('settings.health'), {
+      headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    });
     if (!response.ok) {
       throw new Error(uiText('Unable to load system diagnostics. Refresh or sign in again if your session has expired.'));
     }

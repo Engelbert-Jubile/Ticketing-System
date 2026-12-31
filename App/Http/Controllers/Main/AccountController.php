@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,8 +38,9 @@ class AccountController extends Controller
     public function updateProfile(Request $request): RedirectResponse
     {
         $user = $request->user();
+        $profileUrl = route('account.profile', ['locale' => $request->route('locale') ?? app()->getLocale()]);
 
-        $validated = $request->validate([
+        $validator = validator($request->all(), [
             'username' => 'required|string|max:255|unique:users,username,'.$user->id,
             'first_name' => 'required|string|max:255',
             'last_name' => 'nullable|string|max:255',
@@ -50,14 +52,18 @@ class AccountController extends Controller
             'photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048|dimensions:max_width=6000,max_height=6000',
             'remove_photo' => 'sometimes|boolean',
         ]);
+        if ($validator->fails()) {
+            throw (new ValidationException($validator))->redirectTo($profileUrl);
+        }
+        $validated = $validator->validated();
 
         $oldPhoto = $user->photo;
         $newPhoto = $request->hasFile('photo')
             ? $request->file('photo')->store('profile-photos', 'public') : null;
         if ($request->hasFile('photo') && ! $newPhoto) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'photo' => __('Foto gagal disimpan. Silakan coba lagi.'),
-            ]);
+            ])->redirectTo($profileUrl);
         }
         unset($validated['photo'], $validated['remove_photo']);
         if ($newPhoto || $request->boolean('remove_photo')) {
@@ -73,7 +79,7 @@ class AccountController extends Controller
             Storage::disk('public')->delete($oldPhoto);
         }
 
-        return back()->with('success', __('Profil berhasil diperbarui.'));
+        return redirect()->to($profileUrl)->with('success', __('Profil berhasil diperbarui.'));
     }
 
     public function photo(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
