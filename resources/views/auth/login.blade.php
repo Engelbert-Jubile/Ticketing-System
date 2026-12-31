@@ -1,5 +1,4 @@
 ﻿@php
-$recaptcha = app(\App\Services\Security\RecaptchaVerifier::class);
 $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 $currentLocale = app()->getLocale();
 $welcomeUrl = route('home', ['locale' => request()->route('locale') ?? $currentLocale]);
@@ -21,9 +20,6 @@ $credentialsFailed = session('login_credentials_failed');
 
   <link rel="stylesheet" href="{{ asset('fonts/remixicon/remixicon.css') }}">
   @livewireStyles(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
-  @if ($recaptcha->isEnabled())
-    <script nonce="{{ $nonce }}" src="https://www.google.com/recaptcha/api.js?render={{ $recaptcha->siteKey() }}" async defer></script>
-  @endif
 </head>
 
 <body class="welcome-page antialiased">
@@ -46,8 +42,7 @@ $credentialsFailed = session('login_credentials_failed');
           </div>
           @endif
 
-          <form id="login-form" method="POST" action="{{ route('login.store', ['locale' => $currentLocale]) }}" class="welcome-login-form space-y-5"
-            @if ($recaptcha->isEnabled()) data-recaptcha-sitekey="{{ $recaptcha->siteKey() }}" @endif>
+          <form id="login-form" method="POST" action="{{ route('login.store', ['locale' => $currentLocale]) }}" class="welcome-login-form space-y-5">
             @csrf
             @php
             $lockedDomain = '@kftd.co.id';
@@ -149,23 +144,12 @@ $credentialsFailed = session('login_credentials_failed');
               <a href="{{ route('password.request', ['locale' => request()->route('locale') ?? $currentLocale]) }}" class="welcome-auth-link">{{ __('Forgot password?') }}</a>
             </div>
 
-            @if ($recaptcha->isEnabled())
-            <div class="space-y-2">
-              <div class="flex justify-center">
-                  <!-- reCAPTCHA v3: tidak menggunakan widget -->
-              </div>
-              @error('g-recaptcha-response') <p class="welcome-login-error text-center text-sm text-red-600" role="alert">{{ $message }}</p> @enderror
-              <p id="login-verification-error" role="alert" class="welcome-login-error text-sm text-red-600" hidden>{{ __('Security verification failed. Please try again.') }}</p>
-            </div>
-            @endif
+            @include('partials.turnstile', ['action' => 'login'])
 
             <button type="submit" class="welcome-action welcome-action--primary w-full">
               {{ __('Login') }}
               <i class="ri-arrow-right-line" aria-hidden="true"></i>
             </button>
-            @if ($recaptcha->isEnabled())
-              <input type="hidden" name="g-recaptcha-response" id="g-recaptcha-response">
-            @endif
 
           </form>
 

@@ -218,3 +218,4 @@ docs/workflow-language-update*.md
 /tests/Feature/TicketDeadlineClosureTest*.php
 /tests/Feature/WorkspaceAccessTest*.php
 /tests/Feature/UserReportTest*.php
+/tests/Feature/Auth/TurnstileTest*.php

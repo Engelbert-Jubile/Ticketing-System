@@ -5,7 +5,6 @@ namespace Tests\Feature\Auth;
 use App\Models\User;
 use App\Notifications\VerifyEmailNotification;
 use App\Services\ExcelExportService;
-use App\Services\Security\RecaptchaVerifier;
 use App\Services\SettingsService;
 use App\Support\UserUnitOptions;
 use Illuminate\Auth\Events\Verified;
@@ -34,7 +33,7 @@ class EmailVerificationTest extends TestCase
 
         $this->withoutVite();
         Notification::fake();
-        $this->mock(RecaptchaVerifier::class)->shouldReceive('isEnabled')->andReturnFalse();
+        config(['security.turnstile.enabled' => false]);
     }
 
     public function test_global_otp_switch_applies_to_imported_and_regular_accounts_and_can_be_reversed(): void

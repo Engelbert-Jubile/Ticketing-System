@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\EmailVerificationCodes;
-use App\Services\Security\RecaptchaVerifier;
+use App\Services\Security\TurnstileVerifier;
 use App\Services\SettingsService;
 use App\Support\SecurityPolicy;
 use Illuminate\Http\Request;
@@ -19,7 +19,7 @@ use Spatie\Permission\Models\Role;
 class AuthController extends Controller
 {
     public function __construct(
-        private RecaptchaVerifier $recaptcha,
+        private TurnstileVerifier $turnstile,
         private EmailVerificationCodes $verificationCodes,
     ) {}
 
@@ -29,13 +29,9 @@ class AuthController extends Controller
         $locale = app()->getLocale() ?? config('app.locale', 'en');
         $rules = SecurityPolicy::registrationRules();
 
-        if ($this->recaptcha->isEnabled()) {
-            $rules['g-recaptcha-response'] = ['required', 'string'];
-        }
-
         $data = $request->validate($rules, [], ['unit' => __('Head Office/Plant')]);
 
-        $this->ensureRecaptcha($request);
+        $this->ensureTurnstile($request, 'register');
 
         $settings = app(SettingsService::class);
         if (SecurityPolicy::ipRestrictionsEnabled($settings) && ! SecurityPolicy::ipAllowed($request->ip(), $settings)) {
@@ -78,13 +74,9 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ];
 
-        if ($this->recaptcha->isEnabled()) {
-            $rules['g-recaptcha-response'] = ['required', 'string'];
-        }
-
         $data = $request->validate($rules);
 
-        $this->ensureRecaptcha($request);
+        $this->ensureTurnstile($request, 'login');
 
         $settings = app(SettingsService::class);
         $allowedDomains = SecurityPolicy::allowedEmailDomains($settings);
@@ -184,21 +176,17 @@ class AuthController extends Controller
         return redirect()->route('home', ['locale' => $locale]);
     }
 
-    private function ensureRecaptcha(Request $request): void
+    private function ensureTurnstile(Request $request, string $action): void
     {
-        if (! $this->recaptcha->isEnabled()) {
+        if (! config('security.turnstile.enabled')) {
             return;
         }
 
-        $expectedAction = match ($request->route()?->getName()) {
-            'login.store' => 'login',
-            'register.store' => 'register',
-            default => null,
-        };
-
-        if (! $this->recaptcha->verify($request->input('g-recaptcha-response'), $request->ip(), $expectedAction)) {
+        $token = $request->input('cf-turnstile-response');
+        if (! is_string($token) || blank($token) || strlen($token) > 2048
+            || ! $this->turnstile->verify($token, $request->ip(), $action)) {
             throw ValidationException::withMessages([
-                'g-recaptcha-response' => __('Verifikasi keamanan gagal, silakan coba lagi.'),
+                'cf-turnstile-response' => __('Security verification failed. Please try again.'),
             ]);
         }
     }

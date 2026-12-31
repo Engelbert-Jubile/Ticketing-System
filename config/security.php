@@ -2,13 +2,12 @@
 
 return [
     'trusted_proxies' => env('TRUSTED_PROXIES', ''),
-    'recaptcha' => [
-    'enabled' => env('RECAPTCHA_ENABLED', false),
-    'site_key' => env('RECAPTCHA_SITE_KEY'),
-    'secret' => env('RECAPTCHA_SECRET'),
-    'min_score' => env('RECAPTCHA_MIN_SCORE', 0.5),
+    'turnstile' => [
+        // Keep verification mandatory during migration, without reusing Google credentials.
+        'enabled' => env('TURNSTILE_ENABLED', env('RECAPTCHA_ENABLED', false)),
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY', env('TURNSTILE_SECRET')),
     ],
-
 
     'hsts' => [
         'enabled' => env('HSTS_ENABLED', true),

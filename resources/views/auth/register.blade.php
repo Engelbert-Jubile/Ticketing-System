@@ -1,5 +1,4 @@
 ﻿@php
-$recaptcha = app(\App\Services\Security\RecaptchaVerifier::class);
 $unitGroups = $unitGroups ?? \App\Support\UserUnitOptions::groups();
 $nonce = $cspNonce ?? request()->attributes->get('csp_nonce');
 $currentLocale = app()->getLocale();
@@ -107,9 +106,6 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
       }
     }
   </style>
-  @if ($recaptcha->isEnabled())
-  <script nonce="{{ $nonce }}" src="https://www.google.com/recaptcha/api.js?render={{ $recaptcha->siteKey() }}" async defer></script>
-  @endif
 </head>
 
 <body class="welcome-page antialiased">
@@ -364,19 +360,12 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
               <p id="password-rule-status" class="mt-2 font-semibold" aria-live="polite"></p>
             </div>
 
-            @if ($recaptcha->isEnabled())
-            <div class="space-y-2">
-              <div class="flex justify-center">
-              </div>
-              @error('g-recaptcha-response') <p class="text-center text-sm text-red-600">{{ $message }}</p> @enderror
-            </div>
-            @endif
+            @include('partials.turnstile', ['action' => 'register'])
 
             <button type="submit" data-action-feedback class="welcome-action welcome-action--primary w-full">
               {{ __('Register') }}
               <i class="ri-user-add-line" aria-hidden="true"></i>
             </button>
-            <input type="hidden" name="g-recaptcha-response" id="g-recaptcha-response">
           </form>
 
           <div class="welcome-auth-links">
@@ -869,7 +858,18 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
       if (!form) return;
       var overlay = document.getElementById('registerOverlay');
       var submitted = false;
+      var btn = form.querySelector('[type="submit"]');
+      window.addEventListener('pageshow', function(event) {
+        if (!event.persisted) return;
+        submitted = false;
+        btn.disabled = false;
+        btn.style.opacity = '';
+        btn.removeAttribute('aria-busy');
+        overlay.classList.remove('show');
+        overlay.setAttribute('aria-hidden', 'true');
+      });
       form.addEventListener('submit', function(e) {
+        if (e.defaultPrevented) return;
         var unitInput = document.getElementById('unit');
         var unitClientError = document.getElementById('unitClientError');
         var unitButton = document.getElementById('unitButton');
@@ -882,33 +882,16 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
           if (unitButton) unitButton.focus();
           return;
         }
-        if (submitted) return;
+        if (submitted) {
+          e.preventDefault();
+          return;
+        }
         submitted = true;
-        try {
-          var btn = form.querySelector('[type="submit"]');
-          if (btn) {
-            btn.disabled = true;
-            btn.style.opacity = '.7';
-            btn.setAttribute('aria-busy', 'true');
-          }
-          if (overlay) {
-            overlay.classList.add('show');
-            overlay.setAttribute('aria-hidden', 'false');
-          }
-        } catch (_) {}
-        e.preventDefault();
-        var MIN_OVERLAY_TIME = 0;
-        requestAnimationFrame(function() {
-          requestAnimationFrame(function() {
-            setTimeout(function() {
-              // reCAPTCHA memiliki handler submit sendiri dan akan mengirim form
-              // setelah token tersedia. Jangan kirim kedua kali dari overlay.
-              if (!{{ $recaptcha->isEnabled() ? 'true' : 'false' }}) {
-                form.submit();
-              }
-            }, MIN_OVERLAY_TIME);
-          });
-        });
+        btn.disabled = true;
+        btn.style.opacity = '.7';
+        btn.setAttribute('aria-busy', 'true');
+        overlay.classList.add('show');
+        overlay.setAttribute('aria-hidden', 'false');
       });
     })();
   </script>
@@ -917,25 +900,3 @@ $selectedUnitLabel = in_array($selectedUnit, $unitGroups['plant'] ?? [], true)
 </body>
 
 </html>
-
-@if ($recaptcha->isEnabled())
-<script nonce="{{ $nonce }}">
-document.addEventListener("DOMContentLoaded", function () {
-  const form = document.querySelector("form");
-  if (!form) return;
-
-  form.addEventListener("submit", function (e) {
-    e.preventDefault();
-
-    grecaptcha.ready(function () {
-      grecaptcha.execute("{{ $recaptcha->siteKey() }}", { action: "register" }).then(function (token) {
-        const el = document.getElementById("g-recaptcha-response");
-        if (el) el.value = token;
-        form.submit();
-      });
-    });
-  });
-});
-</script>
-@endif
-
