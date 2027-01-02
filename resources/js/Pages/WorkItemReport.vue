@@ -32,14 +32,58 @@
         </a>
       </div>
     </MenuPageHeader>
-    <form class="grid gap-3 rounded-2xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end" @submit.prevent="apply">
+    <form v-if="kind === 'ticket' && !archived" class="ticket-report-filters relative rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:p-5"
+      aria-labelledby="ticket-report-filters-title" @submit.prevent="apply">
+      <h2 id="ticket-report-filters-title" class="mb-4 flex items-center gap-2 text-base font-semibold">
+        <span class="material-icons text-xl text-indigo-600 dark:text-indigo-300" aria-hidden="true">tune</span>
+        {{ $t('Report filters') }}
+      </h2>
+
+      <div class="ticket-report-filter-fields">
+        <label class="block min-w-0">
+          <span class="mb-1.5 block text-xs font-semibold">{{ $t('Kata Kunci') }}</span>
+          <input v-model="form.q" type="search" class="ticket-report-keyword w-full" />
+        </label>
+
+        <fieldset class="min-w-0">
+          <legend class="mb-1.5 text-xs font-semibold">{{ $t('Deadline') }}</legend>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="relative min-w-0">
+              <span class="ticket-report-calendar-icon material-icons" aria-hidden="true">calendar_today</span>
+              <DatePickerFlatpickr v-model="form.from" class="ticket-report-date" :config="calendarConfig"
+                :aria-label="$t('Dari')" :placeholder="$t('Dari')" />
+            </div>
+            <div class="relative min-w-0">
+              <span class="ticket-report-calendar-icon material-icons" aria-hidden="true">calendar_today</span>
+              <DatePickerFlatpickr v-model="form.to" class="ticket-report-date" :config="calendarConfig"
+                :aria-label="$t('Sampai')" :placeholder="$t('Sampai')" />
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="min-w-0">
+          <span class="mb-1.5 block text-xs font-semibold">Status</span>
+          <FancySelect v-model="form.status" class="ticket-report-status" :options="statusFilterChoices" aria-label="Status" />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 sm:justify-end">
+          <button type="button" class="ticket-report-filter-button border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:hover:bg-indigo-950 dark:hover:text-indigo-300"
+            @click="resetFilters">{{ $t('Reset') }}</button>
+          <button type="submit" class="ticket-report-filter-button border-indigo-700 bg-indigo-700 text-white hover:bg-indigo-800">
+            <span class="material-icons text-base" aria-hidden="true">filter_alt</span>
+            {{ $t('Terapkan') }}
+          </button>
+        </div>
+      </div>
+    </form>
+    <form v-else class="grid gap-3 rounded-2xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end" @submit.prevent="apply">
       <label class="min-w-0 text-sm">{{ $t('Kata Kunci') }}
         <input v-model="form.q" type="search" class="mt-1 w-full rounded-lg border-slate-300 bg-transparent text-sm dark:border-slate-600" />
       </label>
       <label class="min-w-0 text-sm">Status
         <select v-model="form.status" class="mt-1 w-full rounded-lg border-slate-300 bg-white text-sm dark:border-slate-600 dark:bg-slate-900">
           <option value="">{{ $t('Semua') }}</option>
-          <option v-for="option in filterStatusOptions ?? statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
         </select>
       </label>
       <label class="text-sm">{{ $t('Dari') }}
@@ -227,6 +271,8 @@
 </template>
 
 <script setup>
+import DatePickerFlatpickr from '@/Components/DatePickerFlatpickr.vue'
+import FancySelect from '@/Components/FancySelect.vue'
 import MenuPageHeader from '@/Components/MenuPageHeader.vue'
 import OrganizationReport from '@/Components/OrganizationReport.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
@@ -267,6 +313,11 @@ const metrics = computed(() => [
 ])
 const legacyTicketNumber = /^TIC-\d{4}-\d{4,}$/
 const form = reactive({ q: '', status: '', from: '', to: '', ...props.filters })
+const calendarConfig = { dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y', allowInput: true, disableMobile: true }
+const statusFilterChoices = computed(() => [
+  { value: '', label: t('Semua status') },
+  ...(props.filterStatusOptions ?? props.statusOptions),
+])
 const hasFilters = computed(() => ['q', 'status', 'from', 'to'].some(key => props.filters[key]))
 const report = computed(() => props.kind + 's.report')
 const downloadUrl = computed(() => props.reportLinks?.download ?? resolveRoute(report.value + '.download', props.filters))
@@ -361,6 +412,62 @@ function deleteTicket() {
 </script>
 
 <style scoped>
+.ticket-report-filters {
+  container-type: inline-size;
+  box-shadow: 0 1px 2px #0f172a0a;
+}
+
+.ticket-report-filters:has([role='combobox'][aria-expanded='true']) {
+  z-index: 2;
+}
+
+.ticket-report-filter-fields {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1.1fr) minmax(16rem, 1.2fr) minmax(9rem, .85fr) auto;
+  align-items: end;
+  gap: .75rem;
+}
+
+.ticket-report-keyword,
+.ticket-report-date :deep(input[type='text']) {
+  @apply block h-10 min-w-0 border border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400 shadow-none
+    transition-colors hover:border-indigo-400 focus:border-indigo-400 focus:ring-indigo-400
+    dark:border-slate-700 dark:bg-[#172338] dark:text-slate-100 dark:hover:border-indigo-400;
+  border-radius: .625rem;
+  font-size: .8125rem;
+}
+
+.ticket-report-date :deep(input[type='text']) {
+  padding-left: 2rem;
+}
+
+.ticket-report-calendar-icon {
+  @apply pointer-events-none absolute left-[.65rem] top-1/2 -translate-y-1/2 text-indigo-700 dark:text-indigo-200;
+  font-size: .95rem;
+}
+
+.ticket-report-status :deep([role='combobox']) {
+  @apply min-h-10 px-3 py-0 leading-5;
+  border-radius: .625rem;
+  font-size: .8125rem;
+}
+
+.ticket-report-filter-button {
+  @apply inline-flex min-h-10 items-center justify-center gap-1.5 border font-semibold transition-colors
+    focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:focus-visible:outline-indigo-300;
+  border-radius: .625rem;
+  padding: 0 .7rem;
+  font-size: .8125rem;
+}
+
+@container (max-width: 51rem) {
+  .ticket-report-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (max-width: 32rem) {
+  .ticket-report-filter-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
 .work-item-report .report-button {
   @apply inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors hover:no-underline
     focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600
