@@ -32,21 +32,21 @@
         </a>
       </div>
     </MenuPageHeader>
-    <form v-if="kind === 'ticket' && !archived" class="ticket-report-filters relative rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:p-5"
+    <form v-if="kind === 'ticket' && !archived" class="ticket-report-filters relative rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:px-4"
       aria-labelledby="ticket-report-filters-title" @submit.prevent="apply">
-      <h2 id="ticket-report-filters-title" class="mb-4 flex items-center gap-2 text-base font-semibold">
-        <span class="material-icons text-xl text-indigo-600 dark:text-indigo-300" aria-hidden="true">tune</span>
+      <h2 id="ticket-report-filters-title" class="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+        <span class="material-icons text-base text-indigo-600 dark:text-indigo-300" aria-hidden="true">tune</span>
         {{ $t('Report filters') }}
       </h2>
 
       <div class="ticket-report-filter-fields">
         <label class="block min-w-0">
-          <span class="mb-1.5 block text-xs font-semibold">{{ $t('Kata Kunci') }}</span>
+          <span class="mb-1 block text-xs font-semibold">{{ $t('Kata Kunci') }}</span>
           <input v-model="form.q" type="search" class="ticket-report-keyword w-full" />
         </label>
 
         <fieldset class="min-w-0">
-          <legend class="mb-1.5 text-xs font-semibold">{{ $t('Deadline') }}</legend>
+          <legend class="mb-1 text-xs font-semibold">{{ $t('Deadline') }}</legend>
           <div class="grid grid-cols-2 gap-2">
             <div class="relative min-w-0">
               <span class="ticket-report-calendar-icon material-icons" aria-hidden="true">calendar_today</span>
@@ -62,11 +62,11 @@
         </fieldset>
 
         <div class="min-w-0">
-          <span class="mb-1.5 block text-xs font-semibold">Status</span>
+          <span class="mb-1 block text-xs font-semibold">Status</span>
           <FancySelect v-model="form.status" class="ticket-report-status" :options="statusFilterChoices" aria-label="Status" />
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 sm:justify-end">
+        <div class="flex flex-wrap items-center gap-1.5 sm:justify-end">
           <button type="button" class="ticket-report-filter-button border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:hover:bg-indigo-950 dark:hover:text-indigo-300"
             @click="resetFilters">{{ $t('Reset') }}</button>
           <button type="submit" class="ticket-report-filter-button border-indigo-700 bg-indigo-700 text-white hover:bg-indigo-800">
@@ -423,44 +423,40 @@ function deleteTicket() {
 
 .ticket-report-filter-fields {
   display: grid;
-  grid-template-columns: minmax(12rem, 1.1fr) minmax(16rem, 1.2fr) minmax(9rem, .85fr) auto;
+  grid-template-columns: minmax(11rem, 1.35fr) minmax(15rem, 1.2fr) minmax(8rem, .75fr) auto;
   align-items: end;
-  gap: .75rem;
+  gap: .5rem;
 }
 
 .ticket-report-keyword,
 .ticket-report-date :deep(input[type='text']) {
-  @apply block h-10 min-w-0 border border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400 shadow-none
+  @apply block h-9 min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-slate-900 placeholder:text-slate-400 shadow-none
     transition-colors hover:border-indigo-400 focus:border-indigo-400 focus:ring-indigo-400
     dark:border-slate-700 dark:bg-[#172338] dark:text-slate-100 dark:hover:border-indigo-400;
-  border-radius: .625rem;
   font-size: .8125rem;
 }
 
 .ticket-report-date :deep(input[type='text']) {
-  padding-left: 2rem;
+  padding-left: 1.75rem;
 }
 
 .ticket-report-calendar-icon {
-  @apply pointer-events-none absolute left-[.65rem] top-1/2 -translate-y-1/2 text-indigo-700 dark:text-indigo-200;
-  font-size: .95rem;
+  @apply pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-indigo-700 dark:text-indigo-200;
+  font-size: .875rem;
 }
 
 .ticket-report-status :deep([role='combobox']) {
-  @apply min-h-10 px-3 py-0 leading-5;
-  border-radius: .625rem;
+  @apply min-h-9 rounded-lg px-2.5 py-0 leading-5;
   font-size: .8125rem;
 }
 
 .ticket-report-filter-button {
-  @apply inline-flex min-h-10 items-center justify-center gap-1.5 border font-semibold transition-colors
+  @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-semibold transition-colors
     focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:focus-visible:outline-indigo-300;
-  border-radius: .625rem;
-  padding: 0 .7rem;
   font-size: .8125rem;
 }
 
-@container (max-width: 51rem) {
+@container (max-width: 46rem) {
   .ticket-report-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
