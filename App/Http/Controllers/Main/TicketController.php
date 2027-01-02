@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -825,12 +826,17 @@ class TicketController extends Controller
     {
         $origin = $this->pageOrigin($request, 'tickets.on-progress');
         $actor = $request->user();
+        $filters = $this->resolveTicketReportFilters($request);
+        $filters['normalized_status'] = in_array($filters['normalized_status'], Ticket::PROGRESS_STATUSES, true)
+            ? $filters['normalized_status']
+            : null;
+        $filters['status'] = $filters['normalized_status'] ?? '';
 
         /** @var Builder $ticketsQuery */
         $ticketsQuery = UnitVisibility::scopeTickets(Ticket::forProgressList(), $actor);
         $this->lifecycle->closeExpired($ticketsQuery, onlyUnworkedOrConfirmation: true);
 
-        $tickets = $ticketsQuery
+        $tickets = $this->applyTicketReportFilters($ticketsQuery, $filters)
             ->with('assignedUsers:id')
             ->latest('updated_at')
             ->limit(200)
@@ -838,9 +844,16 @@ class TicketController extends Controller
             ->map(fn (Ticket $ticket) => $this->transformTicketTableRow($ticket, $origin, $actor))
             ->values();
 
+        $options = $this->ticketTableOptions();
+
         return Inertia::render('Tickets/OnProgress', [
             'items' => ['data' => $tickets],
-            ...$this->ticketTableOptions(),
+            'filters' => Arr::only($filters, ['q', 'status', 'from', 'to']),
+            'filterStatusOptions' => array_values(array_filter(
+                $options['statusOptions'],
+                fn (array $option) => in_array($option['value'], Ticket::PROGRESS_STATUSES, true),
+            )),
+            ...$options,
         ]);
     }
 
@@ -884,12 +897,7 @@ class TicketController extends Controller
                 'download' => routeLocale($reportRoute.'.download', $this->ticketReportQueryParams($filters), false),
                 'toggleArchive' => routeLocale($archived ? 'tickets.report' : 'tickets.report.deleted', absolute: false),
             ],
-            'filters' => [
-                'q' => $filters['q'],
-                'status' => $filters['status'],
-                'from' => $filters['from'],
-                'to' => $filters['to'],
-            ],
+            'filters' => Arr::only($filters, ['q', 'status', 'from', 'to']),
             ...$this->ticketTableOptions(),
             'collaborationTicket' => $collaborationTicket,
             'summary' => $summary,
@@ -1032,7 +1040,7 @@ class TicketController extends Controller
 
     private function buildTicketReportQuery(array $filters, bool $withRelations = false, ?User $viewer = null): Builder
     {
-        $query = UnitVisibility::scopeTickets(Ticket::query(), $viewer)->searchReport($filters['q']);
+        $query = UnitVisibility::scopeTickets(Ticket::query(), $viewer);
 
         if ($filters['deleted']) {
             $query->onlyTrashed()->orderByDesc('deleted_at');
@@ -1048,6 +1056,14 @@ class TicketController extends Controller
                 'attachments:id,attachable_id,attachable_type,original_name,size',
             ]);
         }
+
+        return $this->applyTicketReportFilters($query, $filters)
+            ->orderByDesc('created_at')->orderByDesc('id');
+    }
+
+    private function applyTicketReportFilters(Builder $query, array $filters): Builder
+    {
+        $query->searchReport($filters['q']);
 
         if ($filters['normalized_status']) {
             WorkflowStatus::filterStatus($query, $filters['normalized_status']);
@@ -1069,7 +1085,7 @@ class TicketController extends Controller
             });
         }
 
-        return $query->orderByDesc('created_at')->orderByDesc('id');
+        return $query;
     }
 
     private function transformTicketTableRow(Ticket $ticket, string $origin, ?User $viewer): array

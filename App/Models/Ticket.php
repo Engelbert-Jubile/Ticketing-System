@@ -85,6 +85,13 @@ class Ticket extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const PROGRESS_STATUSES = [
+        WorkflowStatus::NEW,
+        WorkflowStatus::IN_PROGRESS,
+        WorkflowStatus::CONFIRMATION,
+        WorkflowStatus::REVISION,
+    ];
+
     protected $table = 'tickets';
 
     protected $fillable = [
@@ -300,7 +307,7 @@ class Ticket extends Model
     public function scopeForProgressList(Builder $query): Builder
     {
         return $query->where(function (Builder $tickets): void {
-            foreach ([WorkflowStatus::NEW, WorkflowStatus::IN_PROGRESS, WorkflowStatus::CONFIRMATION, WorkflowStatus::REVISION] as $status) {
+            foreach (self::PROGRESS_STATUSES as $status) {
                 $tickets->orWhere(fn (Builder $rows) => WorkflowStatus::filterStatus($rows, $status));
             }
         });

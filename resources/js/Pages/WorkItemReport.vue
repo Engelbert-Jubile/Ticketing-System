@@ -32,14 +32,14 @@
         </a>
       </div>
     </MenuPageHeader>
-    <form v-if="!inProgress" class="grid gap-3 rounded-2xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end" @submit.prevent="apply">
+    <form class="grid gap-3 rounded-2xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end" @submit.prevent="apply">
       <label class="min-w-0 text-sm">{{ $t('Kata Kunci') }}
         <input v-model="form.q" type="search" class="mt-1 w-full rounded-lg border-slate-300 bg-transparent text-sm dark:border-slate-600" />
       </label>
       <label class="min-w-0 text-sm">Status
         <select v-model="form.status" class="mt-1 w-full rounded-lg border-slate-300 bg-white text-sm dark:border-slate-600 dark:bg-slate-900">
           <option value="">{{ $t('Semua') }}</option>
-          <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          <option v-for="option in filterStatusOptions ?? statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
         </select>
       </label>
       <label class="text-sm">{{ $t('Dari') }}
@@ -159,7 +159,7 @@
             </tr>
             <tr v-if="!items.data.length">
               <td :colspan="inProgress ? 6 : kind === 'ticket' ? (archived ? 8 : 9) : kind === 'task' ? 7 : 6" class="p-6 text-center text-slate-500 dark:text-slate-300">
-                <template v-if="inProgress">{{ $t('Belum ada tiket baru atau tiket yang sedang ditangani.') }}</template>
+                <template v-if="inProgress && !hasFilters">{{ $t('Belum ada tiket baru atau tiket yang sedang ditangani.') }}</template>
                 <template v-else>
                   {{ $t(hasFilters ? 'No records match these filters. Try another keyword or clear the filters.' : archived ? 'No archived records. Return to the active report to see available items.' : 'No work items yet. Open the workspace to create or review your work.') }}
                   <button v-if="hasFilters" type="button" class="ml-2 font-semibold text-indigo-700 dark:text-indigo-300" @click="resetFilters">{{ $t('Clear filters') }}</button>
@@ -246,6 +246,7 @@ const props = defineProps({
   items: { type: Object, required: true },
   summary: { type: Object, default: () => ({}) },
   statusOptions: { type: Array, required: true },
+  filterStatusOptions: Array,
   inProgress: Boolean,
   filters: { type: Object, default: () => ({}) },
   archived: { type: Boolean, default: false },
@@ -312,7 +313,8 @@ function refresh() {
 }
 
 function apply() {
-  router.get(props.reportLinks?.index ?? resolveRoute(report.value), { ...form }, { preserveState: true, preserveScroll: true })
+  const index = props.inProgress ? resolveRoute('tickets.on-progress') : props.reportLinks?.index ?? resolveRoute(report.value)
+  router.get(index, { ...form }, { preserveState: true, preserveScroll: true })
 }
 
 function resetFilters() {
