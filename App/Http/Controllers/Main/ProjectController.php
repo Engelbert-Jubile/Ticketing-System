@@ -22,6 +22,7 @@ use App\Support\UserUnitOptions;
 use App\Support\WorkflowStatus;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -471,7 +472,7 @@ class ProjectController extends Controller
         ]);
 
         $viewer = $request->user();
-        $users = $this->getUserOptions();
+        $users = $this->getUserOptions(includeDeleted: true);
         $unitOptions = $this->unitOptionsForUser($users, $viewer);
         $statuses = $this->orderedStatuses();
 
@@ -1656,7 +1657,7 @@ class ProjectController extends Controller
     }
 
     /** Ambil opsi user secara generik (ikuti auth provider) */
-    private function getUserOptions()
+    private function getUserOptions(bool $includeDeleted = false)
     {
         try {
             $userMeta = $this->resolveUserColumnInfo();
@@ -1684,7 +1685,13 @@ class ProjectController extends Controller
 
             $selectable = array_values(array_unique($selectable));
 
-            $rows = DB::table($table)
+            $userModel = config('auth.providers.users.model') ?? User::class;
+            $query = $userModel::query();
+            if ($includeDeleted) {
+                $query->withoutGlobalScope(SoftDeletingScope::class);
+            }
+
+            $rows = $query
                 ->select($selectable)
                 ->orderBy($orderColumn)
                 ->get();
